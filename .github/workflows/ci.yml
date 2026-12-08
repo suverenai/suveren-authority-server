@@ -1,0 +1,107 @@
+name: CI
+
+# The Authority Server's unit suite had no CI: 270 cases ran only when
+# someone remembered to run them locally. That is the layer enforcing bounds,
+# revocation, idempotency and proposal matching, so "someone remembered" is
+# not a good enough guarantee for it.
+#
+# Deliberately narrow: unit tests + typecheck. The cross-repo conformance
+# suite lives in hap-e2e and runs there against a real AS built from source;
+# duplicating it here would be slower and would test the same thing twice.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # apps/as has no in-memory fallback (work-plan step 3: Redis → Postgres) —
+    # every store, and therefore every AS unit test, needs a real Postgres.
+    # src/test/global-setup.ts creates a throwaway database per run on this
+    # admin connection and points SUVEREN_DB_URL at it.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_test
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      SUVEREN_TEST_DB_ADMIN_URL: postgres://postgres:ci_test@localhost:5432/postgres
+      SUVEREN_ALLOW_EPHEMERAL: '1'
+      HAP_SPEC_DIR: ${{ github.workspace }}/.hap-protocol/content
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      # The conformance vectors (content/0.7/vectors) are normative data in the
+      # spec repo; required-refusals-vectors.test.ts reads them and FAILS in CI
+      # when they are missing. Bump the ref when the vectors change.
+      - name: Checkout hap-protocol (spec + conformance vectors)
+        uses: actions/checkout@v6
+        with:
+          repository: humanagencyprotocol/hap-protocol
+          ref: 6bee578af9cda55f56df581acc51f047b28abb2f
+          path: .hap-protocol
+          sparse-checkout: content
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      # Root install: the npm workspace (apps/as) resolves and hoists from
+      # here, not from inside the workspace.
+      - name: Install
+        run: npm ci
+
+      # Types are checked separately from the build: `next build` can succeed
+      # on code that `tsc --noEmit` rejects, and the reverse tells us nothing
+      # useful here.
+      - name: Typecheck
+        run: npm run typecheck
+
+      # Only React's rules of hooks (eslint.config.mjs). A hook after an early
+      # return typechecks and builds, then crashes the page at runtime — that
+      # took down the team Profiles tab (React #310, #92).
+      - name: Rules of hooks
+        run: npm run lint:hooks
+
+      - name: Unit tests
+        run: npm test
+
+      # apps/as never imports the former apps/web or @suveren/shared and
+      # never reaches outside apps/as by a relative path (its own copy of the
+      # shared code is apps/as/src/shared).
+      - name: Workspace import boundaries
+        run: node scripts/check-boundaries.mjs
+
+      # No personal names anywhere in the repository.
+      - name: No personal names
+        run: node scripts/personal-name-scan.mjs
+
+      - name: docs/architecture.md matches reality
+        run: node docs/check-architecture.mjs
+
+      - name: Build the Authority Server
+        run: npm run build --workspace=@suveren/as
+

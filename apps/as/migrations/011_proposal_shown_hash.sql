@@ -1,0 +1,22 @@
+-- 011_proposal_shown_hash.sql — AU10 phase B (doc/au10-request-context.md
+-- §8.4): "a decision can bind what was shown".
+--
+-- The gateway's approval card (AU8 preview + AU10 request/history reads) is
+-- hashed locally (JSON -> JCS -> sha256) and the snapshot kept only on the
+-- gateway; the decision sent to the AS may carry that fingerprint. A
+-- multi-party proposal (team domains via resolve, or review_above_cap's
+-- per-action approvers) can have SEVERAL decisions before it reaches a
+-- terminal state, each read at a different time and able to show different
+-- history — a single column would let a later decider silently overwrite an
+-- earlier one's evidence. So this is a map, keyed the same way the proposal
+-- already records who decided: by `domain` for the resolve flow
+-- (committed_by/rejected_by's own key), by `userId` for the above-cap
+-- approve/reject flow (approved_by/approver_rejected_by's own key). One
+-- entry per key, first write wins (decisions are final) — see
+-- lib/proposal-store.ts's CAS functions for the merge logic.
+--
+-- Nullable: an older gateway that predates AU10 phase B sends no shown_hash
+-- at all, and every existing row has none — both read back as null/empty,
+-- never a block. Not part of the signed ticket payload (that would be a
+-- hap-core change, deferred to PE6).
+alter table proposals add column shown_hashes jsonb;

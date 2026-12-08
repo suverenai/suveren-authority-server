@@ -1,0 +1,72 @@
+import type { Metadata } from 'next';
+import { Footer } from '@/shared/components/Footer';
+import { SITE_URL } from '@/shared/config';
+import { isSelfHosted } from '@/lib/config';
+import '@/shared/globals.css';
+
+// This app is now dashboard/admin/API only (split-plan Commit C) — English
+// only, no locale detection needed, so <html lang> is a constant rather than
+// something read from a request header.
+const TITLE = 'Suveren - Let your people delegate their routine to AI';
+const DESCRIPTION =
+  "Less routine, more time for the work customers pay for. Only what your people authorise reaches your systems; a coach makes sure they delegate.";
+
+export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  title: TITLE,
+  description: DESCRIPTION,
+  applicationName: 'Suveren',
+  openGraph: {
+    type: 'website',
+    siteName: 'Suveren',
+    locale: 'en_US',
+    url: SITE_URL,
+    title: TITLE,
+    description: DESCRIPTION,
+    // This app has no opengraph-image.png/twitter-image.png of its own —
+    // those routes live in apps/web now. Absolute URL to the canonical host
+    // so dashboard/admin/login pages still get a social preview image: in
+    // production it resolves through the AS's own fallback rewrite to web;
+    // self-hosted without WEB_ORIGIN it 404s harmlessly (no image, not broken markup).
+    images: [`${SITE_URL}/opengraph-image.png`],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: TITLE,
+    description: DESCRIPTION,
+    images: [`${SITE_URL}/opengraph-image.png`],
+  },
+};
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* AI-readable plain-text context (served from /llms.txt, apps/web) */}
+        <link rel="alternate" type="text/plain" href="/llms.txt" title="LLM-readable context" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function() {
+                var t = localStorage.getItem('theme');
+                if (t) document.documentElement.setAttribute('data-theme', t);
+                // Marks that scripting is available, before first paint. CSS
+                // that hides content until an observer runs is gated on this,
+                // so a JS failure degrades to visible rather than to blank.
+                document.documentElement.classList.add('js');
+              })();
+            `,
+          }}
+        />
+      </head>
+      <body>
+        {children}
+        <Footer showLegalLinks={!isSelfHosted} />
+      </body>
+    </html>
+  );
+}

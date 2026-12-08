@@ -1,0 +1,73 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { ensureInit } from '@/lib/init';
+import { requireAdmin, AuthError, authErrorOr401 } from '@/lib/auth';
+import { getWaitlistEntry, updateWaitlistEntry, createLoginToken } from '@/lib/registration-store';
+import { registerUser } from '@/lib/users';
+import { createPersonalWorkspace } from '@/lib/groups-store';
+import { sendWelcomeEmail } from '@/lib/email';
+import { sql } from 'kysely';
+import { getDb } from '@/lib/db';
+
+export async function POST(
+  request: NextRequest,
+  { params }: { params: { email: string } },
+) {
+  await ensureInit();
+
+  let admin;
+  try {
+    admin = await requireAdmin(request);
+  } catch (e) {
+    if (e instanceof AuthError) return authErrorOr401(e, e.message);
+    throw e;
+  }
+
+  const email = decodeURIComponent(params.email).toLowerCase();
+  const entry = await getWaitlistEntry(email);
+
+  if (!entry) {
+    return NextResponse.json({ error: 'Waitlist entry not found' }, { status: 404 });
+  }
+
+  if (entry.status === 'approved') {
+    return NextResponse.json({ error: 'Already approved' }, { status: 400 });
+  }
+
+  // An address that already has an account (also in another letter case) is
+  // done: mark the entry approved, create nothing, send nothing. Before, this
+  // threw inside registerUser (a 500), and a mixed-case account got a second one.
+  const { rows: existingRows } = await sql<{ id: string }>`
+    select id from users where lower(email) = ${email} limit 1
+  `.execute(getDb());
+  if (existingRows[0]) {
+    await updateWaitlistEntry(email, {
+      status: 'approved',
+      approvedAt: Date.now(),
+      approvedBy: admin.userId,
+    });
+    return NextResponse.json({
+      message: `Approved ${email} (already had an account)`,
+      userId: existingRows[0].id,
+    });
+  }
+
+  // Create user account (plainApiKey is not stored, only shown via login link)
+  const { user } = await registerUser(entry.name, email);
+  await createPersonalWorkspace(user.id, user.name);
+
+  // Update waitlist entry
+  await updateWaitlistEntry(email, {
+    status: 'approved',
+    approvedAt: Date.now(),
+    approvedBy: admin.userId,
+  });
+
+  // Generate one-time login token and send welcome email
+  const loginToken = await createLoginToken(user.id);
+  await sendWelcomeEmail({ email, name: entry.name }, loginToken);
+
+  return NextResponse.json({
+    message: `Approved ${email}`,
+    userId: user.id,
+  });
+}

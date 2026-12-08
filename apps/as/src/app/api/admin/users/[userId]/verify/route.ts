@@ -1,0 +1,62 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { ensureInit } from '@/lib/init';
+import { requireAdmin, AuthError, unauthorizedResponse, forbiddenResponse } from '@/lib/auth';
+import { getUserById, updateUser } from '@/lib/users';
+import { VERIFIER_DID } from '@/lib/config';
+
+/**
+ * Operator verification (v0.6 Identity Assurance, `as_vouched`).
+ *
+ * POST   /api/admin/users/:id/verify  { name }  → mark this in-domain account
+ *        verified by the AS operator → assurance `high`, method `as_vouched`.
+ * DELETE /api/admin/users/:id/verify            → clear → back to `low`.
+ *
+ * Admin-only (the operator vouches). No IDV in Phase 1 — operator's word.
+ * Domain-scoping holds trivially: the operator may only verify its own accounts.
+ */
+const AS_VERIFIER = VERIFIER_DID;
+
+export async function POST(request: NextRequest, { params }: { params: { userId: string } }) {
+  await ensureInit();
+  try {
+    await requireAdmin(request);
+    const body = await request.json().catch(() => ({}));
+    const name = typeof body?.name === 'string' ? body.name.trim() : '';
+    if (!name) return NextResponse.json({ error: 'name is required' }, { status: 400 });
+
+    const user = await getUserById(params.userId);
+    if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
+
+    const updated = await updateUser(params.userId, {
+      identity: {
+        verified_name: name,
+        method: 'as_vouched',
+        trust_root: 'as',
+        verifier: AS_VERIFIER,
+        verified_at: Math.floor(Date.now() / 1000),
+      },
+    });
+    return NextResponse.json({ ok: true, identity: updated?.identity });
+  } catch (error) {
+    if (error instanceof AuthError) {
+      return error.message.includes('Admin') ? forbiddenResponse(error.message) : unauthorizedResponse();
+    }
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: NextRequest, { params }: { params: { userId: string } }) {
+  await ensureInit();
+  try {
+    await requireAdmin(request);
+    const user = await getUserById(params.userId);
+    if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    await updateUser(params.userId, { identity: undefined });
+    return NextResponse.json({ ok: true, identity: null });
+  } catch (error) {
+    if (error instanceof AuthError) {
+      return error.message.includes('Admin') ? forbiddenResponse(error.message) : unauthorizedResponse();
+    }
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}

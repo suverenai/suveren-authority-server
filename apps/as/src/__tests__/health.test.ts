@@ -1,0 +1,83 @@
+/**
+ * /api/health — item 7. The 503 case matters more than the 200 case: a
+ * container orchestrator only needs one signal to act on (restart / stop
+ * routing traffic), and this route is the one place that signal is decided.
+ */
+import { describe, it, expect, vi, afterEach } from 'vitest';
+
+vi.mock('../lib/db', () => ({
+  pingStore: vi.fn(),
+}));
+vi.mock('../lib/keys', () => ({
+  getPublicKeyHex: vi.fn(),
+}));
+vi.mock('../lib/config', () => ({
+  validateConfig: vi.fn(),
+}));
+
+import { pingStore } from '../lib/db';
+import { getPublicKeyHex } from '../lib/keys';
+import { validateConfig } from '../lib/config';
+import { GET } from '../app/api/health/route';
+
+describe('GET /api/health', () => {
+  afterEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('200 + status ok when every check passes', async () => {
+    vi.mocked(pingStore).mockResolvedValue(true);
+    vi.mocked(getPublicKeyHex).mockResolvedValue('ab'.repeat(32));
+    vi.mocked(validateConfig).mockReturnValue(undefined);
+
+    const res = await GET();
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body).toMatchObject({ status: 'ok', checks: { store: true, signingKey: true, config: true } });
+  });
+
+  it('503 when the store is unreachable', async () => {
+    vi.mocked(pingStore).mockResolvedValue(false);
+    vi.mocked(getPublicKeyHex).mockResolvedValue('ab'.repeat(32));
+    vi.mocked(validateConfig).mockReturnValue(undefined);
+
+    const res = await GET();
+    const body = await res.json();
+    expect(res.status).toBe(503);
+    expect(body.checks.store).toBe(false);
+  });
+
+  it('503 when the signing key cannot be loaded', async () => {
+    vi.mocked(pingStore).mockResolvedValue(true);
+    vi.mocked(getPublicKeyHex).mockRejectedValue(new Error('no key'));
+    vi.mocked(validateConfig).mockReturnValue(undefined);
+
+    const res = await GET();
+    const body = await res.json();
+    expect(res.status).toBe(503);
+    expect(body.checks.signingKey).toBe(false);
+  });
+
+  it('503 when config validation fails', async () => {
+    vi.mocked(pingStore).mockResolvedValue(true);
+    vi.mocked(getPublicKeyHex).mockResolvedValue('ab'.repeat(32));
+    vi.mocked(validateConfig).mockImplementation(() => {
+      throw new Error('bad config');
+    });
+
+    const res = await GET();
+    const body = await res.json();
+    expect(res.status).toBe(503);
+    expect(body.checks.config).toBe(false);
+  });
+
+  it('never leaks key material or config values — only booleans', async () => {
+    vi.mocked(pingStore).mockResolvedValue(true);
+    vi.mocked(getPublicKeyHex).mockResolvedValue('ab'.repeat(32));
+    vi.mocked(validateConfig).mockReturnValue(undefined);
+
+    const res = await GET();
+    const text = await res.text();
+    expect(text).not.toContain('ab'.repeat(32));
+  });
+});

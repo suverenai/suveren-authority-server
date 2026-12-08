@@ -1,0 +1,24 @@
+# None of these patterns have a leading `/`, which in gitignore syntax means
+# each matches at every directory depth (apps/as/.next, apps/as/dist,
+# …), not just the repo root — verified after the workspace split
+# (split-plan Commit B). Don't anchor them to fix a "wrong" match; that would
+# un-ignore the per-workspace copies.
+node_modules/
+dist/
+.next/
+.env
+.env.local
+.DS_Store
+tsconfig.tsbuildinfo
+
+# Playwright
+test-results/
+playwright-report/
+.vercel
+.env*.local
+# Backups of env files are still env files. `.env*.local` does not match
+# `.env.local.bak-<date>`, and one such backup — holding the production Redis
+# token and the AS signing key — sat untracked-but-committable on 2026-09-04.
+.env*.bak*
+*.env.bak*
+.hap-protocol

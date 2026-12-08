@@ -1,0 +1,11 @@
+-- 007_tickets_bounds_hash.sql — v0.7 Ticket Payload Schema: `boundsHash`.
+--
+-- "Tickets outlive mandates" (protocol.md -> Mandate Tickets, Retention and
+-- Gatekeeper custody): a ticket must stay independently verifiable even
+-- after its mandate has expired, been revoked, or (post retention_minimum)
+-- been deleted. `boundsHash` is a REQUIRED signed field of the Ticket
+-- Payload Schema -- deriving it by joining back to the authorization
+-- record at verification time would make a ticket's verifiability depend
+-- on a row the protocol does not guarantee still exists. Additive,
+-- nullable (pre-v0.7 tickets never signed over this field).
+alter table receipts add column bounds_hash text;

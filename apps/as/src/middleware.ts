@@ -1,0 +1,87 @@
+/**
+ * Next.js Edge Middleware — Authority Server.
+ *
+ * Two responsibilities:
+ * 1. Dashboard auth guard (split-plan Commit C) — redirect to /login if no
+ *    hap-session cookie. The pathname-header and pricing-home rewrite logic
+ *    moved to apps/web/src/middleware.ts, since both only ever served
+ *    web-owned routes.
+ * 2. Self-hosted noindex (doc/self-hosted-as.md §3). This is deliberately
+ *    NOT in next.config.mjs's headers(), even though that's where the
+ *    baseline security headers live: next.config is evaluated once, at
+ *    build/dev-startup time, and its return value is baked into
+ *    routes-manifest.json — exactly like WEB_ORIGIN's comment already
+ *    documents. Confirmed by actually building an image without
+ *    SUVEREN_EDITION and running it with `-e SUVEREN_EDITION=self-hosted`
+ *    (the normal "one image, configure at `docker run`" self-host flow,
+ *    item 9's Dockerfile): the header was silently absent. Middleware code
+ *    runs per-request and reads `process.env` at that time, so it is the one
+ *    place this can be a true runtime setting like everything else in
+ *    lib/config.ts. The matcher is broadened from '/dashboard' to
+ *    everything (excluding Next's own static/image internals) to cover
+ *    every response, not just the dashboard guard's original scope.
+ */
+
+import { NextRequest, NextResponse } from 'next/server';
+import { middlewareRedirect } from '@/lib/relative-redirect';
+import { parseAppOrigin } from '@/lib/device-keys/app-origin';
+
+/**
+ * CORS for the phone app (device-keys plan 6.2): `Authorization` may be sent across sites by the app's own
+ * origin only. next.config answers every other origin's preflight with `Content-Type, X-API-Key`; here the
+ * app's preflight is answered whole, with that origin echoed (never `*`) and `Vary: Origin`. Nothing is
+ * answered while `SUVEREN_DEVICE_KEYS` is not `on`, or `SUVEREN_APP_ORIGIN` is unset or not a bare origin. A simple request is not a preflight:
+ * its response keeps `Access-Control-Allow-Origin: *` from next.config.
+ */
+function appOriginOf(request: NextRequest): string | null {
+  if (process.env.SUVEREN_DEVICE_KEYS !== 'on') return null;
+  if (!request.nextUrl.pathname.startsWith('/api/')) return null;
+  const app = parseAppOrigin(process.env.SUVEREN_APP_ORIGIN);
+  const origin = request.headers.get('origin');
+  return app && origin && origin === app.origin ? app.origin : null;
+}
+
+function appPreflight(request: NextRequest): NextResponse | null {
+  if (request.method !== 'OPTIONS') return null;
+  const origin = appOriginOf(request);
+  if (!origin) return null;
+  const app = { origin };
+  return new NextResponse(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Origin': app.origin,
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, X-API-Key, Authorization',
+      'Access-Control-Expose-Headers': 'Retry-After',
+      'Access-Control-Max-Age': '600',
+      Vary: 'Origin',
+    },
+  });
+}
+
+export function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  const preflight = appPreflight(request);
+  if (preflight) return preflight;
+
+  if (pathname.startsWith('/dashboard')) {
+    const sessionCookie = request.cookies.get('hap-session');
+    if (!sessionCookie) {
+      // Absolute, never relative: Next's middleware wrapper throws on a relative Location (lib/relative-redirect.ts).
+      return middlewareRedirect(request, '/login');
+    }
+  }
+
+  const response = NextResponse.next();
+  // The app reads Retry-After on a 429 (cross-site, a response header is hidden unless exposed).
+  if (appOriginOf(request)) response.headers.set('Access-Control-Expose-Headers', 'Retry-After');
+  if (process.env.SUVEREN_EDITION === 'self-hosted') {
+    response.headers.set('X-Robots-Tag', 'noindex');
+  }
+  return response;
+}
+
+export const config = {
+  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+};

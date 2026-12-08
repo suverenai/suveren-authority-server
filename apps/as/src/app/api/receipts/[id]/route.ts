@@ -1,0 +1,13 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { retiredRoute } from '@/lib/retired-route';
+
+/** Retired with the v0.7 wire switch -- moved to GET /api/tickets/:id. No alias. */
+export const dynamic = 'force-dynamic';
+
+export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
+  return retiredRoute(`/api/tickets/${params.id}`);
+}
+
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204 });
+}

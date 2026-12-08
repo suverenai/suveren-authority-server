@@ -1,0 +1,12 @@
+-- 013_proposal_withdrawn_by.sql — the proposal's own creator (the proposer)
+-- may withdraw their own still-pending proposal even when they are not in
+-- pendingApprovers (TR5 excludes the proposer from the above-cap approver
+-- set) or pendingDomains at all.
+--
+-- Distinct from `approver_rejected_by` (an APPROVER's decision) and
+-- `rejected_by` (a DOMAIN owner's decision) — a withdrawal is neither: the
+-- proposer is declining to pursue their own action, so it must never be
+-- counted as, or confused with, someone else's rejection. No CHECK
+-- constraint on `status` (see migration 001) — the application is the
+-- single writer of this column.
+alter table proposals add column withdrawn_by jsonb;

@@ -1,0 +1,19 @@
+{
+  "name": "suveren-as-workspace",
+  "private": true,
+  "workspaces": [
+    "apps/as"
+  ],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspace=apps/as",
+    "test": "npm test --workspace=apps/as",
+    "build": "npm run build --workspace=apps/as",
+    "dev": "npm run dev --workspace=apps/as",
+    "lint:hooks": "eslint . --quiet"
+  },
+  "devDependencies": {
+    "@typescript-eslint/parser": "8.71.2",
+    "eslint": "9.39.5",
+    "eslint-plugin-react-hooks": "7.1.1"
+  }
+}

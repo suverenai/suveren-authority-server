@@ -1,0 +1,203 @@
+/**
+ * Build C — profile-config-inherit.ts's resolveProfileConfig().
+ *
+ * Team settings are stored per EXACT profile version id, so a new version
+ * normally starts unconfigured. These tests cover the carry-over this
+ * module computes at read time: an explicit config always wins, a
+ * carried-over config drops departed approvers and removed-field caps, and
+ * a new bound field blocks the carry-over with an actionable gap.
+ */
+
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import type { AgentProfile } from '@humanagencyp/hap-core';
+import { resolveProfileConfig, type ResolvedProfileConfig } from '../lib/profile-config-inherit';
+import { setProfileConfig, resetProfileConfigStore, type ProfileConfig } from '../lib/profile-config-store';
+import * as profilesModule from '../lib/profiles-store';
+import * as groupsModule from '../lib/groups-store';
+
+/** Narrow the resolver's union to the "found a config" branch for assertions. */
+function expectResolved(
+  result: ResolvedProfileConfig,
+): { config: ProfileConfig; inheritedFrom: string | null } {
+  if (result.config === null) throw new Error(`expected a config, got gap: ${JSON.stringify(result.gap)}`);
+  return result;
+}
+
+/** Narrow the resolver's union to the "no config" branch for assertions. */
+function expectGap(result: ResolvedProfileConfig) {
+  if (result.config !== null) throw new Error('expected no config, got one');
+  return result.gap;
+}
+
+const GROUP_ID = 'grp-inherit-test';
+
+function profile(id: string, fields: Record<string, { type?: string }>): AgentProfile {
+  return {
+    id,
+    version: id.split('@')[1] ?? '0.0',
+    name: 'Customers',
+    description: 'test profile',
+    boundsSchema: {
+      fields: { profile: { type: 'string', required: true }, ...fields },
+      keyOrder: ['profile', ...Object.keys(fields)],
+    },
+    scopeSchema: { fields: {}, keyOrder: [] },
+    ttl: { default: 3600, max: 86400 },
+  } as unknown as AgentProfile;
+}
+
+function mockProfiles(byId: Record<string, AgentProfile | undefined>) {
+  vi.spyOn(profilesModule, 'resolveProfile').mockImplementation(async (id: string) => byId[id]);
+}
+
+function mockMembers(userIds: string[]) {
+  vi.spyOn(groupsModule, 'getGroupMembers').mockResolvedValue(
+    userIds.map((userId) => ({ groupId: GROUP_ID, userId, domains: [userId], joinedAt: 0 })),
+  );
+}
+
+describe('resolveProfileConfig', () => {
+  beforeEach(async () => {
+    await resetProfileConfigStore();
+    vi.restoreAllMocks();
+  });
+
+  it('returns no_older_config when nothing has ever been configured', async () => {
+    mockMembers(['alice', 'bob']);
+    mockProfiles({});
+
+    const result = await resolveProfileConfig(GROUP_ID, 'customers@0.10');
+
+    expect(expectGap(result).reason).toBe('no_older_config');
+  });
+
+  it('an explicit config for the exact version always wins over an older one', async () => {
+    await setProfileConfig(GROUP_ID, 'customers@0.9', { approvers: ['alice'] });
+    await setProfileConfig(GROUP_ID, 'customers@0.10', { approvers: ['bob'] });
+    mockMembers(['alice', 'bob']);
+    mockProfiles({
+      'customers@0.9': profile('customers@0.9', { discount_max: { type: 'number' } }),
+      'customers@0.10': profile('customers@0.10', { discount_max: { type: 'number' } }),
+    });
+
+    const result = expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.10'));
+
+    expect(result.config).toEqual({ approvers: ['bob'], approvals: 1 });
+    expect(result.inheritedFrom).toBeNull();
+  });
+
+  it('carries over approvers and caps from the nearest older configured version', async () => {
+    await setProfileConfig(GROUP_ID, 'customers@0.9', {
+      approvers: ['alice', 'bob'],
+      caps: { discount_max: 10 },
+    });
+    mockMembers(['alice', 'bob']);
+    mockProfiles({
+      'customers@0.9': profile('customers@0.9', { discount_max: { type: 'number' } }),
+      'customers@0.10': profile('customers@0.10', { discount_max: { type: 'number' } }),
+    });
+
+    const result = expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.10'));
+
+    expect(result.config).toEqual({ approvers: ['alice', 'bob'], grantors: ['alice', 'bob'], approvals: 1, caps: { discount_max: { value: 10, kind: 'approval' } } });
+    expect(result.inheritedFrom).toBe('customers@0.9');
+  });
+
+  it('picks the NEWEST older configured version when more than one exists', async () => {
+    await setProfileConfig(GROUP_ID, 'customers@0.8', { approvers: ['carol'] });
+    await setProfileConfig(GROUP_ID, 'customers@0.9', { approvers: ['alice', 'bob'] });
+    mockMembers(['alice', 'bob', 'carol']);
+    mockProfiles({
+      'customers@0.8': profile('customers@0.8', {}),
+      'customers@0.9': profile('customers@0.9', {}),
+      'customers@0.10': profile('customers@0.10', {}),
+    });
+
+    const result = expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.10'));
+
+    expect(result.inheritedFrom).toBe('customers@0.9');
+    expect(result.config).toEqual({ approvers: ['alice', 'bob'], grantors: ['alice', 'bob'], approvals: 1 });
+  });
+
+  it('drops an approver who has since left the team', async () => {
+    await setProfileConfig(GROUP_ID, 'customers@0.9', { approvers: ['alice', 'bob'] });
+    // bob is no longer a member.
+    mockMembers(['alice']);
+    mockProfiles({
+      'customers@0.9': profile('customers@0.9', {}),
+      'customers@0.10': profile('customers@0.10', {}),
+    });
+
+    const result = expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.10'));
+
+    expect(result.config).toEqual({ approvers: ['alice'], grantors: ['alice'], approvals: 1 });
+    expect(result.inheritedFrom).toBe('customers@0.9');
+  });
+
+  it('treats "every approver departed" as no older config, not an empty carried-over config', async () => {
+    await setProfileConfig(GROUP_ID, 'customers@0.9', { approvers: ['alice'] });
+    mockMembers([]); // alice is no longer on the team at all
+    mockProfiles({
+      'customers@0.9': profile('customers@0.9', {}),
+      'customers@0.10': profile('customers@0.10', {}),
+    });
+
+    const result = await resolveProfileConfig(GROUP_ID, 'customers@0.10');
+
+    expect(expectGap(result).reason).toBe('no_older_config');
+  });
+
+  it("drops a removed field's cap during carry-over", async () => {
+    await setProfileConfig(GROUP_ID, 'customers@0.9', {
+      approvers: ['alice'],
+      caps: { discount_max: 10, legacy_field_max: 99 },
+    });
+    mockMembers(['alice']);
+    mockProfiles({
+      'customers@0.9': profile('customers@0.9', {
+        discount_max: { type: 'number' },
+        legacy_field_max: { type: 'number' },
+      }),
+      // 0.10 drops legacy_field_max entirely.
+      'customers@0.10': profile('customers@0.10', { discount_max: { type: 'number' } }),
+    });
+
+    const result = expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.10'));
+
+    expect(result.config).toEqual({ approvers: ['alice'], grantors: ['alice'], approvals: 1, caps: { discount_max: { value: 10, kind: 'approval' } } });
+    expect(result.inheritedFrom).toBe('customers@0.9');
+  });
+
+  it('refuses to carry over automatically when the new version adds a field needing a value', async () => {
+    await setProfileConfig(GROUP_ID, 'customers@0.9', { approvers: ['alice'] });
+    mockMembers(['alice']);
+    mockProfiles({
+      'customers@0.9': profile('customers@0.9', {}),
+      // 0.10 adds a brand-new bound field the 0.9 config has no opinion on.
+      'customers@0.10': profile('customers@0.10', { discount_max: { type: 'number' } }),
+    });
+
+    const gap = expectGap(await resolveProfileConfig(GROUP_ID, 'customers@0.10'));
+
+    expect(gap.reason).toBe('new_fields_need_values');
+    expect(gap.sourceId).toBe('customers@0.9');
+    expect(gap.newFields).toEqual(['discount_max']);
+  });
+
+  it('does not block on a field that already has a cap carried over from the source', async () => {
+    await setProfileConfig(GROUP_ID, 'customers@0.9', {
+      approvers: ['alice'],
+      caps: { discount_max: 10 },
+    });
+    mockMembers(['alice']);
+    mockProfiles({
+      'customers@0.9': profile('customers@0.9', { discount_max: { type: 'number' } }),
+      'customers@0.10': profile('customers@0.10', { discount_max: { type: 'number' } }),
+    });
+
+    const result = expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.10'));
+
+    expect(result.config).toEqual({ approvers: ['alice'], grantors: ['alice'], approvals: 1, caps: { discount_max: { value: 10, kind: 'approval' } } });
+    expect(result.inheritedFrom).toBe('customers@0.9');
+  });
+});

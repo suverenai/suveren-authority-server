@@ -1,0 +1,15 @@
+-- 010_proposal_refused.sql — a committed proposal the AS refuses a ticket
+-- for (a bound exceeded, or any other refusal discovered after the
+-- committed→executed transition) is marked 'refused', never left 'executed'.
+--
+-- Bug (2026-10-12, demo gateway log): the ticket route did the atomic
+-- committed→executed transition BEFORE the cumulative/bounds checks, so a
+-- bound refusal after that point left the proposal permanently 'executed'
+-- though no ticket was ever issued and nothing ran. `check-pending-
+-- commitments` then told the agent the action had run.
+--
+-- `refusal` carries the terminal reason: `{ code, message, at }` (same
+-- shape family as `rejected_by`/`approver_rejected_by`). No CHECK
+-- constraint on `status` (there never was one — see migration 001) — the
+-- application is the single writer of this column.
+alter table proposals add column refusal jsonb;

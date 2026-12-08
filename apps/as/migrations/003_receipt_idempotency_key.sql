@@ -1,0 +1,17 @@
+-- 003_receipt_idempotency_key.sql — G4: a ticket names the request it answers.
+--
+-- The gateway's `idempotencyKey` (required on the automatic/synchronous
+-- receipt path; optional but carried through on the review path when sent)
+-- is now part of the SIGNED receipt payload, not just a lookup key in
+-- `receipt_idempotency`. That table already lets the AS find a prior
+-- receipt by key; this column lets a HOLDER of the receipt — without any
+-- access to AS storage — see which request it answers and have that fact
+-- covered by the Ed25519 signature.
+--
+-- Nullable: receipts stored before this migration (and any receipt whose
+-- request carried no idempotencyKey, e.g. older review-mode callers) have
+-- no value here. `receipts-store.ts`'s `fromRow` maps NULL to `undefined`,
+-- so those rows serialize and re-verify exactly as they did before this
+-- column existed — the column is additive, never backfilled, and no
+-- existing signature is invalidated by its presence.
+alter table receipts add column idempotency_key text;

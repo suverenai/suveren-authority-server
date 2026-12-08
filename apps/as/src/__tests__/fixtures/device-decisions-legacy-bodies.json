@@ -1,0 +1,1686 @@
+{
+  "apikey POST /api/proposals": {
+    "status": 201,
+    "body": {
+      "proposal": {
+        "id": "<apikey-p1>",
+        "authorizationId": "<authz>",
+        "profileId": "<profile>",
+        "path": "<profile>",
+        "pendingDomains": [
+          "owner"
+        ],
+        "committedBy": {},
+        "rejectedBy": null,
+        "tool": "pay__charge",
+        "toolArgs": {
+          "amount": 5
+        },
+        "content": null,
+        "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+        "executionContext": {
+          "amount": 5
+        },
+        "status": "pending",
+        "executionResult": null,
+        "createdAt": "<time>",
+        "expiresAt": "<time>"
+      }
+    }
+  },
+  "apikey GET ?domain": {
+    "status": 200,
+    "body": {
+      "proposals": [
+        {
+          "id": "<apikey-p1>",
+          "authorizationId": "<authz>",
+          "profileId": "<profile>",
+          "path": "<profile>",
+          "pendingDomains": [
+            "owner"
+          ],
+          "committedBy": {},
+          "rejectedBy": null,
+          "tool": "pay__charge",
+          "toolArgs": {
+            "amount": 5
+          },
+          "content": null,
+          "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+          "executionContext": {
+            "amount": 5
+          },
+          "status": "pending",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>"
+        }
+      ]
+    }
+  },
+  "apikey GET ?domain&status=all": {
+    "status": 200,
+    "body": {
+      "proposals": [
+        {
+          "id": "<apikey-p1>",
+          "authorizationId": "<authz>",
+          "profileId": "<profile>",
+          "path": "<profile>",
+          "pendingDomains": [
+            "owner"
+          ],
+          "committedBy": {},
+          "rejectedBy": null,
+          "tool": "pay__charge",
+          "toolArgs": {
+            "amount": 5
+          },
+          "content": null,
+          "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+          "executionContext": {
+            "amount": 5
+          },
+          "status": "pending",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>"
+        }
+      ]
+    }
+  },
+  "apikey GET /:id": {
+    "status": 200,
+    "body": {
+      "proposal": {
+        "id": "<apikey-p1>",
+        "authorizationId": "<authz>",
+        "profileId": "<profile>",
+        "path": "<profile>",
+        "pendingDomains": [
+          "owner"
+        ],
+        "committedBy": {},
+        "rejectedBy": null,
+        "tool": "pay__charge",
+        "toolArgs": {
+          "amount": 5
+        },
+        "content": null,
+        "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+        "executionContext": {
+          "amount": 5
+        },
+        "status": "pending",
+        "executionResult": null,
+        "createdAt": "<time>",
+        "expiresAt": "<time>"
+      }
+    }
+  },
+  "apikey resolve commit": {
+    "status": 200,
+    "body": {
+      "status": "committed",
+      "proposalId": "<apikey-p1>",
+      "committedDomains": [
+        "owner"
+      ],
+      "remainingDomains": []
+    }
+  },
+  "apikey GET ?status=committed": {
+    "status": 200,
+    "body": {
+      "proposals": [
+        {
+          "id": "<apikey-p1>",
+          "authorizationId": "<authz>",
+          "profileId": "<profile>",
+          "path": "<profile>",
+          "pendingDomains": [
+            "owner"
+          ],
+          "committedBy": {
+            "owner": {
+              "at": "<time>",
+              "userId": "<owner>"
+            }
+          },
+          "rejectedBy": null,
+          "tool": "pay__charge",
+          "toolArgs": {
+            "amount": 5
+          },
+          "content": null,
+          "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+          "executionContext": {
+            "amount": 5
+          },
+          "status": "committed",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>",
+          "shownHashes": {
+            "domain:owner": {
+              "at": "<time>",
+              "by": "<owner>",
+              "hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "apikey POST /api/as/ticket": {
+    "status": 201,
+    "body": {
+      "approved": true,
+      "ticket": {
+        "id": "<id>",
+        "mandateId": "<id>",
+        "groupId": "<owner-group>",
+        "userId": "<owner>",
+        "boundsHash": "<hash>",
+        "authorizationId": "<authz>",
+        "profileId": "<profile>",
+        "action": "pay__charge",
+        "actionType": "charge",
+        "executionContext": {
+          "amount": 5
+        },
+        "cumulativeState": {
+          "daily": {
+            "amount": 0,
+            "count": 1
+          },
+          "monthly": {
+            "amount": 0,
+            "count": 1
+          }
+        },
+        "limits": {
+          "profile": "<profile>",
+          "charge_daily_max": 50
+        },
+        "version": "0.7",
+        "issuer": "<did>",
+        "timestamp": "<time>",
+        "proposalId": "<apikey-p1>",
+        "idempotencyKey": "idem-apikey",
+        "signature": "<sig>"
+      }
+    }
+  },
+  "apikey POST /api/as/ticket replay": {
+    "status": 200,
+    "body": {
+      "approved": true,
+      "ticket": {
+        "id": "<id>",
+        "mandateId": "<id>",
+        "groupId": "<owner-group>",
+        "userId": "<owner>",
+        "boundsHash": "<hash>",
+        "authorizationId": "<authz>",
+        "profileId": "<profile>",
+        "action": "pay__charge",
+        "actionType": "charge",
+        "executionContext": {
+          "amount": 5
+        },
+        "cumulativeState": {
+          "daily": {
+            "count": 1,
+            "amount": 0
+          },
+          "monthly": {
+            "count": 1,
+            "amount": 0
+          }
+        },
+        "limits": {
+          "profile": "<profile>",
+          "charge_daily_max": 50
+        },
+        "version": "0.7",
+        "issuer": "<did>",
+        "timestamp": "<time>",
+        "proposalId": "<apikey-p1>",
+        "idempotencyKey": "idem-apikey",
+        "signature": "<sig>"
+      },
+      "idempotent": true
+    }
+  },
+  "apikey GET /:id after ticket": {
+    "status": 200,
+    "body": {
+      "proposal": {
+        "id": "<apikey-p1>",
+        "authorizationId": "<authz>",
+        "profileId": "<profile>",
+        "path": "<profile>",
+        "pendingDomains": [
+          "owner"
+        ],
+        "committedBy": {
+          "owner": {
+            "at": "<time>",
+            "userId": "<owner>"
+          }
+        },
+        "rejectedBy": null,
+        "tool": "pay__charge",
+        "toolArgs": {
+          "amount": 5
+        },
+        "content": null,
+        "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+        "executionContext": {
+          "amount": 5
+        },
+        "status": "executed",
+        "executionResult": null,
+        "createdAt": "<time>",
+        "expiresAt": "<time>",
+        "shownHashes": {
+          "domain:owner": {
+            "at": "<time>",
+            "by": "<owner>",
+            "hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      }
+    }
+  },
+  "apikey resolve reject": {
+    "status": 200,
+    "body": {
+      "status": "rejected",
+      "proposalId": "<apikey-p2>",
+      "rejectedBy": "owner",
+      "outcome": "rejected"
+    }
+  },
+  "apikey GET ?status=rejected": {
+    "status": 200,
+    "body": {
+      "proposals": [
+        {
+          "id": "<apikey-p2>",
+          "authorizationId": "<authz>",
+          "profileId": "<profile>",
+          "path": "<profile>",
+          "pendingDomains": [
+            "owner"
+          ],
+          "committedBy": {},
+          "rejectedBy": {
+            "at": "<time>",
+            "domain": "owner",
+            "userId": "<owner>",
+            "outcome": "rejected"
+          },
+          "tool": "pay__charge",
+          "toolArgs": {
+            "amount": 5
+          },
+          "content": null,
+          "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+          "executionContext": {
+            "amount": 5
+          },
+          "status": "rejected",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>"
+        }
+      ]
+    }
+  },
+  "apikey withdraw": {
+    "status": 200,
+    "body": {
+      "status": "rejected",
+      "proposalId": "<apikey-p3>",
+      "withdrawnBy": {
+        "at": "<time>",
+        "note": "changed my mind",
+        "userId": "<owner>"
+      }
+    }
+  },
+  "apikey withdraw again": {
+    "status": 400,
+    "body": {
+      "error": "Proposal is already rejected",
+      "status": "rejected"
+    }
+  },
+  "apikey approve unknown": {
+    "status": 404,
+    "body": {
+      "error": "Proposal not found"
+    }
+  },
+  "cookie POST /api/proposals": {
+    "status": 201,
+    "body": {
+      "proposal": {
+        "id": "<cookie-p1>",
+        "authorizationId": "<authz>",
+        "profileId": "<profile>",
+        "path": "<profile>",
+        "pendingDomains": [
+          "owner"
+        ],
+        "committedBy": {},
+        "rejectedBy": null,
+        "tool": "pay__charge",
+        "toolArgs": {
+          "amount": 5
+        },
+        "content": null,
+        "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+        "executionContext": {
+          "amount": 5
+        },
+        "status": "pending",
+        "executionResult": null,
+        "createdAt": "<time>",
+        "expiresAt": "<time>"
+      }
+    }
+  },
+  "cookie GET ?domain": {
+    "status": 200,
+    "body": {
+      "proposals": [
+        {
+          "id": "<cookie-p1>",
+          "authorizationId": "<authz>",
+          "profileId": "<profile>",
+          "path": "<profile>",
+          "pendingDomains": [
+            "owner"
+          ],
+          "committedBy": {},
+          "rejectedBy": null,
+          "tool": "pay__charge",
+          "toolArgs": {
+            "amount": 5
+          },
+          "content": null,
+          "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+          "executionContext": {
+            "amount": 5
+          },
+          "status": "pending",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>"
+        }
+      ]
+    }
+  },
+  "cookie GET ?domain&status=all": {
+    "status": 200,
+    "body": {
+      "proposals": [
+        {
+          "id": "<apikey-p1>",
+          "authorizationId": "<authz>",
+          "profileId": "<profile>",
+          "path": "<profile>",
+          "pendingDomains": [
+            "owner"
+          ],
+          "committedBy": {
+            "owner": {
+              "at": "<time>",
+              "userId": "<owner>"
+            }
+          },
+          "rejectedBy": null,
+          "tool": "pay__charge",
+          "toolArgs": {
+            "amount": 5
+          },
+          "content": null,
+          "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+          "executionContext": {
+            "amount": 5
+          },
+          "status": "executed",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>",
+          "shownHashes": {
+            "domain:owner": {
+              "at": "<time>",
+              "by": "<owner>",
+              "hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        },
+        {
+          "id": "<apikey-p2>",
+          "authorizationId": "<authz>",
+          "profileId": "<profile>",
+          "path": "<profile>",
+          "pendingDomains": [
+            "owner"
+          ],
+          "committedBy": {},
+          "rejectedBy": {
+            "at": "<time>",
+            "domain": "owner",
+            "userId": "<owner>",
+            "outcome": "rejected"
+          },
+          "tool": "pay__charge",
+          "toolArgs": {
+            "amount": 5
+          },
+          "content": null,
+          "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+          "executionContext": {
+            "amount": 5
+          },
+          "status": "rejected",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>"
+        },
+        {
+          "id": "<cookie-p1>",
+          "authorizationId": "<authz>",
+          "profileId": "<profile>",
+          "path": "<profile>",
+          "pendingDomains": [
+            "owner"
+          ],
+          "committedBy": {},
+          "rejectedBy": null,
+          "tool": "pay__charge",
+          "toolArgs": {
+            "amount": 5
+          },
+          "content": null,
+          "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+          "executionContext": {
+            "amount": 5
+          },
+          "status": "pending",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>"
+        }
+      ]
+    }
+  },
+  "cookie GET /:id": {
+    "status": 200,
+    "body": {
+      "proposal": {
+        "id": "<cookie-p1>",
+        "authorizationId": "<authz>",
+        "profileId": "<profile>",
+        "path": "<profile>",
+        "pendingDomains": [
+          "owner"
+        ],
+        "committedBy": {},
+        "rejectedBy": null,
+        "tool": "pay__charge",
+        "toolArgs": {
+          "amount": 5
+        },
+        "content": null,
+        "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+        "executionContext": {
+          "amount": 5
+        },
+        "status": "pending",
+        "executionResult": null,
+        "createdAt": "<time>",
+        "expiresAt": "<time>"
+      }
+    }
+  },
+  "cookie resolve commit": {
+    "status": 200,
+    "body": {
+      "status": "committed",
+      "proposalId": "<cookie-p1>",
+      "committedDomains": [
+        "owner"
+      ],
+      "remainingDomains": []
+    }
+  },
+  "cookie GET ?status=committed": {
+    "status": 200,
+    "body": {
+      "proposals": [
+        {
+          "id": "<cookie-p1>",
+          "authorizationId": "<authz>",
+          "profileId": "<profile>",
+          "path": "<profile>",
+          "pendingDomains": [
+            "owner"
+          ],
+          "committedBy": {
+            "owner": {
+              "at": "<time>",
+              "userId": "<owner>"
+            }
+          },
+          "rejectedBy": null,
+          "tool": "pay__charge",
+          "toolArgs": {
+            "amount": 5
+          },
+          "content": null,
+          "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+          "executionContext": {
+            "amount": 5
+          },
+          "status": "committed",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>",
+          "shownHashes": {
+            "domain:owner": {
+              "at": "<time>",
+              "by": "<owner>",
+              "hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "cookie POST /api/as/ticket": {
+    "status": 201,
+    "body": {
+      "approved": true,
+      "ticket": {
+        "id": "<id>",
+        "mandateId": "<id>",
+        "groupId": "<owner-group>",
+        "userId": "<owner>",
+        "boundsHash": "<hash>",
+        "authorizationId": "<authz>",
+        "profileId": "<profile>",
+        "action": "pay__charge",
+        "actionType": "charge",
+        "executionContext": {
+          "amount": 5
+        },
+        "cumulativeState": {
+          "daily": {
+            "amount": 0,
+            "count": 2
+          },
+          "monthly": {
+            "amount": 0,
+            "count": 2
+          }
+        },
+        "limits": {
+          "profile": "<profile>",
+          "charge_daily_max": 50
+        },
+        "version": "0.7",
+        "issuer": "<did>",
+        "timestamp": "<time>",
+        "proposalId": "<cookie-p1>",
+        "idempotencyKey": "idem-cookie",
+        "signature": "<sig>"
+      }
+    }
+  },
+  "cookie POST /api/as/ticket replay": {
+    "status": 200,
+    "body": {
+      "approved": true,
+      "ticket": {
+        "id": "<id>",
+        "mandateId": "<id>",
+        "groupId": "<owner-group>",
+        "userId": "<owner>",
+        "boundsHash": "<hash>",
+        "authorizationId": "<authz>",
+        "profileId": "<profile>",
+        "action": "pay__charge",
+        "actionType": "charge",
+        "executionContext": {
+          "amount": 5
+        },
+        "cumulativeState": {
+          "daily": {
+            "count": 2,
+            "amount": 0
+          },
+          "monthly": {
+            "count": 2,
+            "amount": 0
+          }
+        },
+        "limits": {
+          "profile": "<profile>",
+          "charge_daily_max": 50
+        },
+        "version": "0.7",
+        "issuer": "<did>",
+        "timestamp": "<time>",
+        "proposalId": "<cookie-p1>",
+        "idempotencyKey": "idem-cookie",
+        "signature": "<sig>"
+      },
+      "idempotent": true
+    }
+  },
+  "cookie GET /:id after ticket": {
+    "status": 200,
+    "body": {
+      "proposal": {
+        "id": "<cookie-p1>",
+        "authorizationId": "<authz>",
+        "profileId": "<profile>",
+        "path": "<profile>",
+        "pendingDomains": [
+          "owner"
+        ],
+        "committedBy": {
+          "owner": {
+            "at": "<time>",
+            "userId": "<owner>"
+          }
+        },
+        "rejectedBy": null,
+        "tool": "pay__charge",
+        "toolArgs": {
+          "amount": 5
+        },
+        "content": null,
+        "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+        "executionContext": {
+          "amount": 5
+        },
+        "status": "executed",
+        "executionResult": null,
+        "createdAt": "<time>",
+        "expiresAt": "<time>",
+        "shownHashes": {
+          "domain:owner": {
+            "at": "<time>",
+            "by": "<owner>",
+            "hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      }
+    }
+  },
+  "cookie resolve reject": {
+    "status": 200,
+    "body": {
+      "status": "rejected",
+      "proposalId": "<cookie-p2>",
+      "rejectedBy": "owner",
+      "outcome": "rejected"
+    }
+  },
+  "cookie GET ?status=rejected": {
+    "status": 200,
+    "body": {
+      "proposals": [
+        {
+          "id": "<apikey-p2>",
+          "authorizationId": "<authz>",
+          "profileId": "<profile>",
+          "path": "<profile>",
+          "pendingDomains": [
+            "owner"
+          ],
+          "committedBy": {},
+          "rejectedBy": {
+            "at": "<time>",
+            "domain": "owner",
+            "userId": "<owner>",
+            "outcome": "rejected"
+          },
+          "tool": "pay__charge",
+          "toolArgs": {
+            "amount": 5
+          },
+          "content": null,
+          "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+          "executionContext": {
+            "amount": 5
+          },
+          "status": "rejected",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>"
+        },
+        {
+          "id": "<cookie-p2>",
+          "authorizationId": "<authz>",
+          "profileId": "<profile>",
+          "path": "<profile>",
+          "pendingDomains": [
+            "owner"
+          ],
+          "committedBy": {},
+          "rejectedBy": {
+            "at": "<time>",
+            "domain": "owner",
+            "userId": "<owner>",
+            "outcome": "rejected"
+          },
+          "tool": "pay__charge",
+          "toolArgs": {
+            "amount": 5
+          },
+          "content": null,
+          "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+          "executionContext": {
+            "amount": 5
+          },
+          "status": "rejected",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>"
+        }
+      ]
+    }
+  },
+  "cookie withdraw": {
+    "status": 200,
+    "body": {
+      "status": "rejected",
+      "proposalId": "<cookie-p3>",
+      "withdrawnBy": {
+        "at": "<time>",
+        "note": "changed my mind",
+        "userId": "<owner>"
+      }
+    }
+  },
+  "cookie withdraw again": {
+    "status": 400,
+    "body": {
+      "error": "Proposal is already rejected",
+      "status": "rejected"
+    }
+  },
+  "cookie approve unknown": {
+    "status": 404,
+    "body": {
+      "error": "Proposal not found"
+    }
+  },
+  "apikey team GET ?creator=me": {
+    "status": 200,
+    "body": {
+      "proposals": [
+        {
+          "id": "<apikey-a1>",
+          "authorizationId": "<team-authz>",
+          "profileId": "<team-profile>",
+          "path": "owner",
+          "pendingDomains": [],
+          "committedBy": {},
+          "rejectedBy": null,
+          "tool": "pay__charge",
+          "toolArgs": {
+            "amount": 5
+          },
+          "content": null,
+          "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+          "executionContext": {
+            "amount": 5
+          },
+          "status": "pending",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>",
+          "pendingApprovers": [
+            "<approver>"
+          ],
+          "approvedBy": {},
+          "createdBy": "<lead>"
+        }
+      ]
+    }
+  },
+  "apikey team GET ?approver=me": {
+    "status": 200,
+    "body": {
+      "proposals": [
+        {
+          "id": "<apikey-a1>",
+          "authorizationId": "<team-authz>",
+          "profileId": "<team-profile>",
+          "path": "owner",
+          "pendingDomains": [],
+          "committedBy": {},
+          "rejectedBy": null,
+          "tool": "pay__charge",
+          "toolArgs": {
+            "amount": 5
+          },
+          "content": null,
+          "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+          "executionContext": {
+            "amount": 5
+          },
+          "status": "pending",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>",
+          "pendingApprovers": [
+            "<approver>"
+          ],
+          "approvedBy": {},
+          "createdBy": "<lead>"
+        }
+      ]
+    }
+  },
+  "apikey team GET /:id": {
+    "status": 200,
+    "body": {
+      "proposal": {
+        "id": "<apikey-a1>",
+        "authorizationId": "<team-authz>",
+        "profileId": "<team-profile>",
+        "path": "owner",
+        "pendingDomains": [],
+        "committedBy": {},
+        "rejectedBy": null,
+        "tool": "pay__charge",
+        "toolArgs": {
+          "amount": 5
+        },
+        "content": null,
+        "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+        "executionContext": {
+          "amount": 5
+        },
+        "status": "pending",
+        "executionResult": null,
+        "createdAt": "<time>",
+        "expiresAt": "<time>",
+        "pendingApprovers": [
+          "<approver>"
+        ],
+        "approvedBy": {},
+        "createdBy": "<lead>"
+      }
+    }
+  },
+  "apikey team approve": {
+    "status": 200,
+    "body": {
+      "receipt": {
+        "id": "<id>",
+        "type": "action-approval",
+        "approver": "<approver>",
+        "actionId": "<apikey-a1>",
+        "authorityId": "<team-authz>",
+        "tool": "pay__charge",
+        "executionContext": {
+          "amount": 5
+        },
+        "issuedAt": "<time>",
+        "signature": "<sig>"
+      },
+      "status": "committed",
+      "approvedBy": {
+        "<approver>": {
+          "at": "<time>",
+          "receiptId": "<id>"
+        }
+      },
+      "requiredApprovals": 1,
+      "approvedCount": 1,
+      "remainingApprovers": []
+    }
+  },
+  "apikey team GET /:id after approve": {
+    "status": 200,
+    "body": {
+      "proposal": {
+        "id": "<apikey-a1>",
+        "authorizationId": "<team-authz>",
+        "profileId": "<team-profile>",
+        "path": "owner",
+        "pendingDomains": [],
+        "committedBy": {},
+        "rejectedBy": null,
+        "tool": "pay__charge",
+        "toolArgs": {
+          "amount": 5
+        },
+        "content": null,
+        "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+        "executionContext": {
+          "amount": 5
+        },
+        "status": "committed",
+        "executionResult": null,
+        "createdAt": "<time>",
+        "expiresAt": "<time>",
+        "pendingApprovers": [
+          "<approver>"
+        ],
+        "approvedBy": {
+          "<approver>": {
+            "at": "<time>",
+            "receiptId": "<id>"
+          }
+        },
+        "createdBy": "<lead>"
+      }
+    }
+  },
+  "apikey team reject": {
+    "status": 200,
+    "body": {
+      "receipt": {
+        "id": "<id>",
+        "type": "action-rejection",
+        "rejectedBy": "<approver>",
+        "reason": null,
+        "actionId": "<apikey-a2>",
+        "authorityId": "<team-authz>",
+        "tool": "pay__charge",
+        "voidedReceiptIds": [],
+        "issuedAt": "<time>",
+        "signature": "<sig>"
+      },
+      "status": "rejected",
+      "outcome": "change_needed",
+      "note": "lower the amount"
+    }
+  },
+  "apikey team reject legacy reason": {
+    "status": 200,
+    "body": {
+      "receipt": {
+        "id": "<id>",
+        "type": "action-rejection",
+        "rejectedBy": "<approver>",
+        "reason": "no",
+        "actionId": "<apikey-a3>",
+        "authorityId": "<team-authz>",
+        "tool": "pay__charge",
+        "voidedReceiptIds": [],
+        "issuedAt": "<time>",
+        "signature": "<sig>"
+      },
+      "status": "rejected",
+      "outcome": "rejected"
+    }
+  },
+  "apikey team approve by a stranger": {
+    "status": 403,
+    "body": {
+      "error": "You are not a required approver for this proposal"
+    }
+  },
+  "apikey team withdraw": {
+    "status": 200,
+    "body": {
+      "status": "rejected",
+      "proposalId": "<apikey-a4>",
+      "withdrawnBy": {
+        "at": "<time>",
+        "userId": "<lead>"
+      }
+    }
+  },
+  "cookie team GET ?creator=me": {
+    "status": 200,
+    "body": {
+      "proposals": [
+        {
+          "id": "<cookie-a1>",
+          "authorizationId": "<team-authz>",
+          "profileId": "<team-profile>",
+          "path": "owner",
+          "pendingDomains": [],
+          "committedBy": {},
+          "rejectedBy": null,
+          "tool": "pay__charge",
+          "toolArgs": {
+            "amount": 5
+          },
+          "content": null,
+          "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+          "executionContext": {
+            "amount": 5
+          },
+          "status": "pending",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>",
+          "pendingApprovers": [
+            "<approver>"
+          ],
+          "approvedBy": {},
+          "createdBy": "<lead>"
+        }
+      ]
+    }
+  },
+  "cookie team GET ?approver=me": {
+    "status": 200,
+    "body": {
+      "proposals": [
+        {
+          "id": "<cookie-a1>",
+          "authorizationId": "<team-authz>",
+          "profileId": "<team-profile>",
+          "path": "owner",
+          "pendingDomains": [],
+          "committedBy": {},
+          "rejectedBy": null,
+          "tool": "pay__charge",
+          "toolArgs": {
+            "amount": 5
+          },
+          "content": null,
+          "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+          "executionContext": {
+            "amount": 5
+          },
+          "status": "pending",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>",
+          "pendingApprovers": [
+            "<approver>"
+          ],
+          "approvedBy": {},
+          "createdBy": "<lead>"
+        }
+      ]
+    }
+  },
+  "cookie team GET /:id": {
+    "status": 200,
+    "body": {
+      "proposal": {
+        "id": "<cookie-a1>",
+        "authorizationId": "<team-authz>",
+        "profileId": "<team-profile>",
+        "path": "owner",
+        "pendingDomains": [],
+        "committedBy": {},
+        "rejectedBy": null,
+        "tool": "pay__charge",
+        "toolArgs": {
+          "amount": 5
+        },
+        "content": null,
+        "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+        "executionContext": {
+          "amount": 5
+        },
+        "status": "pending",
+        "executionResult": null,
+        "createdAt": "<time>",
+        "expiresAt": "<time>",
+        "pendingApprovers": [
+          "<approver>"
+        ],
+        "approvedBy": {},
+        "createdBy": "<lead>"
+      }
+    }
+  },
+  "cookie team approve": {
+    "status": 200,
+    "body": {
+      "receipt": {
+        "id": "<id>",
+        "type": "action-approval",
+        "approver": "<approver>",
+        "actionId": "<cookie-a1>",
+        "authorityId": "<team-authz>",
+        "tool": "pay__charge",
+        "executionContext": {
+          "amount": 5
+        },
+        "issuedAt": "<time>",
+        "signature": "<sig>"
+      },
+      "status": "committed",
+      "approvedBy": {
+        "<approver>": {
+          "at": "<time>",
+          "receiptId": "<id>"
+        }
+      },
+      "requiredApprovals": 1,
+      "approvedCount": 1,
+      "remainingApprovers": []
+    }
+  },
+  "cookie team GET /:id after approve": {
+    "status": 200,
+    "body": {
+      "proposal": {
+        "id": "<cookie-a1>",
+        "authorizationId": "<team-authz>",
+        "profileId": "<team-profile>",
+        "path": "owner",
+        "pendingDomains": [],
+        "committedBy": {},
+        "rejectedBy": null,
+        "tool": "pay__charge",
+        "toolArgs": {
+          "amount": 5
+        },
+        "content": null,
+        "contentHash": "sha256:7e84cbf0f7a7c92c037058665d66152f8eb8580ab2534e52c877bccceb9cc7bf",
+        "executionContext": {
+          "amount": 5
+        },
+        "status": "committed",
+        "executionResult": null,
+        "createdAt": "<time>",
+        "expiresAt": "<time>",
+        "pendingApprovers": [
+          "<approver>"
+        ],
+        "approvedBy": {
+          "<approver>": {
+            "at": "<time>",
+            "receiptId": "<id>"
+          }
+        },
+        "createdBy": "<lead>"
+      }
+    }
+  },
+  "cookie team reject": {
+    "status": 200,
+    "body": {
+      "receipt": {
+        "id": "<id>",
+        "type": "action-rejection",
+        "rejectedBy": "<approver>",
+        "reason": null,
+        "actionId": "<cookie-a2>",
+        "authorityId": "<team-authz>",
+        "tool": "pay__charge",
+        "voidedReceiptIds": [],
+        "issuedAt": "<time>",
+        "signature": "<sig>"
+      },
+      "status": "rejected",
+      "outcome": "change_needed",
+      "note": "lower the amount"
+    }
+  },
+  "cookie team reject legacy reason": {
+    "status": 200,
+    "body": {
+      "receipt": {
+        "id": "<id>",
+        "type": "action-rejection",
+        "rejectedBy": "<approver>",
+        "reason": "no",
+        "actionId": "<cookie-a3>",
+        "authorityId": "<team-authz>",
+        "tool": "pay__charge",
+        "voidedReceiptIds": [],
+        "issuedAt": "<time>",
+        "signature": "<sig>"
+      },
+      "status": "rejected",
+      "outcome": "rejected"
+    }
+  },
+  "cookie team approve by a stranger": {
+    "status": 403,
+    "body": {
+      "error": "You are not a required approver for this proposal"
+    }
+  },
+  "cookie team withdraw": {
+    "status": 200,
+    "body": {
+      "status": "rejected",
+      "proposalId": "<cookie-a4>",
+      "withdrawnBy": {
+        "at": "<time>",
+        "userId": "<lead>"
+      }
+    }
+  },
+  "apikey v08 POST /api/proposals": {
+    "status": 201,
+    "body": {
+      "proposal": {
+        "id": "<apikey-v08-q1>",
+        "authorizationId": "<v08-authz>",
+        "profileId": "<v08-profile>",
+        "path": "<v08-profile>",
+        "pendingDomains": [
+          "owner"
+        ],
+        "committedBy": {},
+        "rejectedBy": null,
+        "tool": "pay__charge",
+        "toolArgs": null,
+        "content": {
+          "v": 1,
+          "alg": "HPKE-X25519-HKDF-SHA256-AES256GCM",
+          "ciphertext": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+          "keys": {
+            "<v08>": {
+              "ct": "<sig>",
+              "enc": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+            },
+            "<did>": {
+              "ct": "<sig>",
+              "enc": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+            }
+          },
+          "hash": "sha256:c2b11e657e12fd177359627ca89412018e2274d0873cfbfcf1fc50f685582e9e",
+          "readers": [
+            "<did>"
+          ],
+          "unreadable": []
+        },
+        "contentHash": "sha256:c2b11e657e12fd177359627ca89412018e2274d0873cfbfcf1fc50f685582e9e",
+        "executionContext": {},
+        "status": "pending",
+        "executionResult": null,
+        "createdAt": "<time>",
+        "expiresAt": "<time>"
+      }
+    }
+  },
+  "apikey v08 GET /:id": {
+    "status": 200,
+    "body": {
+      "proposal": {
+        "id": "<apikey-v08-q1>",
+        "authorizationId": "<v08-authz>",
+        "profileId": "<v08-profile>",
+        "path": "<v08-profile>",
+        "pendingDomains": [
+          "owner"
+        ],
+        "committedBy": {},
+        "rejectedBy": null,
+        "tool": "pay__charge",
+        "toolArgs": null,
+        "content": {
+          "v": 1,
+          "alg": "HPKE-X25519-HKDF-SHA256-AES256GCM",
+          "ciphertext": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+          "keys": {
+            "<v08>": {
+              "ct": "<sig>",
+              "enc": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+            },
+            "<did>": {
+              "ct": "<sig>",
+              "enc": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+            }
+          },
+          "hash": "sha256:c2b11e657e12fd177359627ca89412018e2274d0873cfbfcf1fc50f685582e9e",
+          "readers": [
+            "<did>"
+          ],
+          "unreadable": []
+        },
+        "contentHash": "sha256:c2b11e657e12fd177359627ca89412018e2274d0873cfbfcf1fc50f685582e9e",
+        "executionContext": {},
+        "status": "pending",
+        "executionResult": null,
+        "createdAt": "<time>",
+        "expiresAt": "<time>"
+      }
+    }
+  },
+  "apikey v08 resolve without fingerprint": {
+    "status": 409,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "PROPOSAL_CONTENT_MISMATCH",
+          "message": "A decision carries proposalContentHash — the fingerprint of the content it was taken on. None was sent.",
+          "field": "proposalContentHash"
+        }
+      ]
+    }
+  },
+  "apikey v08 resolve commit": {
+    "status": 200,
+    "body": {
+      "status": "committed",
+      "proposalId": "<apikey-v08-q1>",
+      "committedDomains": [
+        "owner"
+      ],
+      "remainingDomains": []
+    }
+  },
+  "apikey v08 resolve again": {
+    "status": 409,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "PROPOSAL_ALREADY_DECIDED",
+          "message": "This proposal is already committed; a decision is not changed once made."
+        }
+      ]
+    }
+  },
+  "apikey v08 withdraw": {
+    "status": 200,
+    "body": {
+      "status": "rejected",
+      "proposalId": "<apikey-v08-q2>",
+      "withdrawnBy": {
+        "at": "<time>",
+        "userId": "<v08>"
+      }
+    }
+  },
+  "apikey v08 GET ?status=all": {
+    "status": 200,
+    "body": {
+      "proposals": [
+        {
+          "id": "<apikey-v08-q1>",
+          "authorizationId": "<v08-authz>",
+          "profileId": "<v08-profile>",
+          "path": "<v08-profile>",
+          "pendingDomains": [
+            "owner"
+          ],
+          "committedBy": {
+            "owner": {
+              "at": "<time>",
+              "userId": "<v08>"
+            }
+          },
+          "rejectedBy": null,
+          "tool": "pay__charge",
+          "toolArgs": null,
+          "content": {
+            "v": 1,
+            "alg": "HPKE-X25519-HKDF-SHA256-AES256GCM",
+            "ciphertext": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+            "keys": {
+              "<v08>": {
+                "ct": "<sig>",
+                "enc": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+              },
+              "<did>": {
+                "ct": "<sig>",
+                "enc": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+              }
+            },
+            "hash": "sha256:c2b11e657e12fd177359627ca89412018e2274d0873cfbfcf1fc50f685582e9e",
+            "readers": [
+              "<did>"
+            ],
+            "unreadable": []
+          },
+          "contentHash": "sha256:c2b11e657e12fd177359627ca89412018e2274d0873cfbfcf1fc50f685582e9e",
+          "executionContext": {},
+          "status": "committed",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>"
+        }
+      ]
+    }
+  },
+  "cookie v08 POST /api/proposals": {
+    "status": 201,
+    "body": {
+      "proposal": {
+        "id": "<cookie-v08-q1>",
+        "authorizationId": "<v08-authz>",
+        "profileId": "<v08-profile>",
+        "path": "<v08-profile>",
+        "pendingDomains": [
+          "owner"
+        ],
+        "committedBy": {},
+        "rejectedBy": null,
+        "tool": "pay__charge",
+        "toolArgs": null,
+        "content": {
+          "v": 1,
+          "alg": "HPKE-X25519-HKDF-SHA256-AES256GCM",
+          "ciphertext": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+          "keys": {
+            "<v08>": {
+              "ct": "<sig>",
+              "enc": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+            },
+            "<did>": {
+              "ct": "<sig>",
+              "enc": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+            }
+          },
+          "hash": "sha256:c2b11e657e12fd177359627ca89412018e2274d0873cfbfcf1fc50f685582e9e",
+          "readers": [
+            "<did>"
+          ],
+          "unreadable": []
+        },
+        "contentHash": "sha256:c2b11e657e12fd177359627ca89412018e2274d0873cfbfcf1fc50f685582e9e",
+        "executionContext": {},
+        "status": "pending",
+        "executionResult": null,
+        "createdAt": "<time>",
+        "expiresAt": "<time>"
+      }
+    }
+  },
+  "cookie v08 GET /:id": {
+    "status": 200,
+    "body": {
+      "proposal": {
+        "id": "<cookie-v08-q1>",
+        "authorizationId": "<v08-authz>",
+        "profileId": "<v08-profile>",
+        "path": "<v08-profile>",
+        "pendingDomains": [
+          "owner"
+        ],
+        "committedBy": {},
+        "rejectedBy": null,
+        "tool": "pay__charge",
+        "toolArgs": null,
+        "content": {
+          "v": 1,
+          "alg": "HPKE-X25519-HKDF-SHA256-AES256GCM",
+          "ciphertext": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+          "keys": {
+            "<v08>": {
+              "ct": "<sig>",
+              "enc": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+            },
+            "<did>": {
+              "ct": "<sig>",
+              "enc": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+            }
+          },
+          "hash": "sha256:c2b11e657e12fd177359627ca89412018e2274d0873cfbfcf1fc50f685582e9e",
+          "readers": [
+            "<did>"
+          ],
+          "unreadable": []
+        },
+        "contentHash": "sha256:c2b11e657e12fd177359627ca89412018e2274d0873cfbfcf1fc50f685582e9e",
+        "executionContext": {},
+        "status": "pending",
+        "executionResult": null,
+        "createdAt": "<time>",
+        "expiresAt": "<time>"
+      }
+    }
+  },
+  "cookie v08 resolve without fingerprint": {
+    "status": 409,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "PROPOSAL_CONTENT_MISMATCH",
+          "message": "A decision carries proposalContentHash — the fingerprint of the content it was taken on. None was sent.",
+          "field": "proposalContentHash"
+        }
+      ]
+    }
+  },
+  "cookie v08 resolve commit": {
+    "status": 200,
+    "body": {
+      "status": "committed",
+      "proposalId": "<cookie-v08-q1>",
+      "committedDomains": [
+        "owner"
+      ],
+      "remainingDomains": []
+    }
+  },
+  "cookie v08 resolve again": {
+    "status": 409,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "PROPOSAL_ALREADY_DECIDED",
+          "message": "This proposal is already committed; a decision is not changed once made."
+        }
+      ]
+    }
+  },
+  "cookie v08 withdraw": {
+    "status": 200,
+    "body": {
+      "status": "rejected",
+      "proposalId": "<cookie-v08-q2>",
+      "withdrawnBy": {
+        "at": "<time>",
+        "userId": "<v08>"
+      }
+    }
+  },
+  "cookie v08 GET ?status=all": {
+    "status": 200,
+    "body": {
+      "proposals": [
+        {
+          "id": "<apikey-v08-q1>",
+          "authorizationId": "<v08-authz>",
+          "profileId": "<v08-profile>",
+          "path": "<v08-profile>",
+          "pendingDomains": [
+            "owner"
+          ],
+          "committedBy": {
+            "owner": {
+              "at": "<time>",
+              "userId": "<v08>"
+            }
+          },
+          "rejectedBy": null,
+          "tool": "pay__charge",
+          "toolArgs": null,
+          "content": {
+            "v": 1,
+            "alg": "HPKE-X25519-HKDF-SHA256-AES256GCM",
+            "ciphertext": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+            "keys": {
+              "<v08>": {
+                "ct": "<sig>",
+                "enc": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+              },
+              "<did>": {
+                "ct": "<sig>",
+                "enc": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+              }
+            },
+            "hash": "sha256:c2b11e657e12fd177359627ca89412018e2274d0873cfbfcf1fc50f685582e9e",
+            "readers": [
+              "<did>"
+            ],
+            "unreadable": []
+          },
+          "contentHash": "sha256:c2b11e657e12fd177359627ca89412018e2274d0873cfbfcf1fc50f685582e9e",
+          "executionContext": {},
+          "status": "committed",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>"
+        },
+        {
+          "id": "<cookie-v08-q1>",
+          "authorizationId": "<v08-authz>",
+          "profileId": "<v08-profile>",
+          "path": "<v08-profile>",
+          "pendingDomains": [
+            "owner"
+          ],
+          "committedBy": {
+            "owner": {
+              "at": "<time>",
+              "userId": "<v08>"
+            }
+          },
+          "rejectedBy": null,
+          "tool": "pay__charge",
+          "toolArgs": null,
+          "content": {
+            "v": 1,
+            "alg": "HPKE-X25519-HKDF-SHA256-AES256GCM",
+            "ciphertext": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+            "keys": {
+              "<v08>": {
+                "ct": "<sig>",
+                "enc": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+              },
+              "<did>": {
+                "ct": "<sig>",
+                "enc": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+              }
+            },
+            "hash": "sha256:c2b11e657e12fd177359627ca89412018e2274d0873cfbfcf1fc50f685582e9e",
+            "readers": [
+              "<did>"
+            ],
+            "unreadable": []
+          },
+          "contentHash": "sha256:c2b11e657e12fd177359627ca89412018e2274d0873cfbfcf1fc50f685582e9e",
+          "executionContext": {},
+          "status": "committed",
+          "executionResult": null,
+          "createdAt": "<time>",
+          "expiresAt": "<time>"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "@suveren/as",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Suveren Authority Server — signing authority, coordination, and management UI",
+  "scripts": {
+    "dev": "next dev -p 4100",
+    "build": "next build",
+    "start": "next start -p 4100",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@humanagencyp/hap-core": "0.17.0",
+    "@noble/ed25519": "^3.0.1",
+    "kysely": "0.29.6",
+    "next": "^14.2.0",
+    "nodemailer": "10.0.13",
+    "pg": "8.23.0",
+    "qrcode.react": "^4.2.0",
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2",
+    "@types/node": "^20.10.0",
+    "@types/pg": "8.23.1",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "@upstash/redis": "^1.36.3",
+    "@vitest/coverage-v8": "^4.1.5",
+    "typescript": "^5.3.0",
+    "vitest": "^4.1.5"
+  }
+}

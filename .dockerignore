@@ -1,0 +1,30 @@
+# Docker build context — repo root (see Dockerfile). Nothing here should ever
+# reach the runtime image; that separation is enforced by the Dockerfile's
+# final COPY --from=builder list, not by this file. This file only keeps the
+# build context small and secret-free.
+
+node_modules/
+**/node_modules/
+
+# Never send local env/secrets into the build context.
+.env
+.env.*
+!.env.example
+
+.git/
+.github/
+
+# Build output/caches — regenerated inside the image, not copied in.
+.next/
+**/.next/
+dist/
+tsconfig.tsbuildinfo
+**/tsconfig.tsbuildinfo
+
+# Test artifacts, not needed to build.
+test-results/
+playwright-report/
+coverage/
+.vercel
+
+.DS_Store

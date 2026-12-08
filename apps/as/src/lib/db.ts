@@ -1,0 +1,259 @@
+/**
+ * Postgres connection — single source of truth for the Authority Server's
+ * storage (work-plan, "Added 2026-09-29", step 3: Redis → Postgres).
+ *
+ * One setting: SUVEREN_DB_URL (a postgres:// connection string). There is no
+ * in-memory fallback — the AS requires a real Postgres to run, in dev, in
+ * tests, and in production alike. (The unrelated SUVEREN_ALLOW_EPHEMERAL
+ * guard in keys.ts, for the Ed25519 SIGNING key, is untouched by this file.)
+ *
+ * TLS: `sslmode=require` in a connection string does NOT verify the server
+ * certificate — the `pg` driver docs call this out explicitly. For any
+ * non-local host we strip `sslmode` from the URL and pass `ssl: {
+ * rejectUnauthorized: true }` explicitly, which is verify-full semantics
+ * (Node's TLS stack verifies the certificate chain and hostname; there is no
+ * separate CA-pinning step needed for typical managed Postgres providers,
+ * whose certs chain to a public root). Local connections (docker-compose,
+ * `localhost`) run without TLS.
+ */
+
+import { Pool, type PoolConfig, types as pgTypes } from 'pg';
+import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
+import fs from 'fs';
+import path from 'path';
+
+// bigint (OID 20) columns in this schema are all unix timestamps (seconds or
+// milliseconds) — well within Number.MAX_SAFE_INTEGER for centuries to come.
+// The pg driver's default of returning bigint as a string would silently
+// break every numeric comparison against them (expiresAt > now, etc).
+pgTypes.setTypeParser(20, (v: string) => Number(v));
+
+export interface Database {
+  schema_migrations: { version: string; applied_at: Date };
+}
+
+function isLocalHost(hostname: string): boolean {
+  // host.docker.internal is Docker Desktop's DNS alias for "the machine this
+  // container is running on" — the same trust boundary as localhost, just
+  // from inside a container reaching a service on its host (e.g. a local
+  // Postgres for testing the image). Not a real production hostname.
+  return (
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname === '::1' ||
+    hostname === 'host.docker.internal'
+  );
+}
+
+/** Exported for the migration-lock regression test, which builds its own Pools against a throwaway database. */
+export function buildPoolConfig(connectionString: string): PoolConfig {
+  const url = new URL(connectionString);
+  const local = isLocalHost(url.hostname);
+  url.searchParams.delete('sslmode');
+  return {
+    connectionString: url.toString(),
+    ssl: local ? undefined : { rejectUnauthorized: true },
+    // Bound every wait so a stuck query or a dead socket (Neon suspends idle
+    // computes and drops connections) surfaces as a normal 5xx instead of
+    // hanging the request forever.
+    //   - connectionTimeoutMillis: max wait to check out/open a pooled
+    //     connection. The `pg` default is 0 = wait forever.
+    //   - idleTimeoutMillis: recycle idle clients so we don't keep serving
+    //     requests off a connection the server (or PgBouncer) already closed.
+    //   - keepAlive: detect a dead TCP socket instead of hanging on it.
+    //   - NO query_timeout: it is a client-side timer only — when it fires
+    //     the server keeps running the statement and the connection stays
+    //     busy/inside its transaction, so it goes back to the pool poisoned
+    //     (later queries and even ROLLBACK on it time out). Unsafe for
+    //     withTransaction (receipt issuance). Deliberately also NOT using
+    //     `statement_timeout`/`lock_timeout`/`options`: `pg` sends those as
+    //     Postgres startup-packet parameters (see getStartupConf in
+    //     pg/lib/client.js), which PgBouncer in transaction-pooling mode does
+    //     not support reliably. A server-side timeout, when needed, must be
+    //     `SET LOCAL` inside a transaction (see applyMigrations below).
+    connectionTimeoutMillis: 10_000,
+    idleTimeoutMillis: 10_000,
+    keepAlive: true,
+    // Serverless: many function instances, each with its own pool, against
+    // Neon's (PgBouncer's) shared limit — keep it small, but Fluid Compute
+    // serves many concurrent requests per instance (a dashboard tab fires
+    // ~50), so not so small that checkouts queue into connectionTimeoutMillis.
+    max: 10,
+  };
+}
+
+function connectionStringFromEnv(): string {
+  const url = process.env.SUVEREN_DB_URL;
+  if (!url) {
+    throw new Error(
+      '[AS] SUVEREN_DB_URL is not set. The Authority Server requires Postgres — ' +
+        'there is no in-memory fallback. Set SUVEREN_DB_URL to a postgres:// connection string ' +
+        '(e.g. postgres://user:pass@localhost:5432/suveren_as).',
+    );
+  }
+  return url;
+}
+
+// globalThis-anchored singletons: Next.js dev compiles route bundles
+// separately, and HMR reloads modules — a plain module-level `let` would
+// give each bundle its own pool. One process, one pool.
+const poolKey = Symbol.for('suveren-as-pg-pool');
+const dbKey = Symbol.for('suveren-as-kysely');
+
+export function getPool(): Pool {
+  const g = globalThis as Record<symbol, Pool | undefined>;
+  if (!g[poolKey]) {
+    g[poolKey] = new Pool(buildPoolConfig(connectionStringFromEnv()));
+  }
+  return g[poolKey]!;
+}
+
+export function getDb(): Kysely<Database> {
+  const g = globalThis as Record<symbol, Kysely<Database> | undefined>;
+  if (!g[dbKey]) {
+    g[dbKey] = new Kysely<Database>({ dialect: new PostgresDialect({ pool: getPool() }) });
+  }
+  return g[dbKey]!;
+}
+
+/** Either the top-level Kysely instance or an open transaction — every store function accepts this. */
+export type Executor = Kysely<Database> | Transaction<Database>;
+
+export async function withTransaction<T>(fn: (trx: Transaction<Database>) => Promise<T>): Promise<T> {
+  return getDb().transaction().execute(fn);
+}
+
+/** Health check. Named `pingStore` deliberately — lane A (self-host basics) wires this into `/api/health`. */
+export async function pingStore(): Promise<boolean> {
+  try {
+    await sql`select 1`.execute(getDb());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function closeDb(): Promise<void> {
+  const g = globalThis as Record<symbol, Kysely<Database> | undefined>;
+  const pg = globalThis as Record<symbol, Pool | undefined>;
+  if (g[dbKey]) {
+    await g[dbKey]!.destroy();
+    delete g[dbKey];
+  }
+  if (pg[poolKey]) {
+    delete pg[poolKey];
+  }
+}
+
+// ─── Migrations ──────────────────────────────────────────────────────────────
+//
+// Plain SQL files under apps/as/migrations/, forward-only, applied in
+// filename order. Tracked in schema_migrations.
+//
+// Lock choice: `pg_advisory_xact_lock`, held for exactly the one transaction
+// that applies pending migrations, NOT `pg_advisory_lock`/`pg_advisory_unlock`
+// (session-level). The session-level pair is unsafe here: `db` is the
+// pool-backed Kysely instance, so each statement not inside an explicit
+// transaction can be served by a DIFFERENT pooled connection. The old code
+// took the lock on whichever connection happened to be checked out for the
+// `pg_advisory_lock` call, then released it with a SEPARATE query that could
+// land on a different connection — `pg_advisory_unlock` on the wrong
+// connection returns false and the lock stays held on the first connection,
+// which then goes back into the pool still holding it. Every later cold
+// start blocks in `pg_advisory_lock` forever. Under PgBouncer transaction
+// pooling this is worse: a "session" barely exists at all between
+// statements. `pg_advisory_xact_lock` ties the lock to the transaction, not
+// the session — it is released automatically on commit or rollback,
+// regardless of which pooled connection served it, which is exactly the
+// guarantee transaction pooling preserves.
+
+function migrationsDir(): string {
+  return path.join(process.cwd(), 'migrations');
+}
+
+// Arbitrary fixed key, stable across deploys and processes — the whole point
+// is that every instance computes the SAME lock id.
+const MIGRATION_LOCK_KEY = 5_390_212_004_552_202n;
+
+const migratedKey = Symbol.for('suveren-as-migrated');
+
+function migrationFiles(): string[] {
+  const dir = migrationsDir();
+  return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort() : [];
+}
+
+/** True if every file in `files` already has a row in schema_migrations. Treats a missing table (fresh DB) as "not applied". */
+async function allMigrationsApplied(db: Kysely<Database>, files: string[]): Promise<boolean> {
+  if (files.length === 0) return true;
+  try {
+    const { rows: applied } = await sql<{ version: string }>`select version from schema_migrations`.execute(db);
+    const appliedSet = new Set(applied.map((r) => r.version));
+    return files.every((f) => appliedSet.has(f));
+  } catch {
+    // schema_migrations doesn't exist yet, or the check itself failed —
+    // either way, don't assume we're done; fall through to the slow path.
+    return false;
+  }
+}
+
+/**
+ * The actual migration algorithm, against an explicit `db`. Factored out of
+ * `runMigrations()` so a test can exercise it against several independent
+ * Kysely/Pool instances (simulating several cold-start processes that each
+ * have their own connection pool and no shared in-process cache) without the
+ * `migratedKey` globalThis short-circuit masking whether the DB-level
+ * locking is actually safe.
+ */
+export async function applyMigrations(db: Kysely<Database>): Promise<void> {
+  const files = migrationFiles();
+
+  // Fast path: no lock taken at all. Once the schema has settled, this is
+  // what every cold start hits — a single read-only query on whatever
+  // pooled connection is free, no lock contention, no session-level
+  // semantics to get wrong under PgBouncer.
+  if (await allMigrationsApplied(db, files)) {
+    return;
+  }
+
+  // Slow path: everything — the lock, re-checking what's applied, and
+  // applying pending files — happens inside ONE transaction on ONE pooled
+  // connection. `lock_timeout` is `SET LOCAL` (transaction-scoped, not a
+  // startup parameter, so PgBouncer transaction pooling accepts it) so a
+  // cold start that can't get the migration lock in time fails loudly
+  // instead of hanging the request forever.
+  await db.transaction().execute(async (trx) => {
+    await sql`set local lock_timeout = '15s'`.execute(trx);
+    await sql`select pg_advisory_xact_lock(${MIGRATION_LOCK_KEY})`.execute(trx);
+
+    await sql`
+      create table if not exists schema_migrations (
+        version text primary key,
+        applied_at timestamptz not null default now()
+      )
+    `.execute(trx);
+
+    // Re-read inside the lock: another instance may have finished applying
+    // everything between our fast-path check above and acquiring the lock.
+    const { rows: applied } = await sql<{ version: string }>`select version from schema_migrations`.execute(trx);
+    const appliedSet = new Set(applied.map((r) => r.version));
+
+    for (const file of files) {
+      if (appliedSet.has(file)) continue;
+      const contents = fs.readFileSync(path.join(migrationsDir(), file), 'utf-8');
+      await sql.raw(contents).execute(trx);
+      await sql`insert into schema_migrations (version) values (${file})`.execute(trx);
+      console.log(`[AS] Applied migration ${file}`);
+    }
+    // No explicit unlock: pg_advisory_xact_lock releases on commit/rollback
+    // of this transaction, on whichever connection served it.
+  });
+}
+
+export async function runMigrations(): Promise<void> {
+  const g = globalThis as Record<symbol, boolean | undefined>;
+  if (g[migratedKey]) return;
+
+  await applyMigrations(getDb());
+
+  g[migratedKey] = true;
+}

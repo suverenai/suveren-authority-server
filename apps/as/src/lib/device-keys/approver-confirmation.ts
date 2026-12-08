@@ -1,0 +1,89 @@
+/**
+ * DEC-35 (device-keys plan 10 step 6, 20.20 item 4): after a new root DID a team
+ * member enters no approver list until a team admin confirms them again.
+ *
+ * `group_members.reconfirm_required` is set when a request for a new root DID takes
+ * effect (identity-reset.ts). While it is set, the member counts as no approver:
+ * `eligibleApproverIds` drops them. Only `confirmMemberRootDid` clears it, and
+ * only for the member's CURRENT root DID, so a later change needs a new confirmation.
+ *
+ * OPEN: the admin's confirmation is a signed object after comparing the identity
+ * code (plan 20.20 item 1); hap-core has no such object yet. Until it has, no
+ * route calls `confirmMemberRootDid`: the guard holds, the way back waits.
+ */
+import { sql } from 'kysely';
+import { identityCode } from '@humanagencyp/hap-core/device-keys';
+import { getDb } from '../db';
+import { getGroup } from '../groups-store';
+import { refuse } from './errors';
+
+/** The subset of `userIds` that may sit in an approver list of `groupId`. Order is kept. */
+export async function eligibleApproverIds(groupId: string, userIds: readonly string[]): Promise<string[]> {
+  if (userIds.length === 0) return [];
+  const { rows } = await sql<{ user_id: string }>`
+    select m.user_id from group_members m
+    left join users u on u.id = m.user_id
+    where m.group_id = ${groupId} and m.user_id = any(${[...userIds]})
+      and m.reconfirm_required = true
+      and (u.root_did is null or m.confirmed_root_did is distinct from u.root_did)
+  `.execute(getDb());
+  const blocked = new Set(rows.map((r) => r.user_id));
+  return userIds.filter((id) => !blocked.has(id));
+}
+
+/** Set the confirmation for the member's CURRENT root DID, inside a transaction. Returns that DID. */
+export async function applyConfirmation(trx: import('kysely').Transaction<import('../db').Database>, groupId: string, memberUserId: string): Promise<string> {
+  const { rows } = await sql<{ root_did: string | null }>`select root_did from users where id = ${memberUserId} for update`.execute(trx);
+  if (!rows[0]?.root_did) refuse(409, 'NO_ROOT_DID', 'the member has no root DID to confirm yet');
+  const { rows: upd } = await sql<{ user_id: string }>`
+    update group_members set confirmed_root_did = ${rows[0].root_did}, reconfirm_required = false
+    where group_id = ${groupId} and user_id = ${memberUserId} returning user_id
+  `.execute(trx);
+  if (!upd[0]) refuse(404, 'NOT_FOUND', 'not a member of this team');
+  return rows[0].root_did;
+}
+
+/**
+ * Record that the team admin confirmed the member's current root DID. Strict:
+ * the caller is the group's admin, not the member, and the member has a root DID.
+ * `identityCodeSeen`, when given, is the identity code the admin compared out of band: it must be the
+ * member's (24 digits, spaces ignored). The route always gives it; the signed confirmation of plan 20.20
+ * will replace it.
+ */
+export async function confirmMemberRootDid(groupId: string, memberUserId: string, adminUserId: string, identityCodeSeen?: string): Promise<void> {
+  const group = await getGroup(groupId);
+  if (!group || group.isPersonal) refuse(404, 'NOT_FOUND', 'no such team');
+  if (group.createdBy !== adminUserId) refuse(403, 'ADMIN_REQUIRED', 'only the team admin can confirm a member');
+  if (adminUserId === memberUserId) refuse(403, 'ADMIN_IS_MEMBER', 'an admin cannot confirm themselves');
+  // An admin who took a new root DID and awaits a confirmation themselves confirms nobody (DEC-35).
+  if (await awaitingReconfirmation(groupId, adminUserId)) refuse(403, 'APPROVER_RECONFIRMATION_REQUIRED', RECONFIRMATION_MESSAGE);
+  await getDb().transaction().execute(async (trx) => {
+    if (identityCodeSeen !== undefined) {
+      const { rows } = await sql<{ root_did: string | null }>`select root_did from users where id = ${memberUserId}`.execute(trx);
+      if (!rows[0]?.root_did) refuse(409, 'NO_ROOT_DID', 'the member has no root DID to confirm yet');
+      const expected = (await identityCode(rows[0].root_did)).replace(/\D/g, '');
+      if (identityCodeSeen.replace(/\D/g, '') !== expected) refuse(403, 'IDENTITY_CODE_MISMATCH', 'the identity code does not match this member');
+    }
+    await applyConfirmation(trx, groupId, memberUserId);
+  });
+}
+
+/** True while the member is awaiting a team admin's confirmation (DEC-35): they may not decide or be an approver. */
+export async function awaitingReconfirmation(groupId: string, userId: string): Promise<boolean> {
+  return (await eligibleApproverIds(groupId, [userId])).length === 0;
+}
+
+/** True when the account awaits re-confirmation in ANY team group (for lookups that have no group, such as a key). */
+export async function awaitingReconfirmationAnywhere(userId: string): Promise<boolean> {
+  const { rows } = await sql<{ user_id: string }>`
+    select m.user_id from group_members m
+    join users u on u.id = m.user_id
+    where m.user_id = ${userId} and m.reconfirm_required = true
+      and (u.root_did is null or m.confirmed_root_did is distinct from u.root_did)
+    limit 1
+  `.execute(getDb());
+  return rows.length > 0;
+}
+
+export const RECONFIRMATION_MESSAGE =
+  'You took a new identity, and your team admin has not confirmed you again. Until then you cannot decide on proposals or be an approver.';

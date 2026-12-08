@@ -1,0 +1,191 @@
+/**
+ * Build C+B — the mandate route's team approver gate wired to
+ * resolveProfileConfig() (profile-config-inherit.ts).
+ *
+ * Team settings are stored per EXACT profile version id. These tests prove
+ * the route itself — not just the pure resolver — carries settings forward
+ * from an older version when that's safe, and refuses with an actionable
+ * message naming the blocking fields when it isn't. `getProfileConfig` is
+ * NOT mocked here (unlike attest-team-approver-gate.test.ts): config rows
+ * are written for real via setProfileConfig, so the resolver's own exact-
+ * match + carry-over lookups run against the real store, exercising the
+ * full route → resolver → store path.
+ */
+
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+import { POST as mandatePOST } from '../app/api/as/mandate/route';
+import { computeProfileHash, type AgentProfile } from '@humanagencyp/hap-core';
+import { resetStore } from '../lib/store';
+import { mintAuthorizationId, resetAuthzStore } from '../lib/authz-store';
+import { resetProfileConfigStore, setProfileConfig } from '../lib/profile-config-store';
+
+import * as authModule from '../lib/auth';
+import * as groupsModule from '../lib/groups-store';
+import * as profilesModule from '../lib/profiles-store';
+import * as pathDomainsModule from '../lib/path-domains-store';
+
+const TEAM_ID = 'grp-carry-over';
+const TEAM_NAME = 'Sales Vienna';
+
+function profile(id: string, extraFields: Record<string, unknown> = {}): AgentProfile {
+  return {
+    id,
+    version: id.split('@')[1] ?? '0.0',
+    name: 'Customer Management',
+    description: 'test profile',
+    requiredGates: ['intent'],
+    boundsSchema: {
+      fields: {
+        profile: { type: 'string', required: true },
+        post_daily_max: {
+          type: 'number',
+          required: false,
+          boundType: { kind: 'per_transaction', of: 'post_daily_max' },
+        },
+        ...extraFields,
+      },
+      keyOrder: ['profile', 'post_daily_max', ...Object.keys(extraFields)],
+    },
+    scopeSchema: { fields: {}, keyOrder: [] },
+    ttl: { default: 3600, max: 86400 },
+  } as unknown as AgentProfile;
+}
+
+function mockInfra(
+  userId: string,
+  profilesById: Record<string, AgentProfile>,
+  memberIds: string[],
+) {
+  vi.spyOn(authModule, 'requireAuth').mockResolvedValue({
+    userId,
+    user: { id: userId, name: userId, email: `${userId}@test.com`, apiKeyHash: 'x', did: `did:test:${userId}` },
+    did: `did:test:${userId}`,
+    authMode: 'apikey',
+  });
+  vi.spyOn(groupsModule, 'getGroup').mockResolvedValue({
+    id: TEAM_ID,
+    name: TEAM_NAME,
+    createdBy: 'admin',
+    createdAt: 0,
+    inviteCode: 'inv',
+    inviteExpiresAt: null,
+    isPersonal: false,
+    allowLazyEnable: false,
+  });
+  vi.spyOn(groupsModule, 'getGroupMember').mockResolvedValue({
+    groupId: TEAM_ID,
+    userId,
+    domains: [userId],
+    joinedAt: 0,
+    status: 'active',
+  });
+  vi.spyOn(groupsModule, 'memberStatus').mockReturnValue('active');
+  vi.spyOn(groupsModule, 'getGroupMembers').mockResolvedValue(
+    memberIds.map((id) => ({ groupId: TEAM_ID, userId: id, domains: [id], joinedAt: 0, status: 'active' as const })),
+  );
+  vi.spyOn(pathDomainsModule, 'getProfileDomains').mockResolvedValue(null);
+  vi.spyOn(pathDomainsModule, 'getGroupPathDomains').mockResolvedValue({});
+  vi.spyOn(pathDomainsModule, 'setGroupPathDomains').mockResolvedValue(undefined);
+  vi.spyOn(profilesModule, 'resolveProfile').mockImplementation(async (id: string) => profilesById[id]);
+}
+
+function attestAs(userId: string, profileId: string, profileDef: AgentProfile, overrides: Record<string, unknown> = {}) {
+  const req = new NextRequest('http://localhost/api/as/mandate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-API-Key': 'test-api-key' },
+    body: JSON.stringify({
+      authorization_id: mintAuthorizationId(),
+      profile_id: profileId,
+      profile_hash: computeProfileHash(profileDef),
+      supported_versions: ['0.7'],
+      group_id: TEAM_ID,
+      bounds: { profile: profileId, post_daily_max: 3 },
+      scope_hash: 'sha256:ctx',
+      domain: 'ignored-for-teams',
+      gate_content_hashes: { intent: 'sha256:intent' },
+      execution_context_hash: 'sha256:ec',
+      ttl: 3600,
+      commitment_mode: 'automatic',
+      title: 'Carry-over test',
+      did: `did:test:${userId}`,
+      ...overrides,
+    }),
+  });
+  return mandatePOST(req);
+}
+
+describe('POST /api/as/mandate — profile config carry-over (Build C+B)', () => {
+  beforeEach(async () => {
+    await resetStore();
+    await resetAuthzStore();
+    await resetProfileConfigStore();
+    vi.restoreAllMocks();
+  });
+
+  it('accepts a grant under a new version when settings carry over from the nearest older configured version', async () => {
+    const PROFILE_9 = profile('customers@0.9');
+    const PROFILE_10 = profile('customers@0.10'); // same fields — nothing new
+    await setProfileConfig(TEAM_ID, 'customers@0.9', { approvers: ['alice', 'bob'] });
+    mockInfra('alice', { 'customers@0.9': PROFILE_9, 'customers@0.10': PROFILE_10 }, ['alice', 'bob']);
+
+    const res = await attestAs('alice', 'customers@0.10', PROFILE_10);
+
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.domain).toBe('alice');
+  });
+
+  it('refuses with an actionable message when carry-over is blocked by a new field, naming the field and the team', async () => {
+    const PROFILE_9 = profile('customers@0.9');
+    // 0.10 adds a bound field the 0.9 config never had an opinion on.
+    const PROFILE_10 = profile('customers@0.10', {
+      discount_max: { type: 'number', required: false, boundType: { kind: 'per_transaction', of: 'discount_max' } },
+    });
+    await setProfileConfig(TEAM_ID, 'customers@0.9', { approvers: ['alice'] });
+    mockInfra('alice', { 'customers@0.9': PROFILE_9, 'customers@0.10': PROFILE_10 }, ['alice']);
+
+    const res = await attestAs('alice', 'customers@0.10', PROFILE_10, {
+      bounds: { profile: 'customers@0.10', post_daily_max: 3, discount_max: 5 },
+    });
+
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.approved).toBe(false);
+    const err = body.errors[0];
+    expect(err.code).toBe('PROFILE_NOT_ENABLED_FOR_GROUP');
+    expect(err.newFields).toEqual(['discount_max']);
+    expect(err.carriedOverFrom).toBe('customers@0.9');
+    // Actionable: names the team to ask and the profile to enable.
+    expect(err.message).toContain(TEAM_NAME);
+    expect(err.message).toContain('Ask an admin of');
+    expect(err.message).toContain('discount_max');
+  });
+
+  it('refuses as today when no version of the profile has ever been configured for the group', async () => {
+    const PROFILE_10 = profile('customers@0.10');
+    mockInfra('alice', { 'customers@0.10': PROFILE_10 }, ['alice']);
+
+    const res = await attestAs('alice', 'customers@0.10', PROFILE_10);
+
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.errors[0].code).toBe('PROFILE_NOT_ENABLED_FOR_GROUP');
+    expect(body.errors[0].newFields).toBeUndefined();
+    expect(body.errors[0].message).toContain('Ask an admin of');
+    expect(body.errors[0].message).toContain(TEAM_NAME);
+  });
+
+  it('drops a departed approver during carry-over, refusing a non-approver who was on the old list', async () => {
+    const PROFILE_9 = profile('customers@0.9');
+    const PROFILE_10 = profile('customers@0.10');
+    await setProfileConfig(TEAM_ID, 'customers@0.9', { approvers: ['alice', 'bob'] });
+    // bob has left the team.
+    mockInfra('bob', { 'customers@0.9': PROFILE_9, 'customers@0.10': PROFILE_10 }, ['alice']);
+
+    const res = await attestAs('bob', 'customers@0.10', PROFILE_10);
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).errors[0].code).toBe('OWNER_NOT_APPROVER');
+  });
+});

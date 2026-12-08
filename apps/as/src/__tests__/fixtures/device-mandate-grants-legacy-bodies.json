@@ -1,0 +1,967 @@
+{
+  "apikey-auto-08 POST /api/as/mandate": {
+    "status": 201,
+    "body": {
+      "authorization_id": "<apikey-auto-08>",
+      "mandate_id": "<id>",
+      "bounds_hash": "<hash>",
+      "scope_hash": "<hash>",
+      "domain": "owner",
+      "blob": {
+        "payload": {
+          "mandate_id": "<id>",
+          "version": "0.8",
+          "profile_id": "<profile>",
+          "bounds_hash": "<hash>",
+          "scope_hash": "<hash>",
+          "execution_context_hash": "<hash>",
+          "profile_hash": "<hash>",
+          "issuer": "<did>",
+          "mandate_owners": [
+            {
+              "did": "<did>"
+            }
+          ],
+          "gate_content_hashes": {
+            "intent": "sha256:intent"
+          },
+          "commitment_mode": "automatic",
+          "issued_at": "<time>",
+          "expires_at": "<time>"
+        },
+        "signed": true
+      },
+      "expires_at": "<time>",
+      "commitment_mode": "automatic",
+      "status": "active",
+      "attested_domains": [
+        "owner"
+      ],
+      "required_domains": [
+        "owner"
+      ],
+      "deferred_commitment_domains": [],
+      "above_cap": false,
+      "version": 1
+    }
+  },
+  "apikey-review-08 POST /api/as/mandate": {
+    "status": 201,
+    "body": {
+      "authorization_id": "<apikey-review-08>",
+      "mandate_id": "<id>",
+      "bounds_hash": "<hash>",
+      "scope_hash": "<hash>",
+      "domain": "owner",
+      "blob": {
+        "payload": {
+          "mandate_id": "<id>",
+          "version": "0.8",
+          "profile_id": "<profile>",
+          "bounds_hash": "<hash>",
+          "scope_hash": "<hash>",
+          "execution_context_hash": "<hash>",
+          "profile_hash": "<hash>",
+          "issuer": "<did>",
+          "mandate_owners": [
+            {
+              "did": "<did>"
+            }
+          ],
+          "gate_content_hashes": {
+            "intent": "sha256:intent"
+          },
+          "commitment_mode": "review",
+          "issued_at": "<time>",
+          "expires_at": "<time>"
+        },
+        "signed": true
+      },
+      "expires_at": "<time>",
+      "commitment_mode": "review",
+      "status": "active",
+      "attested_domains": [
+        "owner"
+      ],
+      "required_domains": [
+        "owner"
+      ],
+      "deferred_commitment_domains": [
+        "owner"
+      ],
+      "above_cap": false,
+      "version": 1
+    }
+  },
+  "apikey-auto-07 POST /api/as/mandate": {
+    "status": 201,
+    "body": {
+      "authorization_id": "<apikey-auto-07>",
+      "mandate_id": "<id>",
+      "bounds_hash": "<hash>",
+      "scope_hash": "<hash>",
+      "domain": "owner",
+      "blob": {
+        "payload": {
+          "mandate_id": "<id>",
+          "version": "0.7",
+          "profile_id": "<profile>",
+          "bounds_hash": "<hash>",
+          "scope_hash": "<hash>",
+          "execution_context_hash": "<hash>",
+          "profile_hash": "<hash>",
+          "issuer": "<did>",
+          "mandate_owners": [
+            {
+              "did": "<did>"
+            }
+          ],
+          "gate_content_hashes": {
+            "intent": "sha256:intent"
+          },
+          "commitment_mode": "automatic",
+          "issued_at": "<time>",
+          "expires_at": "<time>"
+        },
+        "signed": true
+      },
+      "expires_at": "<time>",
+      "commitment_mode": "automatic",
+      "status": "active",
+      "attested_domains": [
+        "owner"
+      ],
+      "required_domains": [
+        "owner"
+      ],
+      "deferred_commitment_domains": [],
+      "above_cap": false,
+      "version": 1
+    }
+  },
+  "apikey-extra-fields POST /api/as/mandate": {
+    "status": 201,
+    "body": {
+      "authorization_id": "<apikey-extra-fields>",
+      "mandate_id": "<id>",
+      "bounds_hash": "<hash>",
+      "scope_hash": "<hash>",
+      "domain": "owner",
+      "blob": {
+        "payload": {
+          "mandate_id": "<id>",
+          "version": "0.8",
+          "profile_id": "<profile>",
+          "bounds_hash": "<hash>",
+          "scope_hash": "<hash>",
+          "execution_context_hash": "<hash>",
+          "profile_hash": "<hash>",
+          "issuer": "<did>",
+          "mandate_owners": [
+            {
+              "did": "<did>"
+            }
+          ],
+          "gate_content_hashes": {
+            "intent": "sha256:intent"
+          },
+          "commitment_mode": "automatic",
+          "issued_at": "<time>",
+          "expires_at": "<time>"
+        },
+        "signed": true
+      },
+      "expires_at": "<time>",
+      "commitment_mode": "automatic",
+      "status": "active",
+      "attested_domains": [
+        "owner"
+      ],
+      "required_domains": [
+        "owner"
+      ],
+      "deferred_commitment_domains": [],
+      "above_cap": false,
+      "version": 1
+    }
+  },
+  "apikey missing fields": {
+    "status": 426,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "VERSION_UNSUPPORTED",
+          "message": "This Authority Server issues protocol version(s) [0.8, 0.7]. The request named supported_versions=[0.6 (default, none sent)]. Update the gateway, then grant this mandate again (re-approve)."
+        }
+      ]
+    }
+  },
+  "apikey wrong did": {
+    "status": 403,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "DID_MISMATCH",
+          "message": "did must equal the authenticated identity's DID."
+        }
+      ]
+    }
+  },
+  "apikey expires_at without co-signature": {
+    "status": 400,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "MALFORMED_MANDATE",
+          "message": "expires_at is only accepted together with a co-signing mandate_owners entry."
+        }
+      ]
+    }
+  },
+  "apikey ttl too long": {
+    "status": 422,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "ttl_exceeds_max",
+          "message": "Requested TTL 999999s exceeds profile <profile>'s max of 86400s",
+          "requested": 999999,
+          "max": 86400
+        }
+      ]
+    }
+  },
+  "apikey unknown profile": {
+    "status": 400,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "PROFILE_NOT_FOUND",
+          "message": "Unknown profile: nope@1"
+        }
+      ]
+    }
+  },
+  "apikey bad mode": {
+    "status": 400,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "MALFORMED_MANDATE",
+          "message": "commitment_mode must be \"automatic\", \"review\", or \"review_above_cap\" (got \"whenever\")."
+        }
+      ]
+    }
+  },
+  "apikey ticket": {
+    "status": 201,
+    "body": {
+      "approved": true,
+      "ticket": {
+        "id": "<id>",
+        "mandateId": "<id>",
+        "groupId": "<owner-group>",
+        "userId": "<owner>",
+        "boundsHash": "<hash>",
+        "authorizationId": "<apikey-auto-08>",
+        "profileId": "<profile>",
+        "action": "pay__charge",
+        "actionType": "charge",
+        "executionContext": {
+          "charge_amount": 5
+        },
+        "cumulativeState": {
+          "daily": {
+            "amount": 0,
+            "count": 1
+          },
+          "monthly": {
+            "amount": 0,
+            "count": 1
+          }
+        },
+        "limits": {
+          "profile": "<profile>",
+          "charge_daily_max": 50
+        },
+        "version": "0.8",
+        "issuer": "<did>",
+        "timestamp": "<time>",
+        "idempotencyKey": "idem-apikey",
+        "signature": "<sig>"
+      }
+    }
+  },
+  "apikey-review-prop POST /api/as/mandate": {
+    "status": 201,
+    "body": {
+      "authorization_id": "<apikey-review-prop>",
+      "mandate_id": "<id>",
+      "bounds_hash": "<hash>",
+      "scope_hash": "<hash>",
+      "domain": "owner",
+      "blob": {
+        "payload": {
+          "mandate_id": "<id>",
+          "version": "0.8",
+          "profile_id": "<profile>",
+          "bounds_hash": "<hash>",
+          "scope_hash": "<hash>",
+          "execution_context_hash": "<hash>",
+          "profile_hash": "<hash>",
+          "issuer": "<did>",
+          "mandate_owners": [
+            {
+              "did": "<did>"
+            }
+          ],
+          "gate_content_hashes": {
+            "intent": "sha256:intent"
+          },
+          "commitment_mode": "review",
+          "issued_at": "<time>",
+          "expires_at": "<time>"
+        },
+        "signed": true
+      },
+      "expires_at": "<time>",
+      "commitment_mode": "review",
+      "status": "active",
+      "attested_domains": [
+        "owner"
+      ],
+      "required_domains": [
+        "owner"
+      ],
+      "deferred_commitment_domains": [
+        "owner"
+      ],
+      "above_cap": false,
+      "version": 1
+    }
+  },
+  "apikey proposal": {
+    "status": 400,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "PROPOSAL_NOT_ENCRYPTED",
+          "message": "A v0.8 proposal carries its content encrypted only — readable tool_args must not be sent.",
+          "field": "tool_args"
+        }
+      ]
+    }
+  },
+  "cookie-auto-08 POST /api/as/mandate": {
+    "status": 201,
+    "body": {
+      "authorization_id": "<cookie-auto-08>",
+      "mandate_id": "<id>",
+      "bounds_hash": "<hash>",
+      "scope_hash": "<hash>",
+      "domain": "owner",
+      "blob": {
+        "payload": {
+          "mandate_id": "<id>",
+          "version": "0.8",
+          "profile_id": "<profile>",
+          "bounds_hash": "<hash>",
+          "scope_hash": "<hash>",
+          "execution_context_hash": "<hash>",
+          "profile_hash": "<hash>",
+          "issuer": "<did>",
+          "mandate_owners": [
+            {
+              "did": "<did>"
+            }
+          ],
+          "gate_content_hashes": {
+            "intent": "sha256:intent"
+          },
+          "commitment_mode": "automatic",
+          "issued_at": "<time>",
+          "expires_at": "<time>"
+        },
+        "signed": true
+      },
+      "expires_at": "<time>",
+      "commitment_mode": "automatic",
+      "status": "active",
+      "attested_domains": [
+        "owner"
+      ],
+      "required_domains": [
+        "owner"
+      ],
+      "deferred_commitment_domains": [],
+      "above_cap": false,
+      "version": 1
+    }
+  },
+  "cookie-review-08 POST /api/as/mandate": {
+    "status": 201,
+    "body": {
+      "authorization_id": "<cookie-review-08>",
+      "mandate_id": "<id>",
+      "bounds_hash": "<hash>",
+      "scope_hash": "<hash>",
+      "domain": "owner",
+      "blob": {
+        "payload": {
+          "mandate_id": "<id>",
+          "version": "0.8",
+          "profile_id": "<profile>",
+          "bounds_hash": "<hash>",
+          "scope_hash": "<hash>",
+          "execution_context_hash": "<hash>",
+          "profile_hash": "<hash>",
+          "issuer": "<did>",
+          "mandate_owners": [
+            {
+              "did": "<did>"
+            }
+          ],
+          "gate_content_hashes": {
+            "intent": "sha256:intent"
+          },
+          "commitment_mode": "review",
+          "issued_at": "<time>",
+          "expires_at": "<time>"
+        },
+        "signed": true
+      },
+      "expires_at": "<time>",
+      "commitment_mode": "review",
+      "status": "active",
+      "attested_domains": [
+        "owner"
+      ],
+      "required_domains": [
+        "owner"
+      ],
+      "deferred_commitment_domains": [
+        "owner"
+      ],
+      "above_cap": false,
+      "version": 1
+    }
+  },
+  "cookie-auto-07 POST /api/as/mandate": {
+    "status": 201,
+    "body": {
+      "authorization_id": "<cookie-auto-07>",
+      "mandate_id": "<id>",
+      "bounds_hash": "<hash>",
+      "scope_hash": "<hash>",
+      "domain": "owner",
+      "blob": {
+        "payload": {
+          "mandate_id": "<id>",
+          "version": "0.7",
+          "profile_id": "<profile>",
+          "bounds_hash": "<hash>",
+          "scope_hash": "<hash>",
+          "execution_context_hash": "<hash>",
+          "profile_hash": "<hash>",
+          "issuer": "<did>",
+          "mandate_owners": [
+            {
+              "did": "<did>"
+            }
+          ],
+          "gate_content_hashes": {
+            "intent": "sha256:intent"
+          },
+          "commitment_mode": "automatic",
+          "issued_at": "<time>",
+          "expires_at": "<time>"
+        },
+        "signed": true
+      },
+      "expires_at": "<time>",
+      "commitment_mode": "automatic",
+      "status": "active",
+      "attested_domains": [
+        "owner"
+      ],
+      "required_domains": [
+        "owner"
+      ],
+      "deferred_commitment_domains": [],
+      "above_cap": false,
+      "version": 1
+    }
+  },
+  "cookie-extra-fields POST /api/as/mandate": {
+    "status": 201,
+    "body": {
+      "authorization_id": "<cookie-extra-fields>",
+      "mandate_id": "<id>",
+      "bounds_hash": "<hash>",
+      "scope_hash": "<hash>",
+      "domain": "owner",
+      "blob": {
+        "payload": {
+          "mandate_id": "<id>",
+          "version": "0.8",
+          "profile_id": "<profile>",
+          "bounds_hash": "<hash>",
+          "scope_hash": "<hash>",
+          "execution_context_hash": "<hash>",
+          "profile_hash": "<hash>",
+          "issuer": "<did>",
+          "mandate_owners": [
+            {
+              "did": "<did>"
+            }
+          ],
+          "gate_content_hashes": {
+            "intent": "sha256:intent"
+          },
+          "commitment_mode": "automatic",
+          "issued_at": "<time>",
+          "expires_at": "<time>"
+        },
+        "signed": true
+      },
+      "expires_at": "<time>",
+      "commitment_mode": "automatic",
+      "status": "active",
+      "attested_domains": [
+        "owner"
+      ],
+      "required_domains": [
+        "owner"
+      ],
+      "deferred_commitment_domains": [],
+      "above_cap": false,
+      "version": 1
+    }
+  },
+  "cookie missing fields": {
+    "status": 426,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "VERSION_UNSUPPORTED",
+          "message": "This Authority Server issues protocol version(s) [0.8, 0.7]. The request named supported_versions=[0.6 (default, none sent)]. Update the gateway, then grant this mandate again (re-approve)."
+        }
+      ]
+    }
+  },
+  "cookie wrong did": {
+    "status": 403,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "DID_MISMATCH",
+          "message": "did must equal the authenticated identity's DID."
+        }
+      ]
+    }
+  },
+  "cookie expires_at without co-signature": {
+    "status": 400,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "MALFORMED_MANDATE",
+          "message": "expires_at is only accepted together with a co-signing mandate_owners entry."
+        }
+      ]
+    }
+  },
+  "cookie ttl too long": {
+    "status": 422,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "ttl_exceeds_max",
+          "message": "Requested TTL 999999s exceeds profile <profile>'s max of 86400s",
+          "requested": 999999,
+          "max": 86400
+        }
+      ]
+    }
+  },
+  "cookie unknown profile": {
+    "status": 400,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "PROFILE_NOT_FOUND",
+          "message": "Unknown profile: nope@1"
+        }
+      ]
+    }
+  },
+  "cookie bad mode": {
+    "status": 400,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "MALFORMED_MANDATE",
+          "message": "commitment_mode must be \"automatic\", \"review\", or \"review_above_cap\" (got \"whenever\")."
+        }
+      ]
+    }
+  },
+  "cookie ticket": {
+    "status": 201,
+    "body": {
+      "approved": true,
+      "ticket": {
+        "id": "<id>",
+        "mandateId": "<id>",
+        "groupId": "<owner-group>",
+        "userId": "<owner>",
+        "boundsHash": "<hash>",
+        "authorizationId": "<cookie-auto-08>",
+        "profileId": "<profile>",
+        "action": "pay__charge",
+        "actionType": "charge",
+        "executionContext": {
+          "charge_amount": 5
+        },
+        "cumulativeState": {
+          "daily": {
+            "amount": 0,
+            "count": 2
+          },
+          "monthly": {
+            "amount": 0,
+            "count": 2
+          }
+        },
+        "limits": {
+          "profile": "<profile>",
+          "charge_daily_max": 50
+        },
+        "version": "0.8",
+        "issuer": "<did>",
+        "timestamp": "<time>",
+        "idempotencyKey": "idem-cookie",
+        "signature": "<sig>"
+      }
+    }
+  },
+  "cookie-review-prop POST /api/as/mandate": {
+    "status": 201,
+    "body": {
+      "authorization_id": "<cookie-review-prop>",
+      "mandate_id": "<id>",
+      "bounds_hash": "<hash>",
+      "scope_hash": "<hash>",
+      "domain": "owner",
+      "blob": {
+        "payload": {
+          "mandate_id": "<id>",
+          "version": "0.8",
+          "profile_id": "<profile>",
+          "bounds_hash": "<hash>",
+          "scope_hash": "<hash>",
+          "execution_context_hash": "<hash>",
+          "profile_hash": "<hash>",
+          "issuer": "<did>",
+          "mandate_owners": [
+            {
+              "did": "<did>"
+            }
+          ],
+          "gate_content_hashes": {
+            "intent": "sha256:intent"
+          },
+          "commitment_mode": "review",
+          "issued_at": "<time>",
+          "expires_at": "<time>"
+        },
+        "signed": true
+      },
+      "expires_at": "<time>",
+      "commitment_mode": "review",
+      "status": "active",
+      "attested_domains": [
+        "owner"
+      ],
+      "required_domains": [
+        "owner"
+      ],
+      "deferred_commitment_domains": [
+        "owner"
+      ],
+      "above_cap": false,
+      "version": 1
+    }
+  },
+  "cookie proposal": {
+    "status": 400,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "PROPOSAL_NOT_ENCRYPTED",
+          "message": "A v0.8 proposal carries its content encrypted only — readable tool_args must not be sent.",
+          "field": "tool_args"
+        }
+      ]
+    }
+  },
+  "team-auto-promoted POST /api/as/mandate": {
+    "status": 201,
+    "body": {
+      "authorization_id": "<team-auto-promoted>",
+      "mandate_id": "<id>",
+      "bounds_hash": "<hash>",
+      "scope_hash": "<hash>",
+      "domain": "<lead>",
+      "blob": {
+        "payload": {
+          "mandate_id": "<id>",
+          "version": "0.8",
+          "profile_id": "<profile>",
+          "bounds_hash": "<hash>",
+          "scope_hash": "<hash>",
+          "execution_context_hash": "<hash>",
+          "profile_hash": "<hash>",
+          "issuer": "<did>",
+          "mandate_owners": [
+            {
+              "did": "<did>"
+            }
+          ],
+          "gate_content_hashes": {
+            "intent": "sha256:intent"
+          },
+          "commitment_mode": "review_above_cap",
+          "above_cap_caps": {
+            "charge_max": 5
+          },
+          "above_cap_approvers": [
+            "<did>"
+          ],
+          "above_cap_approvals": 1,
+          "issued_at": "<time>",
+          "expires_at": "<time>"
+        },
+        "signed": true
+      },
+      "expires_at": "<time>",
+      "commitment_mode": "review_above_cap",
+      "status": "active",
+      "attested_domains": [
+        "<lead>"
+      ],
+      "required_domains": [
+        "<lead>"
+      ],
+      "deferred_commitment_domains": [],
+      "above_cap": true,
+      "version": 1
+    }
+  },
+  "team-review-carries-caps POST /api/as/mandate": {
+    "status": 201,
+    "body": {
+      "authorization_id": "<team-review-carries-caps>",
+      "mandate_id": "<id>",
+      "bounds_hash": "<hash>",
+      "scope_hash": "<hash>",
+      "domain": "<lead>",
+      "blob": {
+        "payload": {
+          "mandate_id": "<id>",
+          "version": "0.8",
+          "profile_id": "<profile>",
+          "bounds_hash": "<hash>",
+          "scope_hash": "<hash>",
+          "execution_context_hash": "<hash>",
+          "profile_hash": "<hash>",
+          "issuer": "<did>",
+          "mandate_owners": [
+            {
+              "did": "<did>"
+            }
+          ],
+          "gate_content_hashes": {
+            "intent": "sha256:intent"
+          },
+          "commitment_mode": "review",
+          "above_cap_caps": {
+            "charge_max": 5
+          },
+          "above_cap_approvers": [
+            "<did>"
+          ],
+          "above_cap_approvals": 1,
+          "issued_at": "<time>",
+          "expires_at": "<time>"
+        },
+        "signed": true
+      },
+      "expires_at": "<time>",
+      "commitment_mode": "review",
+      "status": "active",
+      "attested_domains": [
+        "<lead>"
+      ],
+      "required_domains": [
+        "<lead>"
+      ],
+      "deferred_commitment_domains": [
+        "<lead>"
+      ],
+      "above_cap": true,
+      "version": 1
+    }
+  },
+  "team-explicit-above-cap POST /api/as/mandate": {
+    "status": 201,
+    "body": {
+      "authorization_id": "<team-explicit-above-cap>",
+      "mandate_id": "<id>",
+      "bounds_hash": "<hash>",
+      "scope_hash": "<hash>",
+      "domain": "<lead>",
+      "blob": {
+        "payload": {
+          "mandate_id": "<id>",
+          "version": "0.8",
+          "profile_id": "<profile>",
+          "bounds_hash": "<hash>",
+          "scope_hash": "<hash>",
+          "execution_context_hash": "<hash>",
+          "profile_hash": "<hash>",
+          "issuer": "<did>",
+          "mandate_owners": [
+            {
+              "did": "<did>"
+            }
+          ],
+          "gate_content_hashes": {
+            "intent": "sha256:intent"
+          },
+          "commitment_mode": "review_above_cap",
+          "above_cap_caps": {
+            "charge_max": 3
+          },
+          "above_cap_approvers": [
+            "<did>"
+          ],
+          "above_cap_approvals": 1,
+          "issued_at": "<time>",
+          "expires_at": "<time>"
+        },
+        "signed": true
+      },
+      "expires_at": "<time>",
+      "commitment_mode": "review_above_cap",
+      "status": "active",
+      "attested_domains": [
+        "<lead>"
+      ],
+      "required_domains": [
+        "<lead>"
+      ],
+      "deferred_commitment_domains": [],
+      "above_cap": true,
+      "version": 1
+    }
+  },
+  "team-hard-cap POST /api/as/mandate": {
+    "status": 201,
+    "body": {
+      "authorization_id": "<team-hard-cap>",
+      "mandate_id": "<id>",
+      "bounds_hash": "<hash>",
+      "scope_hash": "<hash>",
+      "domain": "<lead>",
+      "blob": {
+        "payload": {
+          "mandate_id": "<id>",
+          "version": "0.8",
+          "profile_id": "<profile>",
+          "bounds_hash": "<hash>",
+          "scope_hash": "<hash>",
+          "execution_context_hash": "<hash>",
+          "profile_hash": "<hash>",
+          "issuer": "<did>",
+          "mandate_owners": [
+            {
+              "did": "<did>"
+            }
+          ],
+          "gate_content_hashes": {
+            "intent": "sha256:intent"
+          },
+          "commitment_mode": "review_above_cap",
+          "above_cap_caps": {
+            "charge_max": 5
+          },
+          "above_cap_approvers": [
+            "<did>"
+          ],
+          "above_cap_approvals": 1,
+          "issued_at": "<time>",
+          "expires_at": "<time>"
+        },
+        "signed": true
+      },
+      "expires_at": "<time>",
+      "commitment_mode": "review_above_cap",
+      "status": "active",
+      "attested_domains": [
+        "<lead>"
+      ],
+      "required_domains": [
+        "<lead>"
+      ],
+      "deferred_commitment_domains": [],
+      "above_cap": true,
+      "version": 1
+    }
+  },
+  "team not a grantor": {
+    "status": 403,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "OWNER_NOT_APPROVER",
+          "message": "You may not grant profile \"<profile>\" in group \"<team>\" — only a configured grantor can sign a mandate under it. (Approving an above-cap action is a separate role; being an approver does not make you a grantor.)",
+          "field": "profile_id"
+        }
+      ]
+    }
+  },
+  "team ticket over cap": {
+    "status": 409,
+    "body": {
+      "approved": false,
+      "errors": [
+        {
+          "code": "APPROVAL_REQUIRED",
+          "field": "charge_max",
+          "message": "charge_max exceeds the mandate's above_cap_caps entry (5).",
+          "cap": 5,
+          "requested": 9,
+          "approvers": [
+            "<did>"
+          ]
+        }
+      ]
+    }
+  }
+}
