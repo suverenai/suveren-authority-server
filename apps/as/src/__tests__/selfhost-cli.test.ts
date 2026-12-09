@@ -160,6 +160,38 @@ describe('migrate and create-admin (real database)', () => {
     expect(c2.out).toEqual([`Nothing to apply: all ${files.length} migrations are already applied.`]);
   });
 
+  it('schema-status is read-only: it reports the counts and never creates the migrations table', async () => {
+    const fresh = await createThrowawayDb('suveren_as_cli_status');
+    try {
+      await closeDb();
+      process.env.SUVEREN_DB_URL = fresh;
+      const files = expectedMigrationFiles();
+      const c = capture();
+      expect(await runCli(['schema-status'], c.io)).toBe(0);
+      expect(c.out.at(-1)).toBe(`applied=0 expected=${files.length}`);
+      expect(await queryDb(fresh, `select 1 from information_schema.tables where table_schema = 'public'`)).toEqual([]);
+      await use();
+      expect(await runCli(['migrate'], capture().io)).toBe(0);
+      await closeDb();
+      process.env.SUVEREN_DB_URL = url;
+      const c2 = capture();
+      expect(await runCli(['schema-status'], c2.io)).toBe(0);
+      expect(c2.out.at(-1)).toBe(`applied=${files.length} expected=${files.length}`);
+    } finally {
+      await closeDb();
+      await dropThrowawayDb(fresh);
+    }
+  });
+
+  it('schema-status without a database URL says so in one line', async () => {
+    await closeDb();
+    delete process.env.SUVEREN_DB_URL;
+    delete process.env.SUVEREN_DB_URL_FILE;
+    const c = capture();
+    expect(await runCli(['schema-status'], c.io)).toBe(1);
+    expect(c.err).toEqual(['suveren-as schema-status: SUVEREN_DB_URL (or SUVEREN_DB_URL_FILE) is not set']);
+  });
+
   it('create-admin: creates the account, prints the exact ADMIN_USER_IDS value (keeping the existing admins) and refuses a second time', async () => {
     await use();
     process.env.ADMIN_USER_IDS = 'existing-admin';

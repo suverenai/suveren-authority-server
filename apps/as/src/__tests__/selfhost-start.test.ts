@@ -119,6 +119,28 @@ describe('start.js, self-hosted edition', () => {
     expect(both.out.trim()).toBe('[suveren] Set only one of SUVEREN_DB_URL and SUVEREN_DB_URL_FILE, not both.');
   });
 
+  it('phone app without the suveren-as-url tag: exit 1, one clear line, the server never loaded', async () => {
+    const dir = join(work, 'app-no-tag');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><html><head></head><body></body></html>');
+    const r = await runStart({ ...base(), SUVEREN_PUBLIC_URL: 'https://as.firma.test', SUVEREN_APP_ORIGIN: 'https://approve.firma.test', SUVEREN_APP_DIR: dir });
+    expect(r.code).toBe(1);
+    expect(r.killed).toBe(false);
+    expect(r.out).not.toContain('SERVER_LOADED');
+    const lines = r.out.trim().split('\n');
+    expect(lines.filter((l) => l.includes('phone app not served'))).toHaveLength(1);
+    expect(lines.at(-1)).toMatch(/^\[suveren\] phone app not served: this build has no suveren-as-url tag/);
+  });
+
+  it('phone app with the tag: served, and the server loads', async () => {
+    const dir = join(work, 'app-tag');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><html><head><meta name="suveren-as-url" content="" /></head><body></body></html>');
+    const r = await runStart({ ...base(), SUVEREN_PUBLIC_URL: 'https://as.firma.test', SUVEREN_APP_ORIGIN: 'https://approve.firma.test', SUVEREN_APP_DIR: dir, SUVEREN_APP_PORT: '38931' }, /SERVER_SAW/);
+    expect(r.out).toContain('[suveren] phone app served on port 38931');
+    expect(r.out).toContain('SERVER_LOADED');
+  });
+
   it('a wrong configuration is refused before the database is touched', async () => {
     const untouched = await createThrowawayDb('suveren_as_start_cfg');
     try {

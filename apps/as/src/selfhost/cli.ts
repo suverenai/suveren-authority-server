@@ -28,6 +28,7 @@ export interface CliIo {
 const USAGE = `Usage: suveren-as <command>
 
   migrate                       apply pending database migrations and print what was applied
+  schema-status                 read-only: how many migrations the database has recorded, and how many this image ships
   create-admin --email <email> [--name <name>]
                                 create the first (or another) admin account
   key-fingerprint               fingerprint of the signing public key (what a gateway shows when it pairs)
@@ -77,6 +78,21 @@ async function cmdMigrate(io: CliIo): Promise<number> {
     io.out(`The database is now at ${state.expected.length} of ${state.expected.length}.`);
   }
   return 0;
+}
+
+/** Read-only. Changes nothing, needs no signing key. The last line is for scripts: `applied=<n> expected=<n>`. */
+async function cmdSchemaStatus(io: CliIo): Promise<number> {
+  validateDbOnly();
+  const state = await readSchemaState(getDb());
+  io.out(`Migrations recorded in the database: ${state.applied.length}`);
+  io.out(`Migrations in this image: ${state.expected.length}`);
+  if (state.unknown.length > 0) io.out(`The database holds ${state.unknown.length} migration${state.unknown.length === 1 ? '' : 's'} this image does not know: this image is older than the database.`);
+  io.out(`applied=${state.applied.length} expected=${state.expected.length}`);
+  return 0;
+}
+
+function validateDbOnly(): void {
+  if (!process.env.SUVEREN_DB_URL) throw new Error('SUVEREN_DB_URL (or SUVEREN_DB_URL_FILE) is not set');
 }
 
 async function cmdCreateAdmin(args: string[], io: CliIo): Promise<number> {
@@ -198,6 +214,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     applySecretFiles();
     switch (cmd) {
       case 'migrate': return await cmdMigrate(io);
+      case 'schema-status': return await cmdSchemaStatus(io);
       case 'create-admin': return await cmdCreateAdmin(args, io);
       case 'key-fingerprint': return await cmdKeyFingerprint(io);
       case 'generate-signing-key': return cmdGenerateSigningKey(args, io);
@@ -218,7 +235,8 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         return 2;
     }
   } catch (e) {
-    io.err(`suveren-as ${cmd}: ${e instanceof Error ? e.message.replace(/^\[AS\] /, '') : String(e)}`);
+    const why = e instanceof Error ? (e.message || (e as NodeJS.ErrnoException).code || 'failed') : String(e);
+    io.err(`suveren-as ${cmd}: ${why.replace(/^\[AS\] /, '')}`);
     return 1;
   } finally {
     await closeDb().catch(() => {});

@@ -31,10 +31,13 @@ function startServers() {
     } catch (e) {
       fatal(`phone app not served: ${e && e.message ? e.message : e} (dir ${dir})`);
     }
+    // Without the suveren-as-url tag the app would talk to its built-in address (the hosted suveren.ai), not this
+    // server: a phone would be paired against the wrong Authority Server. Refuse rather than serve that.
+    if (!created.metaFilled) fatal(`phone app not served: this build has no suveren-as-url tag, so it would use its built-in address instead of ${process.env.SUVEREN_PUBLIC_URL} (use a phone app built from a gateway release that has the tag, or unset SUVEREN_APP_ORIGIN)`);
     created.server.on('error', (e) => fatal(`phone app server failed: ${e.message}`));
     created.server.on('close', () => fatal('phone app server closed'));
     created.server.listen(port, process.env.SUVEREN_APP_HOST || '0.0.0.0', () => {
-      console.log(`[suveren] phone app served on port ${port}` + (created.metaFilled ? '' : ' (this build has no suveren-as-url tag: the app uses its built-in address)'));
+      console.log(`[suveren] phone app served on port ${port}`);
     });
   } else {
     console.log('[suveren] phone app not served (SUVEREN_APP_ORIGIN is not set)');
