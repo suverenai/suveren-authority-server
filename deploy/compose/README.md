@@ -39,10 +39,26 @@ phone approval app is served by the same container, on its own address.
    certificate. It writes `.env` (readable by you only), generates the signing key and the push
    key on this server, starts everything and waits until it is healthy. It then creates the first
    administrator and writes that account's API key to `secrets/admin_api_key` (readable by you only).
-   It never prints the keys. You can run it again at any time: it keeps what exists and creates no
-   second administrator.
+   It never prints the keys. You can run it again at any time **as long as `./secrets` is still
+   there**: it keeps what exists and creates no second administrator. Run it without `./secrets`
+   next to an existing database and it refuses (see "Never run install.sh again without
+   ./secrets").
 
-4. **Write down the fingerprint** it prints at the end.
+   Run it as root or as a person in the `docker` group. Either works: `./secrets` and `./certs`
+   stay closed to everyone else on the machine, and the files the containers need are readable
+   by the containers.
+
+   Before you run it, remove proxy settings your shell has for other reasons
+   (`env | grep -i proxy`, then `unset HTTPS_PROXY https_proxy HTTP_PROXY http_proxy NO_PROXY no_proxy`).
+   Docker Compose reads the shell before `.env`: a variable in your shell silently beats the
+   file, and install.sh would write it into `.env`.
+
+4. **Write down the fingerprint** it prints at the end ("Key fingerprint"). It is the text a
+   gateway shows as **Key fingerprint** on its Authority Server card when it pairs with this
+   server: SHA-256 of the signing public key, 16 groups of four characters with colons. Compare
+   the two over a second channel (a phone call, not the same email). Do not mix it up with the
+   certificate fingerprint of the gateway's TLS pinning option; that is a different value.
+   You can print it again any time: `docker compose exec as suveren-as key-fingerprint`.
 
 5. **Back up the signing key now.** Copy `secrets/signing_key` (and `secrets/vapid_key` if push is
    on) to a safe place that is **not** the database backup. Without it, nothing this server ever
@@ -83,19 +99,80 @@ needs Google Play services.
 The server trusts exactly one proxy (`SUVEREN_TRUSTED_PROXY=1`): it reads the caller's address
 from what Caddy adds, to count login and approval attempts per caller.
 
+## Rules that protect the server
+
+- **One replica only.** Run exactly one `as` container per database. Do not scale it
+  (`--scale as=2`) and do not start a second stack on the same database: the scheduler runs
+  inside the server, and the kit is neither built nor tested for two.
+- **Never run install.sh again without `./secrets`.** The signing key is this server's
+  identity. install.sh refuses to make a new one while a database of this server exists (the
+  Docker volume `<project>_pgdata`, or an external database that already holds its tables). Put
+  your copy of `./secrets` back. If the old key is truly gone and you accept that nothing signed
+  before can be checked any more and every gateway must pair again, run
+  `./install.sh --new-signing-key`.
+- **Docker publishes ports around the firewall.** A port published by Docker is not filtered by
+  `ufw` or `firewalld`'s normal rules (Docker writes its own rules first). Do not rely on `ufw deny`
+  for the HTTPS port. Set `BIND_ADDR=127.0.0.1` in `.env` when a load balancer on this machine is
+  the only way in, or restrict with rules in the `DOCKER-USER` chain, or filter in front of the
+  server.
+- **The caller's address matters.** The server limits login and approval attempts per caller
+  address, taken from what Caddy sees. Rootless Docker (its port forwarding hides the caller) or
+  a load balancer in front of Caddy make every caller look like one address: the limits then
+  apply to all people together. Use rootful Docker, or a front proxy that keeps the address;
+  with one in front of Caddy the kit needs `SUVEREN_TRUSTED_PROXY=2` and `trusted_proxies` in
+  the Caddyfile: ask before you do that.
+
 ## Everyday work
 
 - **State:** `docker compose ps`. **Logs:** `docker compose logs -f as`.
-- **Backup now:** `docker compose exec backup /bin/bash /backup.sh now`.
-- **Restore test (do it once, before you rely on it):** create a scratch database and restore
-  the newest dump into it.
-  `docker compose exec db createdb -U suveren restore_check`, then copy the dump in
-  (`docker compose cp backups/<file> db:/tmp/r.dump`) and
-  `docker compose exec db pg_restore -U suveren -d restore_check --no-owner /tmp/r.dump`.
-  A restore also brings back what was revoked after the dump was made: restore only to the
-  newest dump, then revoke again what was revoked since.
+- **Backup now:** `docker compose exec backup /bin/bash /backup.sh now`. The dump is owned by the
+  person who ran install.sh, so that person can copy it off the machine. **Dumps are not
+  encrypted** and sit on the same disk as the database: a copy that stays on this machine does
+  not protect you from losing the machine, and anyone who can read the file reads every mandate,
+  ticket and account in it. Copy dumps to a protected place off this machine.
+  A dump cut off in the middle (`.suveren-*.dump.part`) is removed by the next backup after an hour.
+- **Restore** (bundled database). The signing key is not in the dump: `./secrets` must be the one
+  this database was made with. A restore also brings back what was revoked after the dump was
+  made: restore the newest dump, then revoke again what was revoked since.
+  1. Stop the server: `docker compose stop as`.
+  2. Recreate the database: `docker compose exec db dropdb -U suveren --if-exists suveren_as`, then
+     `docker compose exec db createdb -U suveren suveren_as` (user and name are `POSTGRES_USER`
+     and `POSTGRES_DB` in `.env`).
+  3. Copy the dump in and restore it:
+     `docker compose cp backups/<file> db:/tmp/r.dump`, then
+     `docker compose exec db pg_restore -U suveren -d suveren_as --no-owner /tmp/r.dump`, then
+     `docker compose exec db rm /tmp/r.dump`.
+  4. Start the server: `docker compose start as`. At start it applies migrations the dump does
+     not have yet. It refuses to start when the dump is newer than the image (the log says so):
+     use the newer image.
+  5. Check: `docker compose exec as suveren-as schema-status` must print `applied=N expected=N`
+     with the same number twice; `docker compose ps` must show `as` healthy; sign in.
+  A restore into a scratch database (`createdb restore_check`, same `pg_restore` with
+  `-d restore_check`, then `dropdb restore_check`) tests a dump without touching the server. Do it once.
+- **Lost administrator key.** The key is shown once and cannot be shown again. There is no
+  command that gives an existing account a new key: renewing a key signs the account out of
+  every gateway and makes what that gateway stored locally unreadable, so the server refuses it.
+  Make another administrator instead:
+  `docker compose exec as suveren-as create-admin --email <another address>`, put the new id
+  after the old ones in `ADMIN_USER_IDS` in `.env` (comma separated, inside the quotes), run
+  `docker compose up -d --force-recreate as`, and save the new key. Remove the old id from
+  `ADMIN_USER_IDS` to take the old account's administrator rights away.
+  If install.sh stopped half way, run it again: it finishes the job (it keeps the answer of
+  `create-admin` in `secrets/.admin-create.out` until the key file is saved).
 - **Update:** make a backup, set the new `AS_IMAGE` in `.env`, run `docker compose up -d`.
   Go back only by restoring the backup taken before and starting the previous image.
+- **Postgres major version.** The bundled database is `postgres:16.x`, pinned by digest in
+  `compose.yaml`. Minor and patch updates (16.x) are a change of that line and `docker compose up -d`.
+  A new major version (17 and up) cannot open the old data folder: make a backup, `docker compose down`,
+  remove the volume (`docker volume rm <project>_pgdata`), change the image in `compose.yaml`
+  (both `db` and `backup`), `docker compose up -d db`, restore as above, start the rest. Plan a
+  maintenance window; nothing else changes the major version for you.
+- **Certificate renewal.** Mode 2: write the new certificate and key into the same files
+  (`cat new.crt > certs/server.crt`, `cat new.key > certs/server.key`), then
+  `docker compose up -d --force-recreate proxy`. (The proxy has these two files mounted one by one;
+  copying a new file over them with `cp` or `mv` creates a different file the proxy would not see
+  until it is recreated.) Mode 1: the proxy renews by itself while it runs; its certificates are in
+  the `caddy_data` volume.
 - **Change the proxy files:** `docker compose exec proxy caddy reload --config /etc/caddy/Caddyfile`.
 - **Your own Postgres** (install question): it needs its own database and user, TLS, and
   version 16 or newer. You back it up yourself. Restrict the server's route to that host
@@ -105,6 +182,13 @@ from what Caddy adds, to count login and approval attempts per caller.
 
 ## Open items before this is released
 
-- The phone app in the image is built from a gateway source without the `suveren-as-url` tag, so
-  the app would use its built-in address instead of yours. Must be fixed before any phone is paired.
+- The phone app must be built from a gateway release that has the `suveren-as-url` tag (commit
+  `e6548af2`, branch `selfhost/approve-runtime-as-url`). The gateway source the Dockerfile pins
+  today does not have it. The server therefore **refuses to start** with a phone app address set
+  (one line in the log) rather than serve an app that would talk to the wrong server. Until the pin
+  moves to a gateway release that has the tag, this image cannot run in the kit. The kit check
+  (`scripts/selfhost-kit-check.sh`) builds with that commit explicitly.
+- The versions pinned in the `Dockerfile` (Node) and in `compose.yaml` / `.env.example` (Caddy, Postgres)
+  were looked up on 2026-12-09 and are the owner's to confirm.
+- Not yet checked on a real Linux server by a person: root install, rootless Docker, a load balancer in front.
 - The registry address of the image.

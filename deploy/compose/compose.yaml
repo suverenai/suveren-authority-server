@@ -6,6 +6,7 @@
 #   compose.push.yaml          push notifications on: gives `as` a way out + the VAPID key
 #   compose.external-db.yaml   your own Postgres: gives `as` a way to reach it
 #   compose.smtp.yaml          email through SMTP: the SMTP URL as a secret file
+#   compose.byo-cert.yaml      TLS mode 2 (your own certificate files): the two files for the proxy
 #   compose.acme-dns.yaml      TLS mode 1 (ACME DNS-01): the DNS API token for the proxy
 #
 # Networks (nothing is published except the proxy's one HTTPS port):
@@ -66,7 +67,7 @@ services:
   proxy:
     # Caddy 2: TLS, the two hostnames, HSTS, size limits. For ACME DNS-01 you need your own build with a DNS
     # plugin (see caddy/Dockerfile.dns-plugin.example) and set PROXY_IMAGE to it.
-    image: ${PROXY_IMAGE:-caddy:2.8.4-alpine}
+    image: ${PROXY_IMAGE:-caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0}
     restart: unless-stopped
     logging: *logging
     environment:
@@ -77,7 +78,6 @@ services:
       - "${BIND_ADDR:-0.0.0.0}:${HTTPS_PORT:-443}:443"
     volumes:
       - ./caddy:/etc/caddy:ro
-      - ./certs:/certs:ro
       - caddy_data:/data
       - caddy_config:/config
     networks:
@@ -101,7 +101,7 @@ services:
 
   db:
     # Bundled Postgres (profile bundled-db). Not published; reachable from `as` and `backup` only.
-    image: postgres:16.15
+    image: postgres:16.16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
     profiles: [bundled-db]
     restart: unless-stopped
     logging: *logging
@@ -127,7 +127,7 @@ services:
   backup:
     # Nightly pg_dump of the bundled database. Independent of anything inside the Authority Server image.
     # Does NOT back up the signing key or the VAPID key: those are yours to keep, separately (README).
-    image: postgres:16.15
+    image: postgres:16.16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
     profiles: [bundled-db]
     restart: unless-stopped
     logging: *logging
@@ -138,6 +138,8 @@ services:
       PGDATABASE: ${POSTGRES_DB:-suveren_as}
       BACKUP_HOUR: ${BACKUP_HOUR:-2}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      # uid:gid that owns the dump files, so the person who installed can copy them off the machine.
+      BACKUP_OWNER: ${BACKUP_OWNER:-}
     secrets:
       - db_password
     volumes:

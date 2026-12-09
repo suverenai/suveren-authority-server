@@ -1,0 +1,11 @@
+# TLS mode 2: your own certificate files (install.sh includes this file).
+# The two files are mounted one by one, not as a folder: whoever installed keeps ./certs closed (mode 700), and the
+# proxy still reads exactly these two files (the key is mode 444, as every file in ./secrets: the folder's mode is
+# what keeps other people on this machine away from it).
+# A mounted FILE is the file as it was when the proxy started. To renew the certificate, write the new content into
+# the same files and recreate the proxy:  docker compose up -d --force-recreate proxy
+services:
+  proxy:
+    volumes:
+      - ./certs/server.crt:/certs/server.crt:ro
+      - ./certs/server.key:/certs/server.key:ro
