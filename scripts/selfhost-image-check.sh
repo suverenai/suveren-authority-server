@@ -4,7 +4,8 @@
 #
 #   scripts/selfhost-image-check.sh [prefix]
 #
-# Needs only Docker. Everything it creates is named <prefix>-* (default
+# Needs Docker, node and openssl on the machine running it (node and openssl only for the key check and
+# the random database password). Everything it creates is named <prefix>-* (default
 # selfhost-ci) and removed at the end, also on failure.
 set -euo pipefail
 
@@ -15,6 +16,8 @@ NET="$P-net"
 DB="$P-db"
 AS="$P-as"
 DBNAME=suveren_as
+# The address the "company" gives its server at `docker run` (never known to the image at build time).
+PUBLIC_URL="https://as.selfhost-ci.test"
 DBPASS="$(openssl rand -hex 16)"
 WORK="$(mktemp -d)"
 
@@ -24,7 +27,7 @@ cleanup() {
     echo "--- FAILED (exit $status). AS container log (last 60 lines):"
     docker logs --tail 60 "$AS" 2>&1 || true
   fi
-  docker rm -f "$AS" "$DB" >/dev/null 2>&1 || true
+  docker rm -f "$AS" "$AS-bad" "$DB" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
   docker rmi "$IMAGE" >/dev/null 2>&1 || true
   rm -rf "$WORK"
@@ -68,6 +71,9 @@ step "start the Authority Server (self-hosted edition)"
 docker run -d --name "$AS" --network "$NET" \
   -v "$WORK/signing_key:/run/secrets/signing_key:ro" \
   -e SUVEREN_EDITION=self-hosted \
+  -e SUVEREN_PUBLIC_URL="$PUBLIC_URL" \
+  -e SUVEREN_ISSUER_NAME="Selfhost CI Company" \
+  -e SUVEREN_TRUSTED_PROXY=none \
   -e SUVEREN_DB_URL="postgres://postgres:$DBPASS@$DB:5432/$DBNAME" \
   -e SUVEREN_DB_TLS=off \
   -e SUVEREN_SIGNING_KEY_FILE=/run/secrets/signing_key \
@@ -118,5 +124,42 @@ const want=c.createPublicKey(pk).export({type:'spki',format:'der'}).subarray(-32
 if(j.publicKey!==want){console.error('publicKey does not match the key file');process.exit(1)}
 console.log('ok: publicKey matches the key file ('+want+')')
 " "$WORK/signing_key" || fail "/api/as/pubkey did not return a public key"
+
+step "check: pages carry the run-time address, never suveren.ai (canonical/og tags, also the 404 page)"
+for P in /login /this-page-does-not-exist; do
+  in_as "fetch('http://127.0.0.1:3000$P').then(r=>r.text()).then(t=>console.log(t))" > "$WORK/page.html"
+  node -e "
+const html=require('fs').readFileSync(process.argv[1],'utf8');
+const pub=process.argv[2], path=process.argv[3];
+const tags=(html.match(/<(meta|link)\\b[^>]*>/g)||[]).filter(t=>/canonical|og:|twitter:|metadataBase|alternate/.test(t));
+if(tags.length===0){console.error('no canonical/og tags found in '+path+' (page not rendered?)');process.exit(1)}
+const bad=tags.filter(t=>/suveren\\.ai/i.test(t));
+if(bad.length){console.error('suveren.ai in tags of '+path+':\\n'+bad.join('\\n'));process.exit(1)}
+if(!tags.some(t=>t.includes(pub))){console.error('the public address '+pub+' is not in the tags of '+path);process.exit(1)}
+console.log('ok: '+path+' ('+tags.length+' tags, address '+pub+', no suveren.ai)')
+" "$WORK/page.html" "$PUBLIC_URL" "$P" || fail "wrong address in the head of $P"
+done
+
+step "check: browser origins (own address echoed, strangers refused) and noindex"
+CORS="$(in_as "fetch('http://127.0.0.1:3000/api/as/pubkey',{headers:{origin:'https://evil.example'}}).then(r=>console.log(r.headers.get('access-control-allow-origin')+' '+r.headers.get('x-robots-tag')))")"
+[ "$CORS" = "$PUBLIC_URL noindex" ] || fail "stranger origin: expected '$PUBLIC_URL noindex', got '$CORS'"
+CORS="$(in_as "fetch('http://127.0.0.1:3000/api/as/pubkey',{headers:{origin:'$PUBLIC_URL'}}).then(r=>console.log(r.headers.get('access-control-allow-origin')))")"
+[ "$CORS" = "$PUBLIC_URL" ] || fail "own origin not echoed: got '$CORS'"
+echo "ok: allow-origin is the company address, noindex set"
+
+step "check: the server refuses to start without the required settings"
+docker run -d --name "$AS-bad" --network "$NET" \
+  -e SUVEREN_EDITION=self-hosted -e SUVEREN_DB_URL="postgres://postgres:$DBPASS@$DB:5432/$DBNAME" -e SUVEREN_DB_TLS=off \
+  -e SUVEREN_ALLOW_EPHEMERAL=1 "$IMAGE" >/dev/null
+for i in $(seq 1 30); do
+  [ "$(docker inspect -f '{{.State.Running}}' "$AS-bad")" = false ] && break
+  [ "$i" = 30 ] && fail "the server kept running without SUVEREN_PUBLIC_URL / SUVEREN_ISSUER_NAME / SUVEREN_TRUSTED_PROXY"
+  sleep 1
+done
+docker logs "$AS-bad" > "$WORK/bad.log" 2>&1
+for V in SUVEREN_PUBLIC_URL SUVEREN_ISSUER_NAME SUVEREN_TRUSTED_PROXY; do
+  grep -q "$V" "$WORK/bad.log" || { cat "$WORK/bad.log"; fail "the refusal does not name $V"; }
+done
+echo "ok: refused, naming every missing setting"
 
 step "ALL CHECKS PASSED"
