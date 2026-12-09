@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { unstable_noStore as noStore } from 'next/cache';
 import { Footer } from '@/shared/components/Footer';
 import { SITE_URL } from '@/shared/config';
 import { isSelfHosted } from '@/lib/config';
@@ -11,32 +12,41 @@ const TITLE = 'Suveren - Let your people delegate their routine to AI';
 const DESCRIPTION =
   "Less routine, more time for the work customers pay for. Only what your people authorise reaches your systems; a coach makes sure they delegate.";
 
-export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
-  title: TITLE,
-  description: DESCRIPTION,
-  applicationName: 'Suveren',
-  openGraph: {
-    type: 'website',
-    siteName: 'Suveren',
-    locale: 'en_US',
-    url: SITE_URL,
+/**
+ * A function, not a constant, so a self-hosted install can opt out of build-time rendering: its public
+ * address (SUVEREN_PUBLIC_URL) is only known when the server starts, and a page rendered at build (the
+ * 404 page) would carry whatever the build saw. `noStore()` makes every page render per request there.
+ * The Docker image builds with SUVEREN_EDITION=self-hosted for exactly this. Hosted: unchanged.
+ */
+export function generateMetadata(): Metadata {
+  if (isSelfHosted) noStore();
+  return {
+    metadataBase: new URL(SITE_URL),
     title: TITLE,
     description: DESCRIPTION,
-    // This app has no opengraph-image.png/twitter-image.png of its own —
-    // those routes live in apps/web now. Absolute URL to the canonical host
-    // so dashboard/admin/login pages still get a social preview image: in
-    // production it resolves through the AS's own fallback rewrite to web;
-    // self-hosted without WEB_ORIGIN it 404s harmlessly (no image, not broken markup).
-    images: [`${SITE_URL}/opengraph-image.png`],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: TITLE,
-    description: DESCRIPTION,
-    images: [`${SITE_URL}/opengraph-image.png`],
-  },
-};
+    applicationName: 'Suveren',
+    openGraph: {
+      type: 'website',
+      siteName: 'Suveren',
+      locale: 'en_US',
+      url: SITE_URL,
+      title: TITLE,
+      description: DESCRIPTION,
+      // This app has no opengraph-image.png/twitter-image.png of its own —
+      // those routes live in apps/web now. Absolute URL to the canonical host
+      // so dashboard/admin/login pages still get a social preview image: in
+      // production it resolves through the AS's own fallback rewrite to web;
+      // self-hosted without WEB_ORIGIN it 404s harmlessly (no image, not broken markup).
+      images: [`${SITE_URL}/opengraph-image.png`],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: TITLE,
+      description: DESCRIPTION,
+      images: [`${SITE_URL}/opengraph-image.png`],
+    },
+  };
+}
 
 export default function RootLayout({
   children,

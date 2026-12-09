@@ -172,7 +172,7 @@ describe('config.ts — edition-derived defaults', () => {
   it('self-hosted: default verifier DID derives from SITE_URL, not suveren.ai', async () => {
     vi.stubEnv('SUVEREN_EDITION', 'self-hosted');
     vi.stubEnv('SUVEREN_AS_VERIFIER', '');
-    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://as.customer.example');
+    vi.stubEnv('SUVEREN_PUBLIC_URL', 'https://as.customer.example');
     const config = await import('../lib/config');
     expect(config.VERIFIER_DID).toBe('did:web:as.customer.example');
   });

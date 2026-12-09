@@ -9,7 +9,7 @@
 
 import { sql } from 'kysely';
 import { getDb } from './db';
-import { trustProxyHeaders } from './config';
+import { selfHostedTrustedProxies } from './config';
 import { maybeSweepExpired } from './housekeeping';
 
 /** Public ticket lookup (/r/:id and its API), per caller: generous for a person, tight for bulk probing. */
@@ -73,13 +73,20 @@ export async function rateLimitCount(key: string, windowSeconds: number): Promis
 }
 
 /**
- * Best-effort caller identity for throttling: the first hop in
- * `x-forwarded-for`, else `x-real-ip`, else a shared bucket.
+ * Best-effort caller identity for throttling. Hosted: the first hop in `x-forwarded-for`, else
+ * `x-real-ip`, else a shared bucket (Vercel sets them). Self-hosted: see selfHostedTrustedProxies().
  */
 export function callerKey(request: Request): string {
-  // Self-hosted without SUVEREN_TRUSTED_PROXY=1: a client could send these headers itself, so they
-  // are ignored and everyone shares one bucket (throttling stays on, spoofing gains nothing).
-  if (!trustProxyHeaders()) return 'unknown';
+  if (process.env.SUVEREN_EDITION === 'self-hosted') {
+    // A client can send these headers itself. Only the entries our own proxies appended (the right end)
+    // are believed; never the leftmost. No proxy, a missing/short header or a bad setting: one shared bucket
+    // (throttling stays on, spoofing gains nothing).
+    const hops = selfHostedTrustedProxies();
+    if (!hops) return 'unknown';
+    const parts = (request.headers.get('x-forwarded-for') ?? '').split(',').map((p) => p.trim());
+    const entry = parts.length >= hops ? parts[parts.length - hops] : '';
+    return entry || 'unknown';
+  }
   const forwarded = request.headers.get('x-forwarded-for');
   if (forwarded) return forwarded.split(',')[0].trim();
   return request.headers.get('x-real-ip') ?? 'unknown';

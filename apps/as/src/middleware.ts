@@ -59,9 +59,9 @@ function appPreflight(request: NextRequest): NextResponse | null {
   });
 }
 
-/** The configured public origin (NEXT_PUBLIC_SITE_URL); null when unset or unparseable. Inline: middleware runs on the edge and cannot import lib/config. */
+/** The configured public origin (SUVEREN_PUBLIC_URL, self-hosted only; read per request, never inlined); null when unset or unparseable. Inline: middleware runs on the edge and cannot import lib/config. */
 function publicOrigin(): string | null {
-  try { return new URL(process.env.NEXT_PUBLIC_SITE_URL ?? '').origin; } catch { return null; }
+  try { return new URL(process.env.SUVEREN_PUBLIC_URL ?? '').origin; } catch { return null; }
 }
 
 export function middleware(request: NextRequest) {
@@ -92,8 +92,17 @@ export function middleware(request: NextRequest) {
     if (pathname.startsWith('/api/')) {
       const origin = request.headers.get('origin');
       const pub = publicOrigin();
-      const allowed = [pub, parseAppOrigin(process.env.SUVEREN_APP_ORIGIN)?.origin];
+      // The phone app's origin counts only while device keys are on (the same rule as appOriginOf).
+      const allowed = [pub, appOriginOf(request)];
       response.headers.set('Access-Control-Allow-Origin', origin && allowed.includes(origin) ? origin : (pub ?? 'https://invalid.invalid'));
+      // The value depends on the request's Origin, so a shared cache must key on it. Verified against a real
+      // `next build` + `next start` (Next 14.2.35): Next's own `Vary: RSC, Next-Router-State-Tree, ...` is
+      // written after middleware and after next.config headers and replaces this value on route-handler
+      // answers (neither place survives). It does survive on answers the middleware itself produces (the
+      // phone app's preflight above). Open item: API answers should carry `Cache-Control: no-store`/`private`.
+      const vary = response.headers.get('Vary');
+      if (!vary) response.headers.set('Vary', 'Origin');
+      else if (!vary.split(',').some((v) => v.trim().toLowerCase() === 'origin' || v.trim() === '*')) response.headers.set('Vary', `${vary}, Origin`);
     }
   }
   return response;
