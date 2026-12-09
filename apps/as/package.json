@@ -1,6 +1,6 @@
 {
   "name": "@suveren/as",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Suveren Authority Server — signing authority, coordination, and management UI",
   "scripts": {
