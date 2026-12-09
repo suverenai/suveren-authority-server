@@ -9,6 +9,7 @@
 
 import { sql } from 'kysely';
 import { getDb } from './db';
+import { trustProxyHeaders } from './config';
 import { maybeSweepExpired } from './housekeeping';
 
 /** Public ticket lookup (/r/:id and its API), per caller: generous for a person, tight for bulk probing. */
@@ -76,6 +77,9 @@ export async function rateLimitCount(key: string, windowSeconds: number): Promis
  * `x-forwarded-for`, else `x-real-ip`, else a shared bucket.
  */
 export function callerKey(request: Request): string {
+  // Self-hosted without SUVEREN_TRUSTED_PROXY=1: a client could send these headers itself, so they
+  // are ignored and everyone shares one bucket (throttling stays on, spoofing gains nothing).
+  if (!trustProxyHeaders()) return 'unknown';
   const forwarded = request.headers.get('x-forwarded-for');
   if (forwarded) return forwarded.split(',')[0].trim();
   return request.headers.get('x-real-ip') ?? 'unknown';

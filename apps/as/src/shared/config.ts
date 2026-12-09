@@ -16,5 +16,8 @@ export const SITE_URL = (() => {
   if (process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_URL) {
     return `https://${process.env.VERCEL_URL}`;
   }
+  // Self-hosted: never advertise suveren.ai. The operator sets NEXT_PUBLIC_SITE_URL (validateConfig
+  // refuses to start without it); this placeholder only keeps `next build` and local runs importable.
+  if (process.env.SUVEREN_EDITION === 'self-hosted') return 'http://localhost:4100';
   return 'https://www.suveren.ai';
 })();

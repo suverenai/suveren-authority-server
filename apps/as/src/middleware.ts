@@ -59,6 +59,11 @@ function appPreflight(request: NextRequest): NextResponse | null {
   });
 }
 
+/** The configured public origin (NEXT_PUBLIC_SITE_URL); null when unset or unparseable. Inline: middleware runs on the edge and cannot import lib/config. */
+function publicOrigin(): string | null {
+  try { return new URL(process.env.NEXT_PUBLIC_SITE_URL ?? '').origin; } catch { return null; }
+}
+
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -78,6 +83,18 @@ export function middleware(request: NextRequest) {
   if (appOriginOf(request)) response.headers.set('Access-Control-Expose-Headers', 'Retry-After');
   if (process.env.SUVEREN_EDITION === 'self-hosted') {
     response.headers.set('X-Robots-Tag', 'noindex');
+    // next.config sends `Access-Control-Allow-Origin: *` on /api (fixed at build time) and Next
+    // re-applies it after middleware, so it cannot be deleted from here (verified against a real
+    // `next start`: a deleted header came back as `*`). It can be overwritten: the allowed origins
+    // (the public address, the phone app) get themselves echoed; everyone else gets the public
+    // address, which no other site matches, so the browser refuses to hand them the response.
+    // Never the string "null": a sandboxed page sends exactly that as its origin.
+    if (pathname.startsWith('/api/')) {
+      const origin = request.headers.get('origin');
+      const pub = publicOrigin();
+      const allowed = [pub, parseAppOrigin(process.env.SUVEREN_APP_ORIGIN)?.origin];
+      response.headers.set('Access-Control-Allow-Origin', origin && allowed.includes(origin) ? origin : (pub ?? 'https://invalid.invalid'));
+    }
   }
   return response;
 }

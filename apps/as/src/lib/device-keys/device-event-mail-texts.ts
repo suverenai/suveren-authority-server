@@ -6,6 +6,8 @@
  * ALL DRAFT: the words are the maintainer's to confirm (O19). No secret, no code, no link that acts: a mail only
  * says what happened and what to do; the action happens on one of the person's own devices.
  */
+import { SUPPORT_WHO } from '../config';
+
 export const DEVICE_EVENT_MAIL = {
   /** Same closing line under every mail. */
   footer: 'This email was sent because the list of devices of your Suveren account changed. It contains no link to act on.', // DRAFT
@@ -23,19 +25,19 @@ export const DEVICE_EVENT_MAIL = {
   recoveryReplaced: {
     subject: 'Suveren - your master code was replaced', // DRAFT
     lead: (when: string) => `The master code of your Suveren account was replaced on ${when}. The old code no longer works.`, // DRAFT
-    notYou: 'If this was not you, someone had your old master code. Contact Suveren support at once.', // DRAFT
+    notYou: `If this was not you, someone had your old master code. Contact ${SUPPORT_WHO} at once.`, // DRAFT
   },
   reset: {
     subject: 'Suveren - your devices were replaced with your master code', // DRAFT
     lead: (when: string, newDevice: string | null) =>
       `Your master code was used on ${when} to start over: every earlier device of your Suveren account was removed${newDevice ? `, and "${newDevice}" is now your device` : ''}.`, // DRAFT
-    notYou: 'If this was not you, someone has your master code. Contact Suveren support at once.', // DRAFT
+    notYou: `If this was not you, someone has your master code. Contact ${SUPPORT_WHO} at once.`, // DRAFT
   },
   touchIdOn: {
     subject: 'Suveren - Touch ID was turned on for a computer', // DRAFT
     // The computer's own name, in quotes, as in "added": plain text, HTML-escaped by the sender (device-event-mail.ts).
     lead: (label: string, when: string) => `Touch ID was turned on for "${label}" on ${when}, with your master code and the email link. That computer can now give mandates and confirm changes.`, // DRAFT
-    notYou: 'If this was not you, someone has your master code: replace it on a device you still have, and contact Suveren support.', // DRAFT
+    notYou: `If this was not you, someone has your master code: replace it on a device you still have, and contact ${SUPPORT_WHO}.`, // DRAFT
   },
   newIdentityRequested: {
     subject: 'Suveren - someone asked for a new identity for your account', // DRAFT
@@ -46,7 +48,7 @@ export const DEVICE_EVENT_MAIL = {
   newIdentityApplied: {
     subject: 'Suveren - your account has a new identity', // DRAFT
     lead: (when: string) => `On ${when} your Suveren account got a new identity. Your earlier devices and mandates no longer work.`, // DRAFT
-    notYou: 'If this was not you, contact Suveren support at once.', // DRAFT
+    notYou: `If this was not you, contact ${SUPPORT_WHO} at once.`, // DRAFT
   },
   /** How a device kind reads in a sentence. */
   kind: { gateway: 'computer', 'approve-app': 'phone' } as Record<string, string>, // DRAFT

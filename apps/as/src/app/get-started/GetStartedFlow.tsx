@@ -179,7 +179,7 @@ export function GetStartedFlow({ userName, hasApiKey, registrationForm, isLogged
                 Your account is ready. Install the gateway on the computer where your AI works, then connect it with this email address.
               </p>
             ) : (
-              <ApiKeyReveal hasKey={hasApiKey} onConfirmed={() => setKeyConfirmed(true)} />
+              <ApiKeyReveal hasKey={hasApiKey} contactAdmin={isSelfHosted} onConfirmed={() => setKeyConfirmed(true)} />
             )}
           </div>
         ) : (
