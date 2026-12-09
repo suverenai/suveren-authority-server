@@ -88,6 +88,21 @@ for i in $(seq 1 60); do
   sleep 1
 done
 
+step "check: migrations were applied at start, before any request (no request other than the health probe has been made)"
+ls apps/as/migrations | grep '\.sql$' | sort > "$WORK/expected.txt"
+docker exec "$DB" psql -U postgres -d "$DBNAME" -tAc 'select version from schema_migrations order by version' | sort > "$WORK/actual.txt"
+if ! diff "$WORK/expected.txt" "$WORK/actual.txt"; then
+  fail "schema_migrations differs from apps/as/migrations right after start (diff above: < files, > database)"
+fi
+EXPECTED_MIGRATIONS="$(wc -l < "$WORK/actual.txt" | tr -d ' ')"
+echo "ok: $EXPECTED_MIGRATIONS migrations applied at start, none missing"
+docker logs "$AS" > "$WORK/as.log" 2>&1
+grep -q "^\[suveren\] applied $EXPECTED_MIGRATIONS migrations" "$WORK/as.log" || fail "start.js did not log that it applied the migrations"
+migr_line="$(grep -n '^\[suveren\] applied' "$WORK/as.log" | head -1 | cut -d: -f1)"
+srv_line="$(grep -n -i -E 'ready|Listening|Starting' "$WORK/as.log" | grep -v suveren | head -1 | cut -d: -f1 || true)"
+[ -z "$srv_line" ] || [ "$migr_line" -lt "$srv_line" ] || fail "the migrations were applied after the server began to start"
+echo "ok: logged before the server's own start-up lines"
+
 step "check: no internet from inside the AS container"
 if in_as "const t=setTimeout(()=>process.exit(1),8000);fetch('https://example.com').then(()=>process.exit(0)).catch(()=>process.exit(1))" 2>/dev/null; then
   fail "the AS container reached the internet; the network is not isolated"
@@ -101,20 +116,10 @@ echo "$HEALTH"
 echo "$HEALTH" | node -e "
 const h=JSON.parse(require('fs').readFileSync(0,'utf8'));
 if(h.status!=='ok'||h.version!==process.argv[1]||!h.checks.store||!h.checks.signingKey||!h.checks.config){console.error('bad health');process.exit(1)}
-" "$EXPECTED_VERSION" || fail "health is not ok / wrong version (expected $EXPECTED_VERSION)"
-echo "ok: status ok, version $EXPECTED_VERSION"
-
-step "trigger migrations (migrations run lazily on the first request that initialises the app)"
-CODE="$(in_as "fetch('http://127.0.0.1:3000/api/profiles').then(r=>console.log(r.status))")"
-[ "$CODE" = 200 ] || fail "/api/profiles answered $CODE (expected 200)"
-
-step "check: schema_migrations holds every file in apps/as/migrations"
-ls apps/as/migrations | grep '\.sql$' | sort > "$WORK/expected.txt"
-docker exec "$DB" psql -U postgres -d "$DBNAME" -tAc 'select version from schema_migrations order by version' | sort > "$WORK/actual.txt"
-if ! diff "$WORK/expected.txt" "$WORK/actual.txt"; then
-  fail "schema_migrations differs from apps/as/migrations (diff above: < files, > database)"
-fi
-echo "ok: $(wc -l < "$WORK/actual.txt" | tr -d ' ') migrations applied, none missing"
+const m=h.migrations;
+if(!m||m.applied!==m.expected||m.expected!==Number(process.argv[2])){console.error('bad migrations in health: '+JSON.stringify(m));process.exit(1)}
+" "$EXPECTED_VERSION" "$EXPECTED_MIGRATIONS" || fail "health is not ok / wrong version (expected $EXPECTED_VERSION) / migrations not applied=expected"
+echo "ok: status ok, version $EXPECTED_VERSION, migrations $EXPECTED_MIGRATIONS of $EXPECTED_MIGRATIONS"
 
 step "check: public key route answers and matches the key file"
 PUB="$(in_as "fetch('http://127.0.0.1:3000/api/as/pubkey').then(r=>r.text()).then(t=>console.log(t))")"
@@ -125,8 +130,13 @@ const seed=Buffer.from(fs.readFileSync(process.argv[1],'utf8').trim(),'hex');
 const pk=c.createPrivateKey({key:Buffer.concat([Buffer.from('302e020100300506032b657004220420','hex'),seed]),format:'der',type:'pkcs8'});
 const want=c.createPublicKey(pk).export({type:'spki',format:'der'}).subarray(-32).toString('hex');
 if(j.publicKey!==want){console.error('publicKey does not match the key file');process.exit(1)}
-console.log('ok: publicKey matches the key file ('+want+')')
-" "$WORK/signing_key" || fail "/api/as/pubkey did not return a public key"
+console.log('ok: publicKey matches the key file ('+want+')');
+fs.writeFileSync(process.argv[2],want);
+" "$WORK/signing_key" "$WORK/pub.hex" || fail "/api/as/pubkey did not return a public key"
+
+step "check: /api/profiles answers (first request that needs the app initialised)"
+CODE="$(in_as "fetch('http://127.0.0.1:3000/api/profiles').then(r=>console.log(r.status))")"
+[ "$CODE" = 200 ] || fail "/api/profiles answered $CODE (expected 200)"
 
 step "check: pages carry the run-time address, never suveren.ai (canonical/og tags, also the 404 page)"
 for P in /login /this-page-does-not-exist; do
@@ -189,6 +199,76 @@ function raw(p,m){return new Promise((res,rej)=>{const s=net.connect(3001,'127.0
   console.log('ok: index 200, CSP names $PUBLIC_URL, HSTS, POST 405, traversal returns no file');
 })().catch(e=>{console.error(e.message);process.exit(1)});
 " || fail "phone app server checks failed"
+
+step "check: the suveren-as command in the container (plain node, no tsx)"
+FP_WANT="$(node -e "
+const c=require('crypto');
+const d=c.createHash('sha256').update(Buffer.from(require('fs').readFileSync(process.argv[1],'utf8'),'hex')).digest('hex').toUpperCase();
+console.log(d.match(/.{1,4}/g).join(':'))" "$WORK/pub.hex")"
+docker exec "$AS" suveren-as key-fingerprint > "$WORK/cli.out" || fail "suveren-as key-fingerprint failed"
+grep -q "Fingerprint (SHA-256): $FP_WANT" "$WORK/cli.out" || { cat "$WORK/cli.out"; fail "key-fingerprint differs from the SHA-256 of the signing public key ($FP_WANT)"; }
+if grep -q "$(cat "$WORK/signing_key")" "$WORK/cli.out"; then fail "key-fingerprint printed the signing seed"; fi
+echo "ok: key-fingerprint $FP_WANT"
+
+docker exec "$AS" suveren-as migrate > "$WORK/cli.out" || fail "suveren-as migrate failed"
+grep -q "Nothing to apply: all $EXPECTED_MIGRATIONS migrations are already applied." "$WORK/cli.out" || { cat "$WORK/cli.out"; fail "migrate did not report a current database"; }
+echo "ok: migrate reports nothing to apply"
+
+for KIND in signing vapid; do
+  KF="/tmp/ci-$KIND-key"
+  docker exec "$AS" suveren-as "generate-$KIND-key" "$KF" > "$WORK/cli.out" || { cat "$WORK/cli.out"; fail "generate-$KIND-key failed"; }
+  [ "$(docker exec "$AS" stat -c %a "$KF")" = 400 ] || fail "generate-$KIND-key: the file is not mode 0400"
+  SECRET="$(docker exec "$AS" cat "$KF")"
+  [ -n "$SECRET" ] || fail "generate-$KIND-key wrote an empty file"
+  if grep -qF "$SECRET" "$WORK/cli.out"; then fail "generate-$KIND-key printed the secret key"; fi
+  if docker exec "$AS" suveren-as "generate-$KIND-key" "$KF" >/dev/null 2>&1; then fail "generate-$KIND-key overwrote an existing key file"; fi
+  [ "$(docker exec "$AS" cat "$KF")" = "$SECRET" ] || fail "generate-$KIND-key changed an existing key file"
+done
+echo "ok: generate-signing-key and generate-vapid-key write 0400 files, print no secret, refuse to overwrite"
+
+docker exec "$AS" suveren-as create-admin --email ci-admin@selfhost-ci.test --name "CI Admin" > "$WORK/cli.out" || { echo "create-admin failed"; fail "suveren-as create-admin failed"; }
+grep -q "^  ADMIN_USER_IDS=" "$WORK/cli.out" || fail "create-admin did not print the ADMIN_USER_IDS line"
+[ "$(docker exec "$DB" psql -U postgres -d "$DBNAME" -tAc "select count(*) from users where email = 'ci-admin@selfhost-ci.test'")" = 1 ] || fail "create-admin did not create the account"
+echo "ok: create-admin created the account and printed the ADMIN_USER_IDS line"
+
+if docker exec "$AS" suveren-as backup /tmp/x >/dev/null 2>&1; then fail "backup should not exist in this image"; fi
+echo "ok: backup/restore are refused with the reason (database tools live with the database)"
+
+PC_STATUS=0
+docker exec "$AS" suveren-as push-check > "$WORK/cli.out" 2>&1 || PC_STATUS=$?
+[ "$PC_STATUS" = 1 ] || { cat "$WORK/cli.out"; fail "push-check should exit 1 with no route out (got $PC_STATUS)"; }
+[ "$(grep -c '^UNREACHABLE ' "$WORK/cli.out")" = 3 ] || { cat "$WORK/cli.out"; fail "push-check did not report the three push services as unreachable"; }
+echo "ok: push-check reports all three push services unreachable on the isolated network"
+
+step "check: the scheduler runs and logs one line per run"
+for i in $(seq 1 45); do
+  docker logs "$AS" 2>&1 | grep -q '^\[scheduler\] housekeeping ok in [0-9]* ms:' && break
+  [ "$i" = 45 ] && fail "no scheduler run was logged within 45 s"
+  sleep 1
+done
+docker logs "$AS" 2>&1 | grep '^\[scheduler\]' | head -6
+echo "ok: scheduler lines present"
+
+step "check: a database ahead of this image makes the next start refuse"
+docker exec "$DB" psql -U postgres -d "$DBNAME" -tAc "insert into schema_migrations (version) values ('9999_from_a_newer_image.sql')" >/dev/null
+docker restart "$AS" >/dev/null
+for i in $(seq 1 30); do
+  [ "$(docker inspect -f '{{.State.Running}}' "$AS")" = false ] && break
+  [ "$i" = 30 ] && fail "the server kept running on a database with a migration it does not know"
+  sleep 1
+done
+[ "$(docker inspect -f '{{.State.ExitCode}}' "$AS")" != 0 ] || fail "the refusal exited 0"
+docker logs --since 20s "$AS" > "$WORK/refuse.log" 2>&1
+grep -q "Refusing to start: the database holds 1 migration this image does not know (9999_from_a_newer_image.sql)" "$WORK/refuse.log" || { cat "$WORK/refuse.log"; fail "the refusal line is missing"; }
+echo "ok: refused with exit $(docker inspect -f '{{.State.ExitCode}}' "$AS")"
+docker exec "$DB" psql -U postgres -d "$DBNAME" -tAc "delete from schema_migrations where version = '9999_from_a_newer_image.sql'" >/dev/null
+docker start "$AS" >/dev/null
+for i in $(seq 1 60); do
+  in_as "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null && break
+  [ "$i" = 60 ] && fail "the server did not start again after the extra migration row was removed"
+  sleep 1
+done
+echo "ok: starts again once the database matches the image"
 
 step "check: the server refuses to start without the required settings"
 docker run -d --name "$AS-bad" --network "$NET" \

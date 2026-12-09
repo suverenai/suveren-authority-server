@@ -1,0 +1,151 @@
+/**
+ * start.js as a real process (step 4 and 7): the self-hosted start applies migrations and checks the schema BEFORE
+ * the server is loaded; hosted behaviour (no SUVEREN_EDITION) is untouched. Real Postgres, real node processes, the
+ * real bundle built by scripts/build-runtime.mjs. Only Next's `server.js` is a stand-in here (the Docker image
+ * check, scripts/selfhost-image-check.sh, runs the real one): it reports what the database looked like at the
+ * moment it was loaded.
+ */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { expectedMigrationFiles } from '../lib/db';
+import { createThrowawayDb, dropThrowawayDb, queryDb } from './helpers/throwaway-db';
+
+const APP = resolve(__dirname, '../..');
+let work: string;
+
+beforeAll(() => {
+  execFileSync('node', ['scripts/build-runtime.mjs'], { cwd: APP, stdio: 'pipe' });
+  work = mkdtempSync(join(tmpdir(), 'suveren-start-test-'));
+  cpSync(join(APP, 'start.js'), join(work, 'start.js'));
+  cpSync(join(APP, 'app-server.js'), join(work, 'app-server.js'));
+  cpSync(join(APP, 'dist-runtime'), join(work, 'dist-runtime'), { recursive: true });
+  cpSync(join(APP, 'migrations'), join(work, 'migrations'), { recursive: true });
+  mkdirSync(join(work, 'node_modules'));
+  // Next's server.js stand-in: counts the migration rows it can see the moment it is loaded, then stays up.
+  writeFileSync(join(work, 'server.js'), `
+    const { Client } = require(${JSON.stringify(join(APP, '../../node_modules/pg'))});
+    console.log('SERVER_LOADED');
+    (async () => {
+      const c = new Client({ connectionString: process.env.SUVEREN_DB_URL });
+      await c.connect();
+      let n = 'no-table';
+      try { n = (await c.query('select count(*)::int as n from schema_migrations')).rows[0].n; } catch {}
+      await c.end();
+      console.log('SERVER_SAW migrations=' + n);
+      setInterval(() => {}, 1000);
+    })();
+  `);
+});
+afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+interface Run { code: number | null; out: string; killed: boolean }
+
+/** Runs start.js; resolves when it exits, or `until` appears in the output (then kills it). */
+function runStart(env: Record<string, string>, until?: RegExp, timeoutMs = 20_000): Promise<Run> {
+  return new Promise((res) => {
+    const child: ChildProcess = spawn('node', ['start.js'], {
+      cwd: work,
+      env: { PATH: process.env.PATH!, HOME: process.env.HOME!, ...env } as unknown as NodeJS.ProcessEnv,
+    });
+    let out = '';
+    let killed = false;
+    const finish = (code: number | null) => { clearTimeout(timer); res({ code, out, killed }); };
+    const onData = (d: Buffer) => {
+      out += d.toString();
+      if (until && until.test(out) && !killed) { killed = true; child.kill('SIGTERM'); }
+    };
+    child.stdout!.on('data', onData);
+    child.stderr!.on('data', onData);
+    child.on('exit', (code) => finish(code));
+    const timer = setTimeout(() => { killed = true; child.kill('SIGKILL'); }, timeoutMs);
+  });
+}
+
+describe('start.js, self-hosted edition', () => {
+  let url: string;
+  beforeAll(async () => { url = await createThrowawayDb('suveren_as_start'); });
+  afterAll(async () => { await dropThrowawayDb(url); });
+
+  const base = () => ({ SUVEREN_EDITION: 'self-hosted', SUVEREN_DB_URL: url, SUVEREN_ALLOW_EPHEMERAL: '1' });
+
+  it('applies every migration before the server is loaded, then starts the scheduler', async () => {
+    const n = expectedMigrationFiles().length;
+    const r = await runStart(base(), /SERVER_SAW/);
+    expect(r.out).toMatch(new RegExp(`\\[suveren\\] applied ${n} migrations: 001_initial\\.sql, `));
+    expect(r.out).toContain(`SERVER_SAW migrations=${n}`);
+    expect(r.out.indexOf('[suveren] applied')).toBeLessThan(r.out.indexOf('SERVER_LOADED'));
+    expect(r.out.indexOf('SERVER_LOADED')).toBeLessThan(r.out.indexOf('[scheduler] started'));
+    expect(r.out).toContain('[scheduler] started: housekeeping every 60 s');
+    const rows = await queryDb<{ n: number }>(url, 'select count(*)::int as n from schema_migrations');
+    expect(rows[0].n).toBe(n);
+  });
+
+  it('a second start finds the database current and says so', async () => {
+    const n = expectedMigrationFiles().length;
+    const r = await runStart(base(), /SERVER_SAW/);
+    expect(r.out).toContain(`[suveren] database is current (${n} migrations)`);
+  });
+
+  it('a migration this image does not know: exit 1, one clear line, the server never loaded, nothing applied', async () => {
+    const guarded = await createThrowawayDb('suveren_as_start_guard');
+    try {
+      await queryDb(guarded, 'create table schema_migrations (version text primary key, applied_at timestamptz not null default now())');
+      await queryDb(guarded, `insert into schema_migrations (version) values ('9999_from_a_newer_image.sql')`);
+      const r = await runStart({ ...base(), SUVEREN_DB_URL: guarded });
+      expect(r.code).toBe(1);
+      expect(r.killed).toBe(false);
+      expect(r.out).not.toContain('SERVER_LOADED');
+      const lines = r.out.trim().split('\n');
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatch(/^\[suveren\] Refusing to start: the database holds 1 migration this image does not know \(9999_from_a_newer_image\.sql\)\. This image is older than the database/);
+      const rows = await queryDb<{ version: string }>(guarded, 'select version from schema_migrations');
+      expect(rows.map((x) => x.version)).toEqual(['9999_from_a_newer_image.sql']);
+    } finally {
+      await dropThrowawayDb(guarded);
+    }
+  });
+
+  it('SUVEREN_DB_URL_FILE is read before anything else; both the value and the file is refused', async () => {
+    const f = join(work, 'db_url');
+    writeFileSync(f, url + '\n');
+    const n = expectedMigrationFiles().length;
+    const r = await runStart({ SUVEREN_EDITION: 'self-hosted', SUVEREN_DB_URL_FILE: f, SUVEREN_ALLOW_EPHEMERAL: '1' }, /SERVER_SAW/);
+    expect(r.out).toContain(`[suveren] database is current (${n} migrations)`);
+    const both = await runStart({ ...base(), SUVEREN_DB_URL_FILE: f });
+    expect(both.code).toBe(1);
+    expect(both.out.trim()).toBe('[suveren] Set only one of SUVEREN_DB_URL and SUVEREN_DB_URL_FILE, not both.');
+  });
+
+  it('a wrong configuration is refused before the database is touched', async () => {
+    const untouched = await createThrowawayDb('suveren_as_start_cfg');
+    try {
+      const r = await runStart({ SUVEREN_EDITION: 'self-hosted', NODE_ENV: 'production', SUVEREN_DB_URL: untouched, SUVEREN_DB_TLS: 'off', SUVEREN_ALLOW_EPHEMERAL: '1' });
+      expect(r.code).toBe(1);
+      expect(r.out).not.toContain('SERVER_LOADED');
+      for (const v of ['SUVEREN_PUBLIC_URL', 'SUVEREN_ISSUER_NAME', 'SUVEREN_TRUSTED_PROXY']) expect(r.out).toContain(v);
+      const tables = await queryDb(untouched, `select 1 from information_schema.tables where table_schema = 'public'`);
+      expect(tables).toEqual([]);
+    } finally {
+      await dropThrowawayDb(untouched);
+    }
+  });
+});
+
+describe('start.js, hosted edition (no SUVEREN_EDITION)', () => {
+  it('does not migrate, does not read the database and starts no scheduler: it just loads the server', async () => {
+    const untouched = await createThrowawayDb('suveren_as_start_hosted');
+    try {
+      const r = await runStart({ SUVEREN_DB_URL: untouched }, /SERVER_SAW/);
+      expect(r.out).toContain('SERVER_SAW migrations=no-table');
+      expect(r.out).not.toContain('[scheduler]');
+      expect(r.out).not.toContain('applied');
+      const tables = await queryDb(untouched, `select 1 from information_schema.tables where table_schema = 'public'`);
+      expect(tables).toEqual([]);
+    } finally {
+      await dropThrowawayDb(untouched);
+    }
+  });
+});

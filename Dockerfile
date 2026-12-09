@@ -33,6 +33,9 @@ ENV SUVEREN_EDITION=self-hosted
 # server, not `next build`. keys.ts's NEXT_PHASE guard is the equivalent for
 # the signing key.
 RUN npm run build --workspace=apps/as
+# The self-hosted runtime (migrate at start, scheduler, the `suveren-as` command): src/selfhost bundled into
+# plain node files, because the image has no tsx.
+RUN npm run build:runtime --workspace=apps/as
 
 # ---- approve: the phone approval app, built from the PUBLIC gateway source at a pinned commit -------------
 # The app lives in github.com/suverenai/suveren-gateway (apps/approve). GATEWAY_REF is what is fetched (a tag or a
@@ -93,6 +96,10 @@ COPY --from=builder --chown=suveren:suveren /repo/apps/as/migrations ./apps/as/m
 # The phone approval app (built above) and the entry point that serves it next to Next.
 COPY --from=approve --chown=suveren:suveren /gateway/apps/approve/dist /app/approve-dist
 COPY --chown=suveren:suveren apps/as/start.js apps/as/app-server.js ./apps/as/
+# start.js and the `suveren-as` command (docker exec <container> suveren-as <command>) both use this bundle.
+COPY --from=builder --chown=suveren:suveren /repo/apps/as/dist-runtime ./apps/as/dist-runtime
+RUN printf '#!/bin/sh\ncd /app/apps/as && exec node dist-runtime/cli.js "$@"\n' > /usr/local/bin/suveren-as \
+ && chmod 0755 /usr/local/bin/suveren-as
 # Which gateway source the app was built from; /api/health reports it (approve_app).
 ARG GATEWAY_REF=838b0db977193d8daa555dcb9aca259dd8f4eb26
 ARG GATEWAY_SHA=838b0db977193d8daa555dcb9aca259dd8f4eb26

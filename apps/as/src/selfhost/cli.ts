@@ -1,0 +1,227 @@
+/**
+ * `suveren-as <command>` inside the self-hosted image (`docker exec <container> suveren-as <command>`).
+ *
+ * Plain node (the image has no tsx): scripts/build-runtime.mjs bundles this file into dist-runtime/cli.js.
+ * The container's own environment applies (SUVEREN_DB_URL, SUVEREN_SIGNING_KEY_FILE, ...), so a command sees
+ * exactly what the running server sees. Secret key material is never printed: key commands print the public key
+ * and its fingerprint only. The one secret shown is the new admin's API key, once, as scripts/create-admin.ts does.
+ *
+ * `runCli` returns the exit code and writes through `io`, so tests run it without a child process.
+ */
+import { createHash, createECDH, generateKeyPairSync } from 'node:crypto';
+import { closeSync, existsSync, openSync, statSync, writeSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { applyMigrationsListed, closeDb, getDb } from '../lib/db';
+import { validateConfig } from '../lib/config';
+import { applySecretFiles } from '../lib/secret-files';
+import { assertNoUnknownMigrations, readSchemaState } from '../lib/schema-guard';
+import { getPublicKeyHex } from '../lib/keys';
+import { vapidKeys } from '../lib/device-keys/web-push';
+import { pushFetch, selectProxyUrl } from '../lib/device-keys/push-dispatch';
+import { createAdmin } from '../../scripts/create-admin';
+
+export interface CliIo {
+  out: (line: string) => void;
+  err: (line: string) => void;
+}
+
+const USAGE = `Usage: suveren-as <command>
+
+  migrate                       apply pending database migrations and print what was applied
+  create-admin --email <email> [--name <name>]
+                                create the first (or another) admin account
+  key-fingerprint               fingerprint of the signing public key (what a gateway shows when it pairs)
+  generate-signing-key <path>   write a new signing key file (mode 0400); refuses to overwrite
+  generate-vapid-key <path>     write a new push (VAPID) key file (mode 0400); refuses to overwrite
+  push-check                    test that the push services are reachable through the configured proxy
+  backup <file> | restore <file>   not in this image: use the database's own tools (see the message it prints)`;
+
+/** Same format as the gateway's pairing screen: SHA-256 of the raw 32-byte public key, upper-case hex in groups of four. */
+export function signingKeyFingerprint(publicKeyHex: string): string {
+  const digest = createHash('sha256').update(Buffer.from(publicKeyHex, 'hex')).digest('hex').toUpperCase();
+  return digest.match(/.{1,4}/g)!.join(':');
+}
+
+/** Creates `path` (mode 0400) with `content`; refuses when it exists or its folder does not. Never overwrites. */
+export function writeNewSecretFile(path: string, content: string): void {
+  if (!existsSync(dirname(path)) || !statSync(dirname(path)).isDirectory()) throw new Error(`the folder ${dirname(path)} does not exist`);
+  let fd: number;
+  try {
+    fd = openSync(path, 'wx', 0o400);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw new Error(`${path} already exists; refusing to overwrite a key file (move it away first if you really mean to replace it)`);
+    throw new Error(`cannot create ${path}: ${(e as NodeJS.ErrnoException).code ?? 'error'}`);
+  }
+  try {
+    writeSync(fd, content);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function flag(args: string[], name: string): string | undefined {
+  const i = args.indexOf(name);
+  return i >= 0 ? args[i + 1] : undefined;
+}
+
+async function cmdMigrate(io: CliIo): Promise<number> {
+  validateConfig();
+  const db = getDb();
+  await assertNoUnknownMigrations(db);
+  const applied = await applyMigrationsListed(db);
+  const state = await readSchemaState(db);
+  if (applied.length === 0) io.out(`Nothing to apply: all ${state.expected.length} migrations are already applied.`);
+  else {
+    io.out(`Applied ${applied.length} migration${applied.length === 1 ? '' : 's'}:`);
+    for (const f of applied) io.out(`  ${f}`);
+    io.out(`The database is now at ${state.expected.length} of ${state.expected.length}.`);
+  }
+  return 0;
+}
+
+async function cmdCreateAdmin(args: string[], io: CliIo): Promise<number> {
+  const email = flag(args, '--email');
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    io.err('Usage: suveren-as create-admin --email <email> [--name <name>]');
+    return 2;
+  }
+  const name = flag(args, '--name') || email.split('@')[0];
+  const state = await assertNoUnknownMigrations(getDb());
+  if (state.pending.length > 0) {
+    io.err(`The database is not migrated (${state.pending.length} pending). Run: suveren-as migrate`);
+    return 1;
+  }
+  const { getUserByEmail, registerUser, generateApiKey } = await import('../lib/users');
+  const r = await createAdmin(name, email, { getUserByEmail, registerUser, generateApiKey });
+  if (!r.ok) {
+    io.err(r.message);
+    return 1;
+  }
+  const current = (process.env.ADMIN_USER_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const next = [...current, r.userId!].join(',');
+  io.out('Admin account created.');
+  io.out(`  User id:  ${r.userId}`);
+  io.out(`  API key:  ${r.apiKey}`);
+  io.out('The API key is shown once and cannot be recovered; store it now.');
+  io.out('Admin rights are not stored in the database: this server reads the list of admins from the environment variable ADMIN_USER_IDS.');
+  io.out('Set it in the container environment (for example in the Compose file), then recreate the container:');
+  io.out(`  ADMIN_USER_IDS=${next}`);
+  return 0;
+}
+
+async function cmdKeyFingerprint(io: CliIo): Promise<number> {
+  const pub = await getPublicKeyHex();
+  io.out(`Signing public key: ${pub}`);
+  io.out(`Fingerprint (SHA-256): ${signingKeyFingerprint(pub)}`);
+  io.out('A gateway shows this same fingerprint when it pairs; compare them over a second channel.');
+  io.out('Note: the gateway option --expect-fingerprint takes the fingerprint of the TLS certificate, a different value.');
+  return 0;
+}
+
+function cmdGenerateSigningKey(args: string[], io: CliIo): number {
+  const path = args[0];
+  if (!path) { io.err('Usage: suveren-as generate-signing-key <path>'); return 2; }
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const seed = Buffer.from(privateKey.export({ type: 'pkcs8', format: 'der' })).subarray(-32).toString('hex');
+  const pub = Buffer.from(publicKey.export({ type: 'spki', format: 'der' })).subarray(-32).toString('hex');
+  writeNewSecretFile(path, seed + '\n');
+  io.out(`Wrote a new signing key to ${path} (mode 0400). Back it up separately from the database; without it nothing already signed can be verified.`);
+  io.out(`Signing public key: ${pub}`);
+  io.out(`Fingerprint (SHA-256): ${signingKeyFingerprint(pub)}`);
+  io.out(`Point SUVEREN_SIGNING_KEY_FILE at ${path}.`);
+  return 0;
+}
+
+function cmdGenerateVapidKey(args: string[], io: CliIo): number {
+  const path = args[0];
+  if (!path) { io.err('Usage: suveren-as generate-vapid-key <path>'); return 2; }
+  const ecdh = createECDH('prime256v1');
+  ecdh.generateKeys();
+  const priv = Buffer.concat([Buffer.alloc(32), ecdh.getPrivateKey()]).subarray(-32).toString('base64url');
+  const check = vapidKeys({ SUVEREN_VAPID_PRIVATE_KEY: priv });
+  if (!check) throw new Error('the generated push key did not load; nothing was written');
+  writeNewSecretFile(path, priv + '\n');
+  io.out(`Wrote a new push (VAPID) key to ${path} (mode 0400).`);
+  io.out(`Push public key: ${check.publicKey}`);
+  io.out(`Point SUVEREN_VAPID_PRIVATE_KEY_FILE at ${path}, and set SUVEREN_VAPID_SUBJECT to a contact the push services can reach (mailto:<address> or an https:// address).`);
+  return 0;
+}
+
+/** What the push services get asked: a POST with no body to the service's root. Any HTTP answer shows the way is open. */
+export const PUSH_CHECK_TARGETS = [
+  'https://fcm.googleapis.com/',
+  'https://web.push.apple.com/',
+  'https://updates.push.services.mozilla.com/',
+];
+
+function hostOnly(proxy: string): string {
+  try { const u = new URL(proxy); return `${u.protocol}//${u.host}`; } catch { return 'the configured proxy'; }
+}
+
+function errorCode(e: unknown): string {
+  const err = e as { cause?: { code?: string; message?: string }; code?: string; name?: string; message?: string };
+  if (err?.name === 'TimeoutError' || err?.name === 'AbortError') return 'timed out';
+  return err?.cause?.code || err?.code || err?.cause?.message || err?.message || 'failed';
+}
+
+export async function checkPush(io: CliIo, targets: string[] = PUSH_CHECK_TARGETS, timeoutMs = 8000): Promise<number> {
+  const results = await Promise.all(targets.map(async (url) => {
+    const host = new URL(url).host;
+    const proxy = selectProxyUrl(url);
+    const via = proxy ? `via proxy ${hostOnly(proxy)}` : 'direct';
+    const t0 = Date.now();
+    try {
+      const res = await pushFetch(url, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
+      await res.arrayBuffer().catch(() => {});
+      const server = res.headers.get('server');
+      io.out(`reachable    ${host}  HTTP ${res.status}${server ? ` (server: ${server})` : ''}  ${via}  ${Date.now() - t0} ms`);
+      return true;
+    } catch (e) {
+      io.out(`UNREACHABLE  ${host}  ${errorCode(e)}  ${via}`);
+      return false;
+    }
+  }));
+  const ok = results.filter(Boolean).length;
+  io.out(`${ok} of ${results.length} push services reachable.`);
+  io.out('This shows that name lookup, the proxy (CONNECT), the TLS certificate chain and the service itself answer from this container. It does not show that a notification is delivered: that needs a real phone subscription and the push key.');
+  return ok === results.length ? 0 : 1;
+}
+
+const BACKUP_MESSAGE =
+  'This image has no pg_dump or pg_restore, on purpose: the dump tool must match the database server\'s version, so it comes from the database\'s own container ' +
+  '(for example: docker exec <database-container> pg_dump -U <user> -Fc <database> > backup.dump), or from the backup of a managed database. ' +
+  'The signing key file is backed up separately from the database.';
+
+export async function runCli(argv: string[], io: CliIo): Promise<number> {
+  const [cmd, ...args] = argv;
+  try {
+    applySecretFiles();
+    switch (cmd) {
+      case 'migrate': return await cmdMigrate(io);
+      case 'create-admin': return await cmdCreateAdmin(args, io);
+      case 'key-fingerprint': return await cmdKeyFingerprint(io);
+      case 'generate-signing-key': return cmdGenerateSigningKey(args, io);
+      case 'generate-vapid-key': return cmdGenerateVapidKey(args, io);
+      case 'push-check': return await checkPush(io);
+      case 'backup':
+      case 'restore':
+        io.err(`suveren-as ${cmd}: ${BACKUP_MESSAGE}`);
+        return 2;
+      case undefined:
+      case 'help':
+      case '--help':
+      case '-h':
+        io.out(USAGE);
+        return cmd === undefined ? 2 : 0;
+      default:
+        io.err(`Unknown command: ${cmd}\n${USAGE}`);
+        return 2;
+    }
+  } catch (e) {
+    io.err(`suveren-as ${cmd}: ${e instanceof Error ? e.message.replace(/^\[AS\] /, '') : String(e)}`);
+    return 1;
+  } finally {
+    await closeDb().catch(() => {});
+  }
+}
+

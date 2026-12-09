@@ -274,7 +274,7 @@ async function allMigrationsApplied(db: Kysely<Database>, files: string[]): Prom
  * `migratedKey` globalThis short-circuit masking whether the DB-level
  * locking is actually safe.
  */
-export async function applyMigrations(db: Kysely<Database>): Promise<void> {
+export async function applyMigrationsListed(db: Kysely<Database>): Promise<string[]> {
   const files = migrationFiles();
 
   // Fast path: no lock taken at all. Once the schema has settled, this is
@@ -282,7 +282,7 @@ export async function applyMigrations(db: Kysely<Database>): Promise<void> {
   // pooled connection is free, no lock contention, no session-level
   // semantics to get wrong under PgBouncer.
   if (await allMigrationsApplied(db, files)) {
-    return;
+    return [];
   }
 
   // Slow path: everything — the lock, re-checking what's applied, and
@@ -291,6 +291,7 @@ export async function applyMigrations(db: Kysely<Database>): Promise<void> {
   // startup parameter, so PgBouncer transaction pooling accepts it) so a
   // cold start that can't get the migration lock in time fails loudly
   // instead of hanging the request forever.
+  const newlyApplied: string[] = [];
   await db.transaction().execute(async (trx) => {
     await sql`set local lock_timeout = '15s'`.execute(trx);
     await sql`select pg_advisory_xact_lock(${MIGRATION_LOCK_KEY})`.execute(trx);
@@ -313,10 +314,22 @@ export async function applyMigrations(db: Kysely<Database>): Promise<void> {
       await sql.raw(contents).execute(trx);
       await sql`insert into schema_migrations (version) values (${file})`.execute(trx);
       console.log(`[AS] Applied migration ${file}`);
+      newlyApplied.push(file);
     }
     // No explicit unlock: pg_advisory_xact_lock releases on commit/rollback
     // of this transaction, on whichever connection served it.
   });
+  return newlyApplied;
+}
+
+/** Same as {@link applyMigrationsListed}, for the callers that only need the schema brought up to date (they get nothing back). */
+export async function applyMigrations(db: Kysely<Database>): Promise<void> {
+  await applyMigrationsListed(db);
+}
+
+/** The migration files this build ships, in the order they are applied (the schema guard and /api/health compare the database with it). */
+export function expectedMigrationFiles(): string[] {
+  return migrationFiles();
 }
 
 export async function runMigrations(): Promise<void> {
