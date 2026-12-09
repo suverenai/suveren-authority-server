@@ -138,17 +138,17 @@ describe('migrate and create-admin (real database)', () => {
     await closeDb();
     await dropThrowawayDb(url);
   });
-  const use = async () => { await closeDb(); process.env.SUVEREN_DB_URL = url; };
+  const switchToTestDb = async () => { await closeDb(); process.env.SUVEREN_DB_URL = url; };
 
   it('create-admin on an unmigrated database says to run migrate and creates nothing', async () => {
-    await use();
+    await switchToTestDb();
     const c = capture();
     expect(await runCli(['create-admin', '--email', 'ops@example.com'], c.io)).toBe(1);
     expect(c.err[0]).toMatch(/not migrated .* Run: suveren-as migrate/);
   });
 
   it('migrate applies everything, naming each file, then reports nothing to apply', async () => {
-    await use();
+    await switchToTestDb();
     const files = expectedMigrationFiles();
     const c = capture();
     expect(await runCli(['migrate'], c.io)).toBe(0);
@@ -170,7 +170,7 @@ describe('migrate and create-admin (real database)', () => {
       expect(await runCli(['schema-status'], c.io)).toBe(0);
       expect(c.out.at(-1)).toBe(`applied=0 expected=${files.length}`);
       expect(await queryDb(fresh, `select 1 from information_schema.tables where table_schema = 'public'`)).toEqual([]);
-      await use();
+      await switchToTestDb();
       expect(await runCli(['migrate'], capture().io)).toBe(0);
       await closeDb();
       process.env.SUVEREN_DB_URL = url;
@@ -193,7 +193,7 @@ describe('migrate and create-admin (real database)', () => {
   });
 
   it('create-admin: creates the account, prints the exact ADMIN_USER_IDS value (keeping the existing admins) and refuses a second time', async () => {
-    await use();
+    await switchToTestDb();
     process.env.ADMIN_USER_IDS = 'existing-admin';
     const c = capture();
     expect(await runCli(['create-admin', '--email', 'Ops@Example.com', '--name', 'Ops'], c.io)).toBe(0);
@@ -211,7 +211,7 @@ describe('migrate and create-admin (real database)', () => {
   });
 
   it('create-admin without ADMIN_USER_IDS set prints just the new id; a bad email is a usage error', async () => {
-    await use();
+    await switchToTestDb();
     delete process.env.ADMIN_USER_IDS;
     const c = capture();
     expect(await runCli(['create-admin', '--email', 'second@example.com'], c.io)).toBe(0);
@@ -225,7 +225,7 @@ describe('migrate and create-admin (real database)', () => {
   });
 
   it('a database ahead of this image: migrate and create-admin refuse and change nothing', async () => {
-    await use();
+    await switchToTestDb();
     await queryDb(url, `insert into schema_migrations (version) values ('9999_newer.sql')`);
     const c = capture();
     expect(await runCli(['migrate'], c.io)).toBe(1);
