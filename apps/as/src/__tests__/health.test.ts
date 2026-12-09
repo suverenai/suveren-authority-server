@@ -92,3 +92,33 @@ describe('GET /api/health', () => {
     expect(text).not.toContain('ab'.repeat(32));
   });
 });
+
+describe('GET /api/health approve_app', () => {
+  afterEach(() => {
+    vi.resetAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  function healthy() {
+    vi.mocked(pingStore).mockResolvedValue(true);
+    vi.mocked(getPublicKeyHex).mockResolvedValue('ab'.repeat(32));
+    vi.mocked(validateConfig).mockReturnValue(undefined);
+  }
+
+  it('hosted (no app baked in): exactly the old keys, no approve_app', async () => {
+    healthy();
+    vi.stubEnv('SUVEREN_APPROVE_APP_SHA', '');
+    const body = await (await GET()).json();
+    expect(Object.keys(body)).toEqual(['status', 'version', 'checks', 'timestamp']);
+  });
+
+  it('self-hosted image: reports the gateway ref and sha the app was built from', async () => {
+    healthy();
+    vi.stubEnv('SUVEREN_APPROVE_APP_SHA', 'a'.repeat(40));
+    vi.stubEnv('SUVEREN_APPROVE_APP_REF', 'v0.54.0');
+    const body = await (await GET()).json();
+    expect(body.approve_app).toEqual({ ref: 'v0.54.0', sha: 'a'.repeat(40) });
+    expect(body.version).toBeTruthy();
+    expect(body.checks).toEqual({ store: true, signingKey: true, config: true });
+  });
+});

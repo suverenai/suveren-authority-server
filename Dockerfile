@@ -9,8 +9,20 @@
 # node_modules; see that file's comments) produce a self-contained `node server.js` — no npm install
 # needed in the final stage.
 
+# ---- pins: everything the image is built from is fixed here ----------------------
+# Base image: node:22-alpine, looked up 2026-12-09 (digest of the multi-arch index). The tag stays in the
+# value so a person can read it; the digest is what Docker checks. To move: look up the new digest
+# (docker buildx imagetools inspect node:22-alpine) and change this one line. The owner decides when.
+ARG NODE_IMAGE=node:22-alpine@sha256:9b3daf9d7e9859e656fbee474011092d9235b866b0f845f6da7134b799d05518
+# The phone approval app is built from the PUBLIC gateway source at one commit. GATEWAY_REF is what is fetched
+# (a tag or a commit sha); GATEWAY_SHA is the commit it MUST resolve to: the build fails if they differ, so a
+# moved tag or a rewritten branch can never change what ships. To move to a new gateway release change both
+# together. This is the only place they are written (scripts/selfhost-image-check.sh reads GATEWAY_SHA here).
+ARG GATEWAY_REF=838b0db977193d8daa555dcb9aca259dd8f4eb26
+ARG GATEWAY_SHA=838b0db977193d8daa555dcb9aca259dd8f4eb26
+
 # ---- deps: install once, cached while source changes ----------------------
-FROM node:22-alpine AS deps
+FROM ${NODE_IMAGE} AS deps
 WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY apps/as/package.json apps/as/package.json
@@ -33,9 +45,36 @@ ENV SUVEREN_EDITION=self-hosted
 # server, not `next build`. keys.ts's NEXT_PHASE guard is the equivalent for
 # the signing key.
 RUN npm run build --workspace=apps/as
+# The self-hosted runtime (migrate at start, scheduler, the `suveren-as` command): src/selfhost bundled into
+# plain node files, because the image has no tsx.
+RUN npm run build:runtime --workspace=apps/as
+
+# ---- approve: the phone approval app, built from the PUBLIC gateway source at a pinned commit -------------
+# The app lives in github.com/suverenai/suveren-gateway (apps/approve); GATEWAY_REF / GATEWAY_SHA are pinned at the
+# top of this file. Only apps/approve and the workspace packages it needs are installed (lockfile frozen) and only
+# apps/approve is built.
+# Needs the gateway release that contains the runtime AS-address tag (commit e6548af2, `suveren-as-url`): without
+# it the app is built with its default address and the image is not usable self-hosted (start.js says so at start).
+FROM ${NODE_IMAGE} AS approve
+ARG GATEWAY_REPO=https://github.com/suverenai/suveren-gateway.git
+ARG GATEWAY_REF
+ARG GATEWAY_SHA
+ARG PNPM_VERSION=10.32.1
+RUN apk add --no-cache git && npm install -g pnpm@${PNPM_VERSION}
+WORKDIR /gateway
+RUN git init -q . \
+ && git remote add origin "$GATEWAY_REPO" \
+ && git fetch -q --depth 1 origin "$GATEWAY_REF" \
+ && git checkout -q FETCH_HEAD \
+ && test "$(git rev-parse HEAD)" = "$GATEWAY_SHA" || { echo "gateway source $GATEWAY_REF is not commit $GATEWAY_SHA" >&2; exit 1; }
+RUN pnpm install --frozen-lockfile --filter @suveren/approve...
+# @hap/core (a wrapper over the published hap-core) must be built first: the app imports its dist.
+RUN pnpm --filter @hap/core build \
+ && pnpm --filter @suveren/approve build \
+ && test -f apps/approve/dist/index.html
 
 # ---- runner: the actual production image -----------------------------------
-FROM node:22-alpine AS runner
+FROM ${NODE_IMAGE} AS runner
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
@@ -65,11 +104,24 @@ COPY --from=builder --chown=suveren:suveren /repo/apps/as/bundled-profiles ./app
 # db.ts reads ./migrations relative to the working directory (/app/apps/as).
 COPY --from=builder --chown=suveren:suveren /repo/apps/as/migrations ./apps/as/migrations
 
+# The phone approval app (built above) and the entry point that serves it next to Next.
+COPY --from=approve --chown=suveren:suveren /gateway/apps/approve/dist /app/approve-dist
+COPY --chown=suveren:suveren apps/as/start.js apps/as/app-server.js ./apps/as/
+# start.js and the `suveren-as` command (docker exec <container> suveren-as <command>) both use this bundle.
+COPY --from=builder --chown=suveren:suveren /repo/apps/as/dist-runtime ./apps/as/dist-runtime
+RUN printf '#!/bin/sh\ncd /app/apps/as && exec node dist-runtime/cli.js "$@"\n' > /usr/local/bin/suveren-as \
+ && chmod 0755 /usr/local/bin/suveren-as
+# Which gateway source the app was built from; /api/health reports it (approve_app).
+ARG GATEWAY_REF
+ARG GATEWAY_SHA
+ENV SUVEREN_APPROVE_APP_REF=${GATEWAY_REF}
+ENV SUVEREN_APPROVE_APP_SHA=${GATEWAY_SHA}
+
 USER suveren
 WORKDIR /app/apps/as
-EXPOSE 3000
+EXPOSE 3000 3001
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-CMD ["node", "server.js"]
+CMD ["node", "start.js"]

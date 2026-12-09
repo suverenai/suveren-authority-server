@@ -99,7 +99,9 @@ export function middleware(request: NextRequest) {
       // `next build` + `next start` (Next 14.2.35): Next's own `Vary: RSC, Next-Router-State-Tree, ...` is
       // written after middleware and after next.config headers and replaces this value on route-handler
       // answers (neither place survives). It does survive on answers the middleware itself produces (the
-      // phone app's preflight above). Open item: API answers should carry `Cache-Control: no-store`/`private`.
+      // phone app's preflight above). So API answers carry `Cache-Control: no-store` instead: no shared cache
+      // can serve one origin's answer to another. A route that sets its own Cache-Control is left alone.
+      if (!response.headers.get('Cache-Control')) response.headers.set('Cache-Control', 'no-store');
       const vary = response.headers.get('Vary');
       if (!vary) response.headers.set('Vary', 'Origin');
       else if (!vary.split(',').some((v) => v.trim().toLowerCase() === 'origin' || v.trim() === '*')) response.headers.set('Vary', `${vary}, Origin`);

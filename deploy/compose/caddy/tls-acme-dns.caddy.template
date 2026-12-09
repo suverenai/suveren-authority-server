@@ -1,0 +1,8 @@
+# TLS mode 1: ACME DNS-01 (a public CA signs a certificate for names that only resolve inside).
+# install.sh fills in DNS_PROVIDER from the template below. Needs a Caddy image built with that
+# provider's DNS plugin. The token comes from the Docker secret dns_api_token.
+(tls_cfg) {
+	tls {
+		dns __DNS_PROVIDER__ {file./run/secrets/dns_api_token}
+	}
+}

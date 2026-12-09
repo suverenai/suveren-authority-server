@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { pingStore } from '@/lib/db';
 import { getPublicKeyHex } from '@/lib/keys';
 import { validateConfig } from '@/lib/config';
+import { currentMigrationCounts } from '@/lib/schema-guard';
 import { version } from '../../../../package.json';
 
 /**
@@ -51,15 +52,56 @@ function checkConfig(): boolean {
   }
 }
 
+/**
+ * Self-hosted image only: which gateway source the phone app in the image was built from (the Dockerfile's
+ * GATEWAY_REF / GATEWAY_SHA, baked in as environment). Hosted has no app baked in, so the key is absent and
+ * the answer keeps exactly its old shape (gateways read this route).
+ */
+function approveApp(): { ref: string; sha: string } | null {
+  const sha = process.env.SUVEREN_APPROVE_APP_SHA;
+  if (!sha) return null;
+  return { ref: process.env.SUVEREN_APPROVE_APP_REF || sha, sha };
+}
+
+/**
+ * Self-hosted only: how many migrations the database has recorded and how many this image ships. Hosted never
+ * calls this and its JSON keeps exactly its old shape (gateways read it). The start applies every pending
+ * migration before the server listens (start.js), so `applied === expected` is the healthy state; any other
+ * number, or a database that cannot be read, makes the answer an error.
+ */
+async function migrationsReport(storeUp: boolean): Promise<{ applied: number; expected: number } | null> {
+  if (!storeUp) return null;
+  try {
+    return await currentMigrationCounts();
+  } catch {
+    return null;
+  }
+}
+
 export async function GET() {
   const [store, signingKey] = await Promise.all([checkStore(), checkSigningKey()]);
   const config = checkConfig();
 
   const checks = { store, signingKey, config };
-  const healthy = store && signingKey && config;
+  let healthy = store && signingKey && config;
 
+  const app = approveApp();
+  let migrations: { applied: number; expected: number } | null = null;
+  // The edition is read here, per call, from the same variable config.ts reads (hosted never enters this branch).
+  const selfHosted = process.env.SUVEREN_EDITION === 'self-hosted';
+  if (selfHosted) {
+    migrations = await migrationsReport(store);
+    if (!migrations || migrations.applied !== migrations.expected) healthy = false;
+  }
   return NextResponse.json(
-    { status: healthy ? 'ok' : 'error', version, checks, timestamp: new Date().toISOString() },
+    {
+      status: healthy ? 'ok' : 'error',
+      version,
+      ...(app ? { approve_app: app } : {}),
+      ...(selfHosted ? { migrations } : {}),
+      checks,
+      timestamp: new Date().toISOString(),
+    },
     { status: healthy ? 200 : 503 },
   );
 }

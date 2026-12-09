@@ -1,0 +1,12 @@
+# Email through SMTP (install.sh includes this file when you answer smtp).
+# The SMTP URL holds the mail password, so it is a secret file (./secrets/smtp_url), not a setting in .env.
+services:
+  as:
+    environment:
+      SMTP_URL_FILE: /run/secrets/smtp_url
+    secrets:
+      - smtp_url
+
+secrets:
+  smtp_url:
+    file: ./secrets/smtp_url

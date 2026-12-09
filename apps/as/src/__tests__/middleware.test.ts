@@ -56,4 +56,24 @@ describe('middleware.ts', () => {
     const res = middleware(req);
     expect(res.status).not.toBe(307);
   });
+
+  it('self-hosted: API answers are no-store (a shared cache must not serve one origin\'s answer to another)', async () => {
+    vi.stubEnv('SUVEREN_EDITION', 'self-hosted');
+    const { middleware } = await import('../middleware');
+    const res = middleware(new NextRequest('http://localhost/api/as/pubkey', { headers: { origin: 'https://evil.example' } }));
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('self-hosted: pages are not given no-store by the middleware', async () => {
+    vi.stubEnv('SUVEREN_EDITION', 'self-hosted');
+    const { middleware } = await import('../middleware');
+    expect(middleware(new NextRequest('http://localhost/login')).headers.get('cache-control')).toBeNull();
+  });
+
+  it('hosted: API answers are unchanged (no Cache-Control from the middleware)', async () => {
+    vi.stubEnv('SUVEREN_EDITION', '');
+    const { middleware } = await import('../middleware');
+    const res = middleware(new NextRequest('http://localhost/api/as/pubkey'));
+    expect(res.headers.get('cache-control')).toBeNull();
+  });
 });
