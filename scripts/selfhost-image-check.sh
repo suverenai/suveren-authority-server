@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Self-hosted image check: build the Docker image, start it with NO internet
+# next to a bundled Postgres, and check it. Same script in CI and locally.
+#
+#   scripts/selfhost-image-check.sh [prefix]
+#
+# Needs only Docker. Everything it creates is named <prefix>-* (default
+# selfhost-ci) and removed at the end, also on failure.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+P="${1:-selfhost-ci}"
+IMAGE="$P-as:check"
+NET="$P-net"
+DB="$P-db"
+AS="$P-as"
+DBNAME=suveren_as
+DBPASS="$(openssl rand -hex 16)"
+WORK="$(mktemp -d)"
+
+cleanup() {
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "--- FAILED (exit $status). AS container log (last 60 lines):"
+    docker logs --tail 60 "$AS" 2>&1 || true
+  fi
+  docker rm -f "$AS" "$DB" >/dev/null 2>&1 || true
+  docker network rm "$NET" >/dev/null 2>&1 || true
+  docker rmi "$IMAGE" >/dev/null 2>&1 || true
+  rm -rf "$WORK"
+  exit "$status"
+}
+trap cleanup EXIT
+
+step() { echo; echo "=== $*"; }
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
+# Run a node snippet inside the AS container (an internal Docker network
+# publishes no ports, so the checks go in from the inside).
+in_as() { docker exec "$AS" node -e "$1"; }
+
+step "build image"
+docker build -t "$IMAGE" .
+
+step "internal network (no route to the internet) + Postgres"
+docker network create --internal "$NET" >/dev/null
+docker run -d --name "$DB" --network "$NET" \
+  -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD="$DBPASS" -e POSTGRES_DB="$DBNAME" \
+  postgres:16 >/dev/null
+for i in $(seq 1 60); do
+  docker exec "$DB" pg_isready -U postgres -d "$DBNAME" >/dev/null 2>&1 && break
+  [ "$i" = 60 ] && fail "Postgres did not become ready"
+  sleep 1
+done
+# The image's postgres entrypoint restarts once after init; wait for the final server.
+sleep 3
+for i in $(seq 1 30); do
+  docker exec "$DB" psql -U postgres -d "$DBNAME" -tAc 'select 1' >/dev/null 2>&1 && break
+  [ "$i" = 30 ] && fail "Postgres not accepting queries"
+  sleep 1
+done
+
+step "signing key file (test key, generated here)"
+openssl rand -hex 32 > "$WORK/signing_key"
+chmod 0444 "$WORK/signing_key"   # the image runs as uid 1001; this key signs nothing real
+
+step "start the Authority Server (self-hosted edition)"
+docker run -d --name "$AS" --network "$NET" \
+  -v "$WORK/signing_key:/run/secrets/signing_key:ro" \
+  -e SUVEREN_EDITION=self-hosted \
+  -e SUVEREN_DB_URL="postgres://postgres:$DBPASS@$DB:5432/$DBNAME" \
+  -e SUVEREN_DB_TLS=off \
+  -e SUVEREN_SIGNING_KEY_FILE=/run/secrets/signing_key \
+  "$IMAGE" >/dev/null
+
+for i in $(seq 1 60); do
+  in_as "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null && break
+  [ "$i" = 60 ] && fail "/api/health never became ok"
+  sleep 1
+done
+
+step "check: no internet from inside the AS container"
+if in_as "const t=setTimeout(()=>process.exit(1),8000);fetch('https://example.com').then(()=>process.exit(0)).catch(()=>process.exit(1))" 2>/dev/null; then
+  fail "the AS container reached the internet; the network is not isolated"
+fi
+echo "ok: https://example.com unreachable"
+
+step "check: /api/health ok with the version"
+EXPECTED_VERSION="$(node -p "require('./apps/as/package.json').version")"
+HEALTH="$(in_as "fetch('http://127.0.0.1:3000/api/health').then(r=>r.text()).then(t=>console.log(t))")"
+echo "$HEALTH"
+echo "$HEALTH" | node -e "
+const h=JSON.parse(require('fs').readFileSync(0,'utf8'));
+if(h.status!=='ok'||h.version!==process.argv[1]||!h.checks.store||!h.checks.signingKey||!h.checks.config){console.error('bad health');process.exit(1)}
+" "$EXPECTED_VERSION" || fail "health is not ok / wrong version (expected $EXPECTED_VERSION)"
+echo "ok: status ok, version $EXPECTED_VERSION"
+
+step "trigger migrations (migrations run lazily on the first request that initialises the app)"
+CODE="$(in_as "fetch('http://127.0.0.1:3000/api/profiles').then(r=>console.log(r.status))")"
+[ "$CODE" = 200 ] || fail "/api/profiles answered $CODE (expected 200)"
+
+step "check: schema_migrations holds every file in apps/as/migrations"
+ls apps/as/migrations | grep '\.sql$' | sort > "$WORK/expected.txt"
+docker exec "$DB" psql -U postgres -d "$DBNAME" -tAc 'select version from schema_migrations order by version' | sort > "$WORK/actual.txt"
+if ! diff "$WORK/expected.txt" "$WORK/actual.txt"; then
+  fail "schema_migrations differs from apps/as/migrations (diff above: < files, > database)"
+fi
+echo "ok: $(wc -l < "$WORK/actual.txt" | tr -d ' ') migrations applied, none missing"
+
+step "check: public key route answers and matches the key file"
+PUB="$(in_as "fetch('http://127.0.0.1:3000/api/as/pubkey').then(r=>r.text()).then(t=>console.log(t))")"
+echo "$PUB" | node -e "
+const fs=require('fs'),c=require('crypto');
+const j=JSON.parse(fs.readFileSync(0,'utf8'));
+const seed=Buffer.from(fs.readFileSync(process.argv[1],'utf8').trim(),'hex');
+const pk=c.createPrivateKey({key:Buffer.concat([Buffer.from('302e020100300506032b657004220420','hex'),seed]),format:'der',type:'pkcs8'});
+const want=c.createPublicKey(pk).export({type:'spki',format:'der'}).subarray(-32).toString('hex');
+if(j.publicKey!==want){console.error('publicKey does not match the key file');process.exit(1)}
+console.log('ok: publicKey matches the key file ('+want+')')
+" "$WORK/signing_key" || fail "/api/as/pubkey did not return a public key"
+
+step "ALL CHECKS PASSED"

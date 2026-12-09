@@ -45,14 +45,61 @@ function isLocalHost(hostname: string): boolean {
   );
 }
 
+/**
+ * SUVEREN_DB_TLS: `verify` (default) or `off`. `verify` is the behaviour the
+ * hosted deployment has always had: a local host runs without TLS, every
+ * other host must present a certificate that verifies. `off` is for a
+ * Postgres on a private network the operator controls (e.g. a Compose
+ * service named `db`): no TLS at all. Anything else is a start-up error.
+ *
+ * SUVEREN_DB_CA_FILE: path to a PEM file (a company CA); the server
+ * certificate is verified against it. Only valid with `verify`.
+ */
+export type DbTlsMode = 'verify' | 'off';
+
+function dbTlsSettings(): { mode: DbTlsMode; caFile?: string } {
+  const raw = process.env.SUVEREN_DB_TLS;
+  const mode = raw === undefined || raw === '' ? 'verify' : raw;
+  if (mode !== 'verify' && mode !== 'off') {
+    throw new Error(`[AS] SUVEREN_DB_TLS must be "verify" or "off" (got "${mode}").`);
+  }
+  const caFile = process.env.SUVEREN_DB_CA_FILE || undefined;
+  if (caFile && mode === 'off') {
+    throw new Error('[AS] SUVEREN_DB_CA_FILE cannot be combined with SUVEREN_DB_TLS=off.');
+  }
+  return { mode, caFile };
+}
+
+/** Exported for start-up validation (config.ts) and tests. Throws on a bad setting. */
+export function validateDbTlsSettings(): void {
+  const { caFile } = dbTlsSettings();
+  if (caFile) {
+    try {
+      fs.readFileSync(caFile);
+    } catch (err) {
+      throw new Error(`[AS] Could not read SUVEREN_DB_CA_FILE (${caFile}): ${(err as Error).message}`);
+    }
+  }
+}
+
 /** Exported for the migration-lock regression test, which builds its own Pools against a throwaway database. */
 export function buildPoolConfig(connectionString: string): PoolConfig {
   const url = new URL(connectionString);
+  const { mode, caFile } = dbTlsSettings();
   const local = isLocalHost(url.hostname);
   url.searchParams.delete('sslmode');
+  let ssl: PoolConfig['ssl'];
+  if (mode === 'off') {
+    ssl = undefined;
+  } else if (caFile) {
+    // A company CA is an explicit request to verify, also for a local host.
+    ssl = { rejectUnauthorized: true, ca: fs.readFileSync(caFile, 'utf8') };
+  } else {
+    ssl = local ? undefined : { rejectUnauthorized: true };
+  }
   return {
     connectionString: url.toString(),
-    ssl: local ? undefined : { rejectUnauthorized: true },
+    ssl,
     // Bound every wait so a stuck query or a dead socket (Neon suspends idle
     // computes and drops connections) surfaces as a normal 5xx instead of
     // hanging the request forever.
@@ -179,7 +226,15 @@ const migratedKey = Symbol.for('suveren-as-migrated');
 
 function migrationFiles(): string[] {
   const dir = migrationsDir();
-  return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort() : [];
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort() : [];
+  // A missing or empty folder would start the server on an empty database
+  // without a word. In production that is an image/build mistake: refuse.
+  // (Vercel traces files per function and has its own schema step; its
+  // behaviour is deliberately unchanged.)
+  if (files.length === 0 && process.env.NODE_ENV === 'production' && !process.env.VERCEL) {
+    throw new Error(`[AS] No migration files found in ${dir}. The image or working directory is wrong; refusing to start on an empty database.`);
+  }
+  return files;
 }
 
 /** True if every file in `files` already has a row in schema_migrations. Treats a missing table (fresh DB) as "not applied". */

@@ -57,6 +57,8 @@ COPY --from=builder --chown=suveren:suveren /repo/apps/as/.next/standalone ./
 COPY --from=builder --chown=suveren:suveren /repo/apps/as/.next/static ./apps/as/.next/static
 COPY --from=builder --chown=suveren:suveren /repo/apps/as/public ./apps/as/public
 COPY --from=builder --chown=suveren:suveren /repo/apps/as/bundled-profiles ./apps/as/bundled-profiles
+# db.ts reads ./migrations relative to the working directory (/app/apps/as).
+COPY --from=builder --chown=suveren:suveren /repo/apps/as/migrations ./apps/as/migrations
 
 USER suveren
 WORKDIR /app/apps/as

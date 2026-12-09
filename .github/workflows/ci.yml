@@ -105,3 +105,18 @@ jobs:
       - name: Build the Authority Server
         run: npm run build --workspace=@suveren/as
 
+
+  # The self-hosted Docker image, built and STARTED with no internet. Until
+  # this job existed the image had never been built or run in CI. The script
+  # is the same one run by hand (scripts/selfhost-image-check.sh): internal
+  # Docker network (no route out), bundled postgres:16, signing key from a
+  # file, then health + version, every migration applied, public key route.
+  selfhost-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Build, start offline, check
+        run: scripts/selfhost-image-check.sh

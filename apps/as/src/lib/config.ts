@@ -9,6 +9,7 @@
 
 import { SITE_URL } from '@/shared/config';
 import { getEmailTransportName } from './email';
+import { validateDbTlsSettings } from './db';
 
 export type Edition = 'master' | 'self-hosted';
 
@@ -105,6 +106,12 @@ export function validateConfig(): void {
   // in production, dev/test escape hatch or not.
   if (!process.env.SUVEREN_DB_URL) {
     problems.push('No durable store: set SUVEREN_DB_URL to a postgres:// connection string.');
+  }
+
+  try {
+    validateDbTlsSettings();
+  } catch (err) {
+    problems.push((err as Error).message.replace(/^\[AS\] /, ''));
   }
 
   if (getEmailTransportName() === 'smtp' && !(process.env.SMTP_URL && process.env.EMAIL_FROM)) {
