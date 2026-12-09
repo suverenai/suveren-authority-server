@@ -13,18 +13,18 @@
  *   node doc/check-architecture.mjs
  *
  * Path resolution (independent of the checkout folder name — a git worktree
- * is not necessarily named `suveren-as`, and this script must not assume it
+ * is not necessarily named `suveren-authority-server`, and this script must not assume it
  * is):
  *   - REPO_ROOT is always this repo's own root, found from the script's own
  *     location (`docs/..`) — correct whatever this checkout is named.
- *   - A path in EXPECTED/EXPECTED_DIRS starting with `suveren-as/` (or equal
- *     to it) maps to REPO_ROOT directly — this repo IS "suveren-as" on the
+ *   - A path in EXPECTED/EXPECTED_DIRS starting with `suveren-authority-server/` (or equal
+ *     to it) maps to REPO_ROOT directly — this repo IS "suveren-authority-server" on the
  *     protocol's sibling-repo map, whatever its checkout folder is actually
  *     called locally.
  *   - Every other sibling repo (hap-core, hap-profiles, content,
  *     suveren-gateway, hap-e2e) resolves under HAP_WORKSPACE_ROOT, an env var
  *     defaulting to REPO_ROOT's own parent — correct for a normal sibling
- *     checkout (`HAP/suveren-as` + `HAP/hap-core`), and overridable when this
+ *     checkout (`HAP/suveren-authority-server` + `HAP/hap-core`), and overridable when this
  *     repo is checked out somewhere that default does not reach siblings
  *     from (e.g. a worktree under `HAP/temp/<name>`), so sibling symbol
  *     checks still run rather than silently skipping everywhere non-default.
@@ -39,8 +39,8 @@ const DOC = join(REPO_ROOT, 'docs', 'architecture.md');
 
 /** This repo's own files always resolve to REPO_ROOT, not a named sibling. */
 function resolvePath(rel) {
-  if (rel === 'suveren-as' || rel.startsWith('suveren-as/')) {
-    const tail = rel.slice('suveren-as'.length).replace(/^\//, '');
+  if (rel === 'suveren-authority-server' || rel.startsWith('suveren-authority-server/')) {
+    const tail = rel.slice('suveren-authority-server'.length).replace(/^\//, '');
     return tail ? join(REPO_ROOT, tail) : REPO_ROOT;
   }
   return join(WORKSPACE_ROOT, rel);
@@ -70,29 +70,29 @@ const EXPECTED = {
   'suveren-gateway/apps/control-plane/src/lib/mcp-bridge.ts': ['configure'],
   'suveren-gateway/apps/control-plane/src/routes/autostart.ts': ['createAutostartRouter'],
 
-  'suveren-as/apps/as/src/app/api/as/mandate/route.ts': ['POST'],
-  'suveren-as/apps/as/src/app/api/as/ticket/route.ts': [
+  'suveren-authority-server/apps/as/src/app/api/as/mandate/route.ts': ['POST'],
+  'suveren-authority-server/apps/as/src/app/api/as/ticket/route.ts': [
     'POST', 'checkBound', 'approvalsRequiredForTeam', 'refuseIfApprovalImpossible',
   ],
-  'suveren-as/apps/as/src/lib/bound-selection.ts': ['selectBound'],
-  'suveren-as/apps/as/src/lib/receipts-store.ts': ['getWindowedConsumption'],
-  'suveren-as/apps/as/src/lib/profile-config-copy.ts': ['pickCopySource', 'planCopy'],
-  'suveren-as/apps/as/src/lib/profile-config-inherit.ts': ['resolveProfileConfig'],
-  'suveren-as/apps/as/src/lib/profile-config-store.ts': [
+  'suveren-authority-server/apps/as/src/lib/bound-selection.ts': ['selectBound'],
+  'suveren-authority-server/apps/as/src/lib/receipts-store.ts': ['getWindowedConsumption'],
+  'suveren-authority-server/apps/as/src/lib/profile-config-copy.ts': ['pickCopySource', 'planCopy'],
+  'suveren-authority-server/apps/as/src/lib/profile-config-inherit.ts': ['resolveProfileConfig'],
+  'suveren-authority-server/apps/as/src/lib/profile-config-store.ts': [
     'isGrantor', 'effectiveGrantors', 'effectiveApprovals', 'effectiveCapKind', 'enumExceedsCap',
     'checkCaps', 'findOmittedHardCapField',
   ],
-  'suveren-as/apps/as/src/lib/keys.ts': [],
-  'suveren-as/apps/as/src/lib/authz-store.ts': [],
-  'suveren-as/apps/as/src/lib/proposal-store.ts': ['getProposalsForApprover', 'refuseProposalAtomic', 'casApprove'],
-  'suveren-as/apps/as/src/app/api/proposals/[id]/approve/route.ts': ['POST'],
-  'suveren-as/apps/as/src/lib/active-workspace.ts': ['getActiveWorkspace', 'personalPausedError', 'summarizePersonalEnding'],
-  'suveren-as/apps/as/src/lib/group-join-requests-store.ts': [],
+  'suveren-authority-server/apps/as/src/lib/keys.ts': [],
+  'suveren-authority-server/apps/as/src/lib/authz-store.ts': [],
+  'suveren-authority-server/apps/as/src/lib/proposal-store.ts': ['getProposalsForApprover', 'refuseProposalAtomic', 'casApprove'],
+  'suveren-authority-server/apps/as/src/app/api/proposals/[id]/approve/route.ts': ['POST'],
+  'suveren-authority-server/apps/as/src/lib/active-workspace.ts': ['getActiveWorkspace', 'personalPausedError', 'summarizePersonalEnding'],
+  'suveren-authority-server/apps/as/src/lib/group-join-requests-store.ts': [],
 };
 
 /** Directories the map claims exist. */
 const EXPECTED_DIRS = [
-  'hap-core', 'hap-profiles', 'content', 'suveren-gateway', 'suveren-as', 'hap-e2e',
+  'hap-core', 'hap-profiles', 'content', 'suveren-gateway', 'suveren-authority-server', 'hap-e2e',
   'content/0.5',
 ];
 
@@ -100,23 +100,23 @@ const problems = [];
 const skipped = [];
 
 /**
- * Sibling repos are separate checkouts. In CI only suveren-as is present, so a
+ * Sibling repos are separate checkouts. In CI only suveren-authority-server is present, so a
  * missing sibling is "not checked here", not "wrong" — reporting it as a
  * failure would train people to ignore this check, which defeats it.
- * `suveren-as` itself is never a "sibling" from its own checkout's point of
+ * `suveren-authority-server` itself is never a "sibling" from its own checkout's point of
  * view — it is always present (it's the repo running this script).
  */
 const siblingPresent = (rel) =>
-  rel === 'suveren-as' || rel.startsWith('suveren-as/') || existsSync(join(WORKSPACE_ROOT, rel.split('/')[0]));
+  rel === 'suveren-authority-server' || rel.startsWith('suveren-authority-server/') || existsSync(join(WORKSPACE_ROOT, rel.split('/')[0]));
 
 for (const dir of EXPECTED_DIRS) {
   if (!existsSync(resolvePath(dir))) {
     // Only this repo's own directories are a hard failure. `content` is the
     // spec's checkout and is as absent in a single-repo CI job as hap-core or
-    // hap-profiles are — it was grouped with suveren-as here, which
+    // hap-profiles are — it was grouped with suveren-authority-server here, which
     // contradicted the rule stated directly above and made the check
     // impossible to pass anywhere except a full local tree.
-    if (dir.startsWith('suveren-as')) problems.push(`missing directory: ${dir}`);
+    if (dir.startsWith('suveren-authority-server')) problems.push(`missing directory: ${dir}`);
     else skipped.push(dir);
   }
 }
@@ -144,7 +144,7 @@ for (const [rel, symbols] of Object.entries(EXPECTED)) {
 // cannot grow references that nothing checks.
 const doc = readFileSync(DOC, 'utf8');
 const referenced = new Set(
-  [...doc.matchAll(/`((?:hap-core|hap-profiles|suveren-gateway|suveren-as|hap-e2e|content)\/[^`\s]+\.(?:ts|json|md|mjs))`/g)]
+  [...doc.matchAll(/`((?:hap-core|hap-profiles|suveren-gateway|suveren-authority-server|hap-e2e|content)\/[^`\s]+\.(?:ts|json|md|mjs))`/g)]
     .map(m => m[1]),
 );
 for (const rel of referenced) {

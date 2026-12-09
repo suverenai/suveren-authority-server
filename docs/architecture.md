@@ -1,6 +1,6 @@
 # Architecture — the map
 
-> **Internal.** Lives in the private `suveren-as` repo because it names
+> **Internal.** Lives in the private `suveren-authority-server` repo because it names
 > Authority Server internals. Its companions are `essence.md` (what this
 > is) and `engineering.md` (how we verify) in `hap-protocol/doc/` — a gitignored folder on the maintainer's machine, not public.
 >
@@ -15,7 +15,7 @@
 question instead of reasoning from memory. Every claim here names a file and a
 symbol you can open.
 
-**This document is validated.** `suveren-as/docs/check-architecture.mjs` asserts every
+**This document is validated.** `suveren-authority-server/docs/check-architecture.mjs` asserts every
 referenced file and symbol still exists. If it fails, the map is wrong — fix the
 map, not the check. References are symbols, not line numbers, so ordinary edits
 do not invalidate them.
@@ -33,7 +33,7 @@ Follow the reference before you answer.
 | `hap-profiles/` | Authority as data: what bounds exist per profile, how each is enforced (`boundType`), what scopes it | Any enforcement logic |
 | `content/` | The normative spec (v0.5: `protocol.md`, `governance.md`, `review.md`) | Implementation |
 | `suveren-gateway/` | Gatekeeper + Executor. Local enforcement, credential vault, MCP proxy, the human UI | Signing, cumulative limits |
-| `suveren-as/` | Authority Server (`apps/as`): signing, cumulative limits, approval, revocation — **plus** the whole product surface (accounts, teams, admin, onboarding). `apps/as` is self-contained (its own copy of formerly shared code is in `apps/as/src/shared/`, enforced by `scripts/check-boundaries.mjs`) — see `apps/as`'s own module map below. | Credentials, tool execution |
+| `suveren-authority-server/` | Authority Server (`apps/as`): signing, cumulative limits, approval, revocation — **plus** the whole product surface (accounts, teams, admin, onboarding). `apps/as` is self-contained (its own copy of formerly shared code is in `apps/as/src/shared/`, enforced by `scripts/check-boundaries.mjs`) — see `apps/as`'s own module map below. | Credentials, tool execution |
 | `hap-e2e/` | Real-stack tests: spawns a real AS, a real gateway, real MCP connectors | — |
 | `hap-*-mcp/` | Reference connectors (CRM, records, LinkedIn, calendar) | Authorization decisions |
 
@@ -78,7 +78,7 @@ Follow the reference before you answer.
 | `src/routes/autostart.ts` | Login-service registration; shells out to the CLI rather than duplicating platform logic |
 | `src/index.ts` | Route mounting, auth guard, health, install-method detection |
 
-### `suveren-as/apps/as` — Authority Server
+### `suveren-authority-server/apps/as` — Authority Server
 
 > The repository is an npm workspace root with one workspace, `apps/as`
 > (this app). Since 2026-12-08 `apps/as` is self-contained: the nav, footer,
@@ -177,7 +177,7 @@ Every denial goes through `denyRead`, which records to the denial log.
 
 ### 3.3 Authority ceremony
 
-`suveren-as/apps/as/src/app/api/as/mandate/route.ts` (v0.7; moved from
+`suveren-authority-server/apps/as/src/app/api/as/mandate/route.ts` (v0.7; moved from
 `.../attest/route.ts`), in order: field validation
 (**plaintext `bounds` required** — the AS computes the hash and refuses a
 caller-supplied one that disagrees) → per-ceremony identity (`authz_<uuid>`) →
@@ -206,7 +206,7 @@ store.
 >
 > **The gate is retroactive on existing data.** Teams that predate it have no
 > `group-profile-config:*` row, so deploying it refuses every team ceremony
-> until one exists. `suveren-as/apps/as/scripts/migrate-team-approvers.ts` reports every
+> until one exists. `suveren-authority-server/apps/as/scripts/migrate-team-approvers.ts` reports every
 > (group, profile) pair that has grants and backfills `approvers` with the
 > group admin only — run its dry run, then `--apply`, **before** the deploy.
 
@@ -349,7 +349,7 @@ Either way the tool is **not** executed and the human resolves the proposal.
 > Live bug (demo gateway log): a ticket request riding an approved (committed)
 > proposal that then exceeded a cumulative bound was refused — but the
 > `committed → executed` CAS (`executeProposalAtomic` in
-> `suveren-as/apps/as/src/lib/proposal-store.ts`) used to run BEFORE the
+> `suveren-authority-server/apps/as/src/lib/proposal-store.ts`) used to run BEFORE the
 > cumulative/bounds checks in `POST /api/as/ticket`, not after, so the
 > proposal was left `executed` though no ticket was ever issued and nothing
 > ran. `check-pending-commitments` then told the agent the action had
@@ -539,7 +539,7 @@ Honest gaps. Do not infer these from the map — verify them.
 
 ## 7. Keeping this true
 
-Run `node suveren-as/docs/check-architecture.mjs` — it fails if a referenced file or symbol
+Run `node suveren-authority-server/docs/check-architecture.mjs` — it fails if a referenced file or symbol
 is gone. Wire it into CI when this document is being relied on.
 
 Update the map when a **responsibility moves or a flow changes**, not when a
