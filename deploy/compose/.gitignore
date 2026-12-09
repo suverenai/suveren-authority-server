@@ -1,0 +1,6 @@
+# Written by install.sh on the target server; never committed.
+.env
+secrets/
+certs/
+backups/
+caddy/tls.caddy
