@@ -10,7 +10,7 @@
 # needed in the final stage.
 
 # ---- deps: install once, cached while source changes ----------------------
-FROM node:20-alpine AS deps
+FROM node:22-alpine AS deps
 WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY apps/as/package.json apps/as/package.json
@@ -30,7 +30,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build --workspace=apps/as
 
 # ---- runner: the actual production image -----------------------------------
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
