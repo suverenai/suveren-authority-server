@@ -1,0 +1,5 @@
+# TLS mode 2: your own certificate files (company CA). One certificate that covers BOTH hostnames
+# (two names in its subject alternative names, or a wildcard). install.sh copies it to ./certs.
+(tls_cfg) {
+	tls /certs/server.crt /certs/server.key
+}

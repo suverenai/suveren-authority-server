@@ -1,0 +1,27 @@
+# Push notifications on (install.sh includes this file when you answer yes).
+# Gives the Authority Server a way out to the push services of Apple, Google, Mozilla and Microsoft
+# and the VAPID key that identifies this server to them. Without this file the server has no route
+# to the internet at all and sends no notifications (people open the app themselves).
+#
+# Passing a company proxy: set HTTPS_PROXY (and NO_PROXY) in .env. The server sends push through an
+# HTTP CONNECT proxy when one is set and the target is not in NO_PROXY. NO_PROXY MUST list "db" and
+# your own hostnames; the example in .env.example does.
+services:
+  as:
+    environment:
+      SUVEREN_VAPID_PRIVATE_KEY_FILE: /run/secrets/vapid_key
+      SUVEREN_VAPID_SUBJECT: ${VAPID_SUBJECT:?set VAPID_SUBJECT in .env (mailto:you@company or https://...)}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-}
+      NODE_EXTRA_CA_CERTS: ${NODE_EXTRA_CA_CERTS:-}
+    secrets:
+      - vapid_key
+    networks:
+      - egress
+
+networks:
+  egress: {}
+
+secrets:
+  vapid_key:
+    file: ./secrets/vapid_key

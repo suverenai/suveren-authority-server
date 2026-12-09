@@ -1,0 +1,13 @@
+# TLS mode 1: certificates from a public CA via ACME DNS-01 (install.sh includes this file).
+# Needs a Caddy build with your DNS provider's plugin (caddy/Dockerfile.dns-plugin.example).
+# The proxy gets outbound access to the CA and the DNS provider's API; the Authority Server does not.
+services:
+  proxy:
+    secrets:
+      - dns_api_token
+    networks:
+      - public
+
+secrets:
+  dns_api_token:
+    file: ./secrets/dns_api_token

@@ -1,0 +1,53 @@
+# Two hostnames, one Authority Server container:
+#   AS_HOST  -> as:3000  (the Authority Server: dashboard, API)
+#   APP_HOST -> as:3001  (the phone approval app, its own address so its passkey is its own)
+# TLS comes from tls.caddy (written by install.sh from tls-byo.caddy or tls-acme-dns.caddy).
+# No HTTP-01 challenge and no port 80: these servers are normally not reachable from the internet.
+{
+	# Nothing listens on port 80, so there is nothing to redirect.
+	auto_https disable_redirects
+	email {$ACME_EMAIL:}
+	servers {
+		# HTTP/1.1 and HTTP/2 only: UDP is not published, so HTTP/3 would only be advertised and fail.
+		protocols h1 h2
+		timeouts {
+			read_header 10s
+			read_body 30s
+			write 60s
+			idle 2m
+		}
+		max_header_size 16KB
+	}
+}
+
+import tls.caddy
+
+(hardening) {
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+}
+
+{$AS_HOST} {
+	import tls_cfg
+	import hardening
+	# API bodies are small (proposals and tickets are encrypted JSON). 2 MB is far above any real one.
+	request_body {
+		max_size 2MB
+	}
+	# Caddy sets X-Forwarded-For to the address it saw and drops what the caller claimed (no
+	# trusted_proxies here), which is what SUVEREN_TRUSTED_PROXY=1 relies on.
+	reverse_proxy as:3000
+}
+
+{$APP_HOST} {
+	import tls_cfg
+	import hardening
+	# The phone app is static files: GET and HEAD only, nothing to upload.
+	request_body {
+		max_size 4KB
+	}
+	reverse_proxy as:3001
+}
