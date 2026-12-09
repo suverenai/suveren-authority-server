@@ -36,6 +36,17 @@ describe('GET /api/health', () => {
     expect(body).toMatchObject({ status: 'ok', checks: { store: true, signingKey: true, config: true } });
   });
 
+  it('reports the released version from apps/as/package.json', async () => {
+    vi.mocked(pingStore).mockResolvedValue(true);
+    vi.mocked(getPublicKeyHex).mockResolvedValue('ab'.repeat(32));
+    vi.mocked(validateConfig).mockReturnValue(undefined);
+
+    const { version } = (await import('../../package.json')).default as { version: string };
+    const body = await (await GET()).json();
+    expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(body.version).toBe(version);
+  });
+
   it('503 when the store is unreachable', async () => {
     vi.mocked(pingStore).mockResolvedValue(false);
     vi.mocked(getPublicKeyHex).mockResolvedValue('ab'.repeat(32));

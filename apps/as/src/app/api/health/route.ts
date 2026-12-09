@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { pingStore } from '@/lib/db';
 import { getPublicKeyHex } from '@/lib/keys';
 import { validateConfig } from '@/lib/config';
+import { version } from '../../../../package.json';
 
 /**
  * doc/self-hosted-as.md §6: "/api/health (DB reachable, key loaded,
@@ -13,7 +14,9 @@ import { validateConfig } from '@/lib/config';
  * 9's Dockerfile HEALTHCHECK) can act on it.
  *
  * Deliberately unauthenticated (an install needs to probe this before any
- * admin exists) and deliberately reveals nothing beyond pass/fail booleans —
+ * admin exists) and deliberately reveals nothing beyond pass/fail booleans
+ * and the released version (apps/as/package.json, tagged vX.Y.Z on release;
+ * decided 2026-12-09 so operators and gateways can say which AS they run) —
  * no key material, no connection strings, no env values.
  *
  * Dynamic for the same reason this route already was: prerendered at build
@@ -56,7 +59,7 @@ export async function GET() {
   const healthy = store && signingKey && config;
 
   return NextResponse.json(
-    { status: healthy ? 'ok' : 'error', checks, timestamp: new Date().toISOString() },
+    { status: healthy ? 'ok' : 'error', version, checks, timestamp: new Date().toISOString() },
     { status: healthy ? 200 : 503 },
   );
 }
