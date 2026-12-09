@@ -5,6 +5,7 @@
 #   compose.yaml               always: as, proxy, and (profile bundled-db) db + backup
 #   compose.push.yaml          push notifications on: gives `as` a way out + the VAPID key
 #   compose.external-db.yaml   your own Postgres: gives `as` a way to reach it
+#   compose.smtp.yaml          email through SMTP: the SMTP URL as a secret file
 #   compose.acme-dns.yaml      TLS mode 1 (ACME DNS-01): the DNS API token for the proxy
 #
 # Networks (nothing is published except the proxy's one HTTPS port):
@@ -14,7 +15,7 @@
 #   egress    added to `as` by compose.push.yaml / compose.external-db.yaml ONLY. Without those, `as` can
 #             reach nobody but db and proxy.
 #
-# Secrets (signing key, VAPID key, database password / URL) are files in ./secrets, mounted as Docker
+# Secrets (signing key, VAPID key, database password / URL, SMTP URL) are files in ./secrets, mounted as Docker
 # secrets under /run/secrets. They are never in this file, in .env, or in `docker inspect`.
 
 x-logging: &logging
@@ -29,12 +30,6 @@ services:
     image: ${AS_IMAGE:?set AS_IMAGE in .env}
     restart: unless-stopped
     logging: *logging
-    # The database URL is a secret file, so it is read here, not set in the environment of the compose file.
-    # Needs: the image's `node start.js` entry point (see README, open items).
-    entrypoint:
-      - /bin/sh
-      - -c
-      - 'SUVEREN_DB_URL="$$(cat /run/secrets/db_url)"; export SUVEREN_DB_URL; exec node start.js'
     environment:
       SUVEREN_EDITION: self-hosted
       SUVEREN_PUBLIC_URL: https://${AS_HOST:?set AS_HOST in .env}${PUBLIC_PORT_SUFFIX:-}
@@ -44,12 +39,13 @@ services:
       SUVEREN_ISSUER_NAME: ${ISSUER_NAME:?set ISSUER_NAME in .env}
       # Exactly one reverse proxy (the Caddy in this kit) sits in front of the server. See .env.example.
       SUVEREN_TRUSTED_PROXY: "1"
+      # The database URL (it holds the password) is a secret file; the image reads it at start.
+      SUVEREN_DB_URL_FILE: /run/secrets/db_url
       SUVEREN_DB_TLS: ${DB_TLS:-off}
       SUVEREN_SIGNING_KEY_FILE: /run/secrets/signing_key
       SUVEREN_PROFILE_SOURCE: bundled
       ADMIN_USER_IDS: ${ADMIN_USER_IDS:-}
       EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-none}
-      SMTP_URL: ${SMTP_URL:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
     secrets:
       - signing_key

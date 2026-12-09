@@ -37,8 +37,10 @@ phone approval app is served by the same container, on its own address.
 3. **Run `./install.sh`.** It asks for the two names, the company name, the administrator's
    email, bundled or your own Postgres, email (SMTP or none), push on or off, and the
    certificate. It writes `.env` (readable by you only), generates the signing key and the push
-   key on this server, starts everything and waits until it is healthy. It never prints the keys.
-   You can run it again at any time: it keeps what exists.
+   key on this server, starts everything and waits until it is healthy. It then creates the first
+   administrator and writes that account's API key to `secrets/admin_api_key` (readable by you only).
+   It never prints the keys. You can run it again at any time: it keeps what exists and creates no
+   second administrator.
 
 4. **Write down the fingerprint** it prints at the end.
 
@@ -46,7 +48,8 @@ phone approval app is served by the same container, on its own address.
    on) to a safe place that is **not** the database backup. Without it, nothing this server ever
    signed can be checked again. Anyone who has it can sign as your company.
 
-6. **Create the first administrator.** Not yet part of the kit (see open items).
+6. **Keep the administrator's API key.** Move `secrets/admin_api_key` into your password manager,
+   then delete the file. It cannot be recovered.
 
 ## Push notifications and the network
 
@@ -102,9 +105,6 @@ from what Caddy adds, to count login and approval attempts per caller.
 
 ## Open items before this is released
 
-- First administrator: needs a command in the image. Today `scripts/create-admin.ts` needs
-  `tsx`, which the image does not contain.
 - The phone app in the image is built from a gateway source without the `suveren-as-url` tag, so
   the app would use its built-in address instead of yours. Must be fixed before any phone is paired.
-- Migrations run on the first request, not at start.
 - The registry address of the image.

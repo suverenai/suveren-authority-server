@@ -99,9 +99,12 @@ esac
 
 choose EMAIL_TRANSPORT "Email" "none/smtp" "$(envget EMAIL_TRANSPORT)" none
 [ -n "$EMAIL_TRANSPORT" ] || EMAIL_TRANSPORT=none
-SMTP_URL=${SMTP_URL:-$(envget SMTP_URL)}; EMAIL_FROM=${EMAIL_FROM:-$(envget EMAIL_FROM)}
+SMTP_URL=${SMTP_URL:-$(envget SMTP_URL)}   # an older .env may still hold it: it moves to secrets/smtp_url
+EMAIL_FROM=${EMAIL_FROM:-$(envget EMAIL_FROM)}
 if [ "$EMAIL_TRANSPORT" = smtp ]; then
+  [ -n "$SMTP_URL" ] || { [ -s secrets/smtp_url ] && SMTP_URL=$(cat secrets/smtp_url); } || true
   ask SMTP_URL "SMTP URL (smtp://user:password@host:587)" ""
+  case "$SMTP_URL" in smtp://*|smtps://*) ;; *) die "the SMTP URL must start with smtp:// or smtps://";; esac
   ask EMAIL_FROM "Sender address" ""
 fi
 
@@ -139,6 +142,7 @@ fi
 COMPOSE_FILE=compose.yaml
 [ "$PUSH" = on ] && COMPOSE_FILE="$COMPOSE_FILE:compose.push.yaml"
 [ "$DB_MODE" = external ] && COMPOSE_FILE="$COMPOSE_FILE:compose.external-db.yaml"
+[ "$EMAIL_TRANSPORT" = smtp ] && COMPOSE_FILE="$COMPOSE_FILE:compose.smtp.yaml"
 [ "$TLS_MODE" = 1 ] && COMPOSE_FILE="$COMPOSE_FILE:compose.acme-dns.yaml"
 COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-$(envget COMPOSE_PROJECT_NAME)}; [ -n "$COMPOSE_PROJECT_NAME" ] || COMPOSE_PROJECT_NAME=suveren-as
 BIND_ADDR=${BIND_ADDR:-$(envget BIND_ADDR)}; [ -n "$BIND_ADDR" ] || BIND_ADDR=0.0.0.0
@@ -175,7 +179,6 @@ BACKUP_DIR=$BACKUP_DIR
 BACKUP_HOUR=$BACKUP_HOUR
 BACKUP_KEEP_DAYS=$BACKUP_KEEP_DAYS
 EMAIL_TRANSPORT=$EMAIL_TRANSPORT
-SMTP_URL=$SMTP_URL
 EMAIL_FROM=$EMAIL_FROM
 PUSH=$PUSH
 VAPID_SUBJECT=$VAPID_SUBJECT
@@ -219,10 +222,20 @@ if [ "$DB_MODE" = bundled ]; then
 else
   DB_URL=$EXTERNAL_DB_URL
 fi
-# a read-only file is replaced, not written into
-rm -f secrets/db_url
-printf '%s' "$DB_URL" > secrets/db_url
-chmod 444 secrets/db_url
+# write_secret <file> <text>: leaves the file alone when it already holds exactly this. A changed file is written IN
+# PLACE (same inode): the running container has the file mounted, and a replaced file would stay invisible to it.
+SECRETS_CHANGED=0
+write_secret() {
+  if [ -f "$1" ]; then
+    [ "$(cat "$1")" = "$2" ] && return 0
+    SECRETS_CHANGED=1
+    chmod 600 "$1"
+  fi
+  printf '%s' "$2" > "$1"
+  chmod 444 "$1"
+}
+write_secret secrets/db_url "$DB_URL"
+[ "$EMAIL_TRANSPORT" = smtp ] && write_secret secrets/smtp_url "$SMTP_URL"
 
 # ---- 6. start ------------------------------------------------------------------------------------------------------
 say ""
@@ -230,33 +243,69 @@ say "checking the configuration ..."
 docker compose config -q || die "docker compose does not accept this configuration."
 say "starting ..."
 docker compose up -d
+# the server reads its secret files at start: a changed one needs a restart
+[ "$SECRETS_CHANGED" = 0 ] || { say "a secret changed: restarting the Authority Server ..."; docker compose restart as; }
+
+wait_healthy() {  # wait_healthy <service> <label> <tries of 2 s>
+  _i=0
+  while :; do
+    _cid="$(docker compose ps -q "$1" 2>/dev/null || true)"
+    _st=
+    [ -n "$_cid" ] && _st="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$_cid" 2>/dev/null || true)"
+    [ "$_st" = healthy ] && return 0
+    _i=$((_i + 1))
+    if [ "$_i" -gt "$3" ]; then
+      docker compose logs --tail 40 "$1" >&2 || true
+      die "$2 did not become healthy. Log above."
+    fi
+    sleep 2
+  done
+}
 
 say "waiting for the Authority Server to become healthy (up to 3 minutes) ..."
-i=0
-while :; do
-  cid="$(docker compose ps -q as 2>/dev/null || true)"
-  st=
-  [ -n "$cid" ] && st="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid" 2>/dev/null || true)"
-  [ "$st" = healthy ] && break
-  i=$((i + 1))
-  if [ "$i" -gt 90 ]; then
-    docker compose logs --tail 40 as >&2 || true
-    die "the Authority Server did not become healthy. Log above."
-  fi
-  sleep 2
-done
+wait_healthy as "the Authority Server" 90
 say "Authority Server: healthy."
-i=0
-while :; do
-  pid="$(docker compose ps -q proxy 2>/dev/null || true)"
-  st=
-  [ -n "$pid" ] && st="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$pid" 2>/dev/null || true)"
-  [ "$st" = healthy ] && break
-  i=$((i + 1))
-  [ "$i" -gt 45 ] && { docker compose logs --tail 40 proxy >&2 || true; die "the proxy did not become healthy. Log above."; }
-  sleep 2
-done
+wait_healthy proxy "the proxy" 45
 say "Proxy: healthy."
+
+# ---- 6b. the first administrator ------------------------------------------------------------------------------------
+# Created once, by the command in the image. That command shows the new API key only once: it is captured here (never
+# echoed, never in a log) and written to secrets/admin_api_key (mode 0400). The account's id goes into ADMIN_USER_IDS
+# in .env, because the server reads who is an administrator from its environment; the server is then recreated.
+# A run that finds ADMIN_USER_IDS set creates nothing.
+ADMIN_KEY_FILE=secrets/admin_api_key
+ADMIN_CREATED=0
+if [ -n "$ADMIN_USER_IDS" ]; then
+  say "administrator: already created (ADMIN_USER_IDS is set), kept."
+else
+  say "creating the first administrator ($ADMIN_EMAIL) ..."
+  [ ! -e "$ADMIN_KEY_FILE" ] || die "$ADMIN_KEY_FILE exists but ADMIN_USER_IDS in .env is empty: an earlier run probably stopped half way. Set ADMIN_USER_IDS in .env to that account's id and run install.sh again."
+  ADMIN_ERR="$(mktemp ./.admin-err.XXXXXX)"
+  if ADMIN_OUT="$(docker compose exec -T as suveren-as create-admin --email "$ADMIN_EMAIL" 2>"$ADMIN_ERR")"; then
+    ADMIN_KEY="$(printf '%s\n' "$ADMIN_OUT" | sed -n 's/^  API key:  //p' | head -1)"
+    ADMIN_IDS_LINE="$(printf '%s\n' "$ADMIN_OUT" | sed -n 's/^  ADMIN_USER_IDS=//p' | head -1)"
+    ADMIN_OUT=
+    rm -f "$ADMIN_ERR"
+    [ -n "$ADMIN_KEY" ] && [ -n "$ADMIN_IDS_LINE" ] || die "the create-admin command answered in a form install.sh does not know. The account may exist now: see docker compose exec as suveren-as create-admin."
+    printf '%s\n' "$ADMIN_KEY" > "$ADMIN_KEY_FILE"
+    chmod 400 "$ADMIN_KEY_FILE"
+    ADMIN_KEY=
+    ADMIN_USER_IDS=$ADMIN_IDS_LINE
+    TMP=$(mktemp ./.env.XXXXXX)
+    sed "s|^ADMIN_USER_IDS=.*|ADMIN_USER_IDS=$ADMIN_USER_IDS|" "$ENVFILE" > "$TMP"
+    chmod 600 "$TMP"; mv "$TMP" "$ENVFILE"
+    ADMIN_CREATED=1
+    say "administrator created. The API key is in ./$ADMIN_KEY_FILE (mode 0400); ADMIN_USER_IDS is set in .env."
+    say "recreating the Authority Server so it knows the administrator ..."
+    docker compose up -d --force-recreate --no-deps as
+    wait_healthy as "the Authority Server" 90
+    say "Authority Server: healthy."
+  else
+    # the command's error text names the account, never a key
+    cat "$ADMIN_ERR" >&2; rm -f "$ADMIN_ERR"
+    die "could not create the first administrator. If $ADMIN_EMAIL already exists, put its id into ADMIN_USER_IDS in .env and run install.sh again."
+  fi
+fi
 
 # ---- 7. fingerprint of the signing key (public part only) ----------------------------------------------------------
 FP="$(docker run --rm --network none --entrypoint node -v "$(pwd)/secrets/signing_key:/k:ro" "$AS_IMAGE" -e "
@@ -288,4 +337,8 @@ else
   say "  2. You use your own Postgres: its backups are yours. Back it up as you back up your other databases."
 fi
 say "  3. $AS_HOST and $APP_HOST can never change. Check the DNS entries now."
+if [ "$ADMIN_CREATED" = 1 ]; then
+  say "  4. The first administrator's API key is in ./$ADMIN_KEY_FILE (readable by you only). It is shown nowhere else and"
+  say "     cannot be recovered. Move it into your password manager, then delete the file."
+fi
 say "======================================================================"
