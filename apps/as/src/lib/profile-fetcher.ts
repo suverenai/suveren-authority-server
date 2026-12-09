@@ -55,14 +55,21 @@ export function getProfileSources(): ProfileSource[] {
       console.warn('[ProfileFetcher] Failed to parse HAP_PROFILE_SOURCES, using default');
     }
   }
+  // Self-hosted never defaults to GitHub: remote sources must be named by the operator.
+  if (process.env.SUVEREN_EDITION === 'self-hosted') return [];
   return [DEFAULT_SOURCE];
 }
 
 export type ProfileSourceMode = 'remote' | 'bundled';
 
-/** `SUVEREN_PROFILE_SOURCE=bundled|remote` (default remote — today's behaviour). */
+/**
+ * `SUVEREN_PROFILE_SOURCE=bundled|remote`. Hosted default: remote (today's behaviour).
+ * Self-hosted default: bundled — remote (GitHub) only when explicitly set.
+ */
 export function getProfileSourceMode(): ProfileSourceMode {
-  return process.env.SUVEREN_PROFILE_SOURCE === 'bundled' ? 'bundled' : 'remote';
+  const v = process.env.SUVEREN_PROFILE_SOURCE;
+  if (v === 'bundled' || v === 'remote') return v;
+  return process.env.SUVEREN_EDITION === 'self-hosted' ? 'bundled' : 'remote';
 }
 
 /**

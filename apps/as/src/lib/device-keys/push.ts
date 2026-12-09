@@ -27,6 +27,7 @@ import { getDb } from '../db';
 import { ISSUER_NAME } from '../config';
 import { deviceKeysEnabled } from './flag';
 import { refuse } from './errors';
+import { pushFetch } from './push-dispatch';
 import { buildPushRequest, isP256Point, vapidKeys, MAX_PLAINTEXT, type VapidKeys } from './web-push';
 
 export const PUSH_HOURLY_CAP = 50;
@@ -257,7 +258,7 @@ async function sendOne(sub: SubRow, payload: Buffer, keys: VapidKeys): Promise<O
       { endpoint: sub.endpoint, p256dh: new Uint8Array(Buffer.from(sub.p256dh, 'base64url')), auth: new Uint8Array(Buffer.from(sub.auth, 'base64url')) },
       payload, keys, subject(), PUSH_TTL_SECONDS,
     );
-    const res = await fetch(r.url, { method: 'POST', headers: r.headers, body: new Uint8Array(r.body), redirect: 'manual', signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+    const res = await pushFetch(r.url, { method: 'POST', headers: r.headers, body: new Uint8Array(r.body), redirect: 'manual', signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
     const ok = res.status >= 200 && res.status < 300;
     const gone = res.status === 404 || res.status === 410;
     // A refusal's first bytes name the reason (Apple: {"reason":"BadJwtToken"}); only that short word is logged.

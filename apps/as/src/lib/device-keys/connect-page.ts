@@ -21,6 +21,7 @@
  * elsewhere (listed in the work report).
  */
 import { escapeHtml, shell } from './page-shell';
+import { SUPPORT_SHORT } from '../config';
 import type { NextResponse } from 'next/server';
 
 /** The script. Plain ES2017 in one string: no backtick and no dollar-brace inside (String.raw). */
@@ -105,7 +106,7 @@ export const CONNECT_SCRIPT = String.raw`(function () {
       case 'REGISTRATION_CLOSED': return 'This server does not create new accounts. Nothing was created.';
       case 'REGISTRATION_DECLINED': return 'This email address cannot get an account here.';
       case 'INVITE_INVALID': return 'This invite code does not work. Check it, or leave it empty to go on the waiting list.';
-      case 'ACCOUNT_SUSPENDED': return 'This account is suspended. Contact support.';
+      case 'ACCOUNT_SUSPENDED': return 'This account is suspended. Contact ${SUPPORT_SHORT}.';
       case 'CONNECT_SIGNIN_REQUIRED': return 'Your sign-in has run out. Start again from the gateway page.';
       case 'CSRF_INVALID': return 'This did not work. Nothing changed. Start again from the gateway page.';
       default: return 'This did not work. Nothing was changed. Try again.';
