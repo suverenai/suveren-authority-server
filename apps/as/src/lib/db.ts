@@ -70,16 +70,24 @@ function dbTlsSettings(): { mode: DbTlsMode; caFile?: string } {
   return { mode, caFile };
 }
 
+/** The CA file's text. Unreadable, empty or without a PEM certificate is an error: an empty `ca` would silently mean "system roots". */
+function readCaFile(caFile: string): string {
+  let text: string;
+  try {
+    text = fs.readFileSync(caFile, 'utf8');
+  } catch (err) {
+    throw new Error(`[AS] Could not read SUVEREN_DB_CA_FILE (${caFile}): ${(err as Error).message}`);
+  }
+  if (!text.includes('-----BEGIN CERTIFICATE-----')) {
+    throw new Error(`[AS] SUVEREN_DB_CA_FILE (${caFile}) is empty or holds no PEM certificate.`);
+  }
+  return text;
+}
+
 /** Exported for start-up validation (config.ts) and tests. Throws on a bad setting. */
 export function validateDbTlsSettings(): void {
   const { caFile } = dbTlsSettings();
-  if (caFile) {
-    try {
-      fs.readFileSync(caFile);
-    } catch (err) {
-      throw new Error(`[AS] Could not read SUVEREN_DB_CA_FILE (${caFile}): ${(err as Error).message}`);
-    }
-  }
+  if (caFile) readCaFile(caFile);
 }
 
 /** Exported for the migration-lock regression test, which builds its own Pools against a throwaway database. */
@@ -88,12 +96,19 @@ export function buildPoolConfig(connectionString: string): PoolConfig {
   const { mode, caFile } = dbTlsSettings();
   const local = isLocalHost(url.hostname);
   url.searchParams.delete('sslmode');
+  // pg lets URL parameters override the `ssl` object below, so a self-hosted operator's `ssl=...`,
+  // `sslrootcert=...` etc. would silently replace the TLS rules this function sets (SUVEREN_DB_TLS /
+  // SUVEREN_DB_CA_FILE are the only way to choose them). Hosted keeps exactly its old behaviour:
+  // only `sslmode` is removed (production's URL is ours, and `channel_binding` is never touched).
+  if (process.env.SUVEREN_EDITION === 'self-hosted') {
+    for (const p of ['ssl', 'sslrootcert', 'sslcert', 'sslkey', 'sslnegotiation']) url.searchParams.delete(p);
+  }
   let ssl: PoolConfig['ssl'];
   if (mode === 'off') {
     ssl = undefined;
   } else if (caFile) {
     // A company CA is an explicit request to verify, also for a local host.
-    ssl = { rejectUnauthorized: true, ca: fs.readFileSync(caFile, 'utf8') };
+    ssl = { rejectUnauthorized: true, ca: readCaFile(caFile) };
   } else {
     ssl = local ? undefined : { rejectUnauthorized: true };
   }
@@ -229,8 +244,8 @@ function migrationFiles(): string[] {
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort() : [];
   // A missing or empty folder would start the server on an empty database
   // without a word. In production that is an image/build mistake: refuse.
-  // (Vercel traces files per function and has its own schema step; its
-  // behaviour is deliberately unchanged.)
+  // (Vercel is exempt and behaves exactly as before: it traces the folder into the deployment, so the
+  // check is not needed there, and there is no other migration step.)
   if (files.length === 0 && process.env.NODE_ENV === 'production' && !process.env.VERCEL) {
     throw new Error(`[AS] No migration files found in ${dir}. The image or working directory is wrong; refusing to start on an empty database.`);
   }

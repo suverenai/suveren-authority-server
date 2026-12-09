@@ -59,6 +59,15 @@ describe('buildPoolConfig — TLS setting', () => {
     expect(ssl.ca).toContain('BEGIN CERTIFICATE');
   });
 
+  it.each([['an empty file', ''], ['a file without a certificate', 'not a certificate\n']])('CA file that is %s is a start-up error', async (_n, content) => {
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ca-')), 'ca.pem');
+    fs.writeFileSync(f, content);
+    vi.stubEnv('SUVEREN_DB_CA_FILE', f);
+    const { buildPoolConfig, validateDbTlsSettings } = await load();
+    expect(() => validateDbTlsSettings()).toThrow(/empty or holds no PEM certificate/);
+    expect(() => buildPoolConfig(REMOTE)).toThrow(/empty or holds no PEM certificate/);
+  });
+
   it('CA file that cannot be read is a start-up error', async () => {
     vi.stubEnv('SUVEREN_DB_CA_FILE', '/nonexistent/ca.pem');
     const { validateDbTlsSettings } = await load();
@@ -81,6 +90,40 @@ describe('buildPoolConfig — TLS setting', () => {
     vi.resetModules();
     const { validateConfig } = await import('../lib/config');
     expect(() => validateConfig()).toThrow(/SUVEREN_DB_TLS must be/);
+  });
+});
+
+describe('buildPoolConfig — TLS parameters in the URL', () => {
+  const MANY = 'postgres://u:p@db.internal:5432/x?sslmode=require&ssl=false&sslrootcert=%2Ftmp%2Fx.pem&sslcert=c&sslkey=k&sslnegotiation=direct&channel_binding=require&application_name=a';
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('self-hosted: every TLS parameter is removed (they would override the ssl object); other parameters stay', async () => {
+    vi.stubEnv('SUVEREN_EDITION', 'self-hosted');
+    const { buildPoolConfig } = await load();
+    const c = buildPoolConfig(MANY);
+    const q = new URL(c.connectionString!).searchParams;
+    for (const k of ['sslmode', 'ssl', 'sslrootcert', 'sslcert', 'sslkey', 'sslnegotiation']) expect(q.has(k)).toBe(false);
+    expect(q.get('channel_binding')).toBe('require');
+    expect(q.get('application_name')).toBe('a');
+    expect(c.ssl).toEqual({ rejectUnauthorized: true });
+  });
+
+  it('hosted twin: only sslmode is removed, exactly as before', async () => {
+    vi.stubEnv('SUVEREN_EDITION', '');
+    const { buildPoolConfig } = await load();
+    const q = new URL(buildPoolConfig(MANY).connectionString!).searchParams;
+    expect(q.has('sslmode')).toBe(false);
+    for (const k of ['ssl', 'sslrootcert', 'sslcert', 'sslkey', 'sslnegotiation']) expect(q.has(k)).toBe(true);
+  });
+
+  it('hosted twin: a typical Neon URL comes out as before (sslmode gone, channel_binding kept, verified TLS)', async () => {
+    vi.stubEnv('SUVEREN_EDITION', '');
+    vi.stubEnv('SUVEREN_DB_TLS', '');
+    vi.stubEnv('SUVEREN_DB_CA_FILE', '');
+    const { buildPoolConfig } = await load();
+    const c = buildPoolConfig('postgresql://u:p@ep-x-pooler.eu-central-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require');
+    expect(c.connectionString).toBe('postgresql://u:p@ep-x-pooler.eu-central-1.aws.neon.tech/neondb?channel_binding=require');
+    expect(c.ssl).toEqual({ rejectUnauthorized: true });
   });
 });
 
@@ -108,6 +151,13 @@ describe('applyMigrations — missing migrations folder', () => {
     vi.stubEnv('VERCEL', '');
     const { applyMigrations } = await load();
     await expect(applyMigrations({} as never)).rejects.toThrow(/No migration files found/);
+  });
+
+  it('hosted (NODE_ENV=production + VERCEL=1) with no folder: resolves as before, no refusal', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('VERCEL', '1');
+    const { applyMigrations } = await load();
+    await expect(applyMigrations({} as never)).resolves.toBeUndefined();
   });
 
   it('outside production: unchanged, a missing folder is empty', async () => {
