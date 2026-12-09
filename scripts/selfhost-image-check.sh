@@ -240,14 +240,25 @@ docker exec "$AS" suveren-as push-check > "$WORK/cli.out" 2>&1 || PC_STATUS=$?
 [ "$(grep -c '^UNREACHABLE ' "$WORK/cli.out")" = 3 ] || { cat "$WORK/cli.out"; fail "push-check did not report the three push services as unreachable"; }
 echo "ok: push-check reports all three push services unreachable on the isolated network"
 
-step "check: the scheduler runs and logs one line per run"
-for i in $(seq 1 45); do
-  docker logs "$AS" 2>&1 | grep -q '^\[scheduler\] housekeeping ok in [0-9]* ms:' && break
-  [ "$i" = 45 ] && fail "no scheduler run was logged within 45 s"
+step "check: the scheduler logs a run only when it changed something (and failures), not every minute"
+for i in $(seq 1 30); do
+  docker logs "$AS" 2>&1 | grep -q '^\[scheduler\] started: ' && break
+  [ "$i" = 30 ] && fail "the scheduler did not announce itself"
   sleep 1
 done
-docker logs "$AS" 2>&1 | grep '^\[scheduler\]' | head -6
-echo "ok: scheduler lines present"
+docker exec "$DB" psql -U postgres -d "$DBNAME" -tAc "insert into rate_limit_buckets (key, bucket, count, expires_at) values ('ip:203.0.113.9', 1, 1, extract(epoch from now())::bigint - 100)" >/dev/null
+for i in $(seq 1 90); do
+  docker logs "$AS" 2>&1 | grep -q '^\[scheduler\] housekeeping ok in [0-9]* ms: rate_limit_buckets=1 ' && break
+  [ "$i" = 90 ] && fail "the housekeeping run that deleted an expired row was not logged within 90 s"
+  sleep 1
+done
+docker logs "$AS" 2>&1 | grep '^\[scheduler\]' > "$WORK/sched.log"
+cat "$WORK/sched.log"
+if grep -E ' ok in [0-9]+ ms: (rate_limit_buckets=0 pending_registrations=0 resend_cooldowns=0 waitlist_entries=0|content=0 backstop=0 passkey_requests=0|sent=0|done)$' "$WORK/sched.log"; then
+  fail "the scheduler logged a run that changed nothing"
+fi
+if grep -q ' skipped: ' "$WORK/sched.log"; then fail "the scheduler logged a skipped run"; fi
+echo "ok: the run that deleted a row is logged; runs that found nothing are not (the hourly 'alive' line is covered by the unit test)"
 
 step "check: a database ahead of this image makes the next start refuse"
 docker exec "$DB" psql -U postgres -d "$DBNAME" -tAc "insert into schema_migrations (version) values ('9999_from_a_newer_image.sql')" >/dev/null

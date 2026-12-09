@@ -21,7 +21,10 @@
  * holds it. Compose runs one replica; the lock keeps a second one from running the same job at the same moment.
  * It does not stop a second replica from running the job a few seconds after the first: every job is idempotent.
  *
- * One log line per run. A failing job is logged and tried again at the next interval; it never stops the others.
+ * Logging: a run is logged only when it changed something or failed, plus one heartbeat line per job per hour
+ * (`[scheduler] <job> alive: N runs, nothing to do`) so a quiet log still shows the job is running. A skipped run
+ * (another instance holds the lock) is counted, not logged. A failing job is logged and tried again at the next
+ * interval; it never stops the others.
  */
 import { getPool } from '../lib/db';
 import { deleteExpiredRateLimitBuckets, deleteExpiredRegistrations } from '../lib/housekeeping';
@@ -34,8 +37,27 @@ export interface SchedulerJob {
   everyMs: number;
   /** Skipped (not logged as a run) when it returns false: the feature is off in this install. */
   enabled?: () => boolean;
-  /** Returns a short "key=value" summary for the log line. */
-  run: () => Promise<string>;
+  /** `summary` is a short "key=value" text for the log line; `changed` is true when the run deleted or sent something. */
+  run: () => Promise<JobResult>;
+}
+
+export interface JobResult {
+  summary: string;
+  changed: boolean;
+}
+
+/** Counts since the last heartbeat line of one job. */
+export interface Heartbeat {
+  runs: number;
+  changed: number;
+  since: number;
+}
+
+/** One heartbeat line per job per hour. */
+export const HEARTBEAT_MS = 60 * 60_000;
+
+export function newHeartbeat(now: number = Date.now()): Heartbeat {
+  return { runs: 0, changed: 0, since: now };
 }
 
 const MINUTE = 60_000;
@@ -56,7 +78,10 @@ export const SCHEDULER_JOBS: SchedulerJob[] = [
     async run() {
       const buckets = await deleteExpiredRateLimitBuckets();
       const r = await deleteExpiredRegistrations();
-      return `rate_limit_buckets=${buckets} pending_registrations=${r.pending} resend_cooldowns=${r.cooldowns} waitlist_entries=${r.waitlist}`;
+      return {
+        summary: `rate_limit_buckets=${buckets} pending_registrations=${r.pending} resend_cooldowns=${r.cooldowns} waitlist_entries=${r.waitlist}`,
+        changed: buckets + r.pending + r.cooldowns + r.waitlist > 0,
+      };
     },
   },
   {
@@ -64,14 +89,18 @@ export const SCHEDULER_JOBS: SchedulerJob[] = [
     everyMs: MINUTE,
     async run() {
       const r = await applyProposalRetention();
-      return `content=${r.content} backstop=${r.backstop} passkey_requests=${r.passkeyRequests}`;
+      return {
+        summary: `content=${r.content} backstop=${r.backstop} passkey_requests=${r.passkeyRequests}`,
+        changed: r.content + r.backstop + r.passkeyRequests > 0,
+      };
     },
   },
   {
     name: 'push-flush',
     everyMs: MINUTE,
     async run() {
-      return `sent=${await flushHeldNotifications()}`;
+      const sent = await flushHeldNotifications();
+      return { summary: `sent=${sent}`, changed: sent > 0 };
     },
   },
   {
@@ -82,7 +111,7 @@ export const SCHEDULER_JOBS: SchedulerJob[] = [
       // pruneLog throttles itself to one run a minute per process and never throws; the timer may fire a few
       // milliseconds early, so the time is nudged past that throttle.
       await pruneLog(Date.now() + 1_000);
-      return 'done';
+      return { summary: 'done', changed: false };
     },
   },
 ];
@@ -106,43 +135,68 @@ export async function withJobLock<T>(index: number, fn: () => Promise<T>): Promi
   }
 }
 
-/** One run of one job, with the lock and one log line. Exported for tests. */
-export async function runJobOnce(job: SchedulerJob, index: number, log: Log = console.log): Promise<'ok' | 'skipped' | 'failed' | 'off'> {
+/**
+ * One run of one job, with the lock. Logs only a run that changed something or failed, and one heartbeat line
+ * once `HEARTBEAT_MS` has passed since the last one. Exported for tests.
+ */
+export async function runJobOnce(
+  job: SchedulerJob,
+  index: number,
+  log: Log = console.log,
+  beat: Heartbeat = newHeartbeat(),
+  now: () => number = Date.now,
+): Promise<'ok' | 'skipped' | 'failed' | 'off'> {
   if (job.enabled && !job.enabled()) return 'off';
-  const t0 = Date.now();
+  const t0 = now();
+  let outcome: 'ok' | 'skipped' | 'failed';
   try {
     const r = await withJobLock(index, job.run);
     if (!r.ran) {
-      log(`[scheduler] ${job.name} skipped: another instance is running it`);
-      return 'skipped';
+      outcome = 'skipped';
+    } else {
+      outcome = 'ok';
+      if (r.value.changed) {
+        beat.changed++;
+        log(`[scheduler] ${job.name} ok in ${now() - t0} ms: ${r.value.summary}`);
+      }
     }
-    log(`[scheduler] ${job.name} ok in ${Date.now() - t0} ms: ${r.value}`);
-    return 'ok';
   } catch (e) {
-    log(`[scheduler] ${job.name} failed after ${Date.now() - t0} ms: ${e instanceof Error ? e.message : String(e)}`);
-    return 'failed';
+    outcome = 'failed';
+    log(`[scheduler] ${job.name} failed after ${now() - t0} ms: ${e instanceof Error ? e.message : String(e)}`);
   }
+  beat.runs++;
+  if (now() - beat.since >= HEARTBEAT_MS) {
+    log(`[scheduler] ${job.name} alive: ${beat.runs} runs, ${beat.changed === 0 ? 'nothing to do' : `${beat.changed} changed something`}`);
+    beat.runs = 0;
+    beat.changed = 0;
+    beat.since = now();
+  }
+  return outcome;
 }
 
 export interface SchedulerOptions {
   jobs?: SchedulerJob[];
   firstRunDelayMs?: number;
   log?: Log;
+  /** Clock for the hourly heartbeat (tests). */
+  now?: () => number;
 }
 
 /** Starts the timers. Returns `stop()`. Timers are unref'd: they never keep a process alive on their own. */
 export function startScheduler(opts: SchedulerOptions = {}): { stop: () => void } {
   const jobs = opts.jobs ?? SCHEDULER_JOBS;
   const log = opts.log ?? console.log;
+  const now = opts.now ?? Date.now;
   const timers: NodeJS.Timeout[] = [];
   let stopped = false;
   jobs.forEach((job, index) => {
     let running = false;
+    const beat = newHeartbeat(now());
     const tick = async () => {
       if (stopped || running) return;
       running = true;
       try {
-        await runJobOnce(job, index, log);
+        await runJobOnce(job, index, log, beat, now);
       } finally {
         running = false;
       }
