@@ -51,6 +51,17 @@ function checkConfig(): boolean {
   }
 }
 
+/**
+ * Self-hosted image only: which gateway source the phone app in the image was built from (the Dockerfile's
+ * GATEWAY_REF / GATEWAY_SHA, baked in as environment). Hosted has no app baked in, so the key is absent and
+ * the answer keeps exactly its old shape (gateways read this route).
+ */
+function approveApp(): { ref: string; sha: string } | null {
+  const sha = process.env.SUVEREN_APPROVE_APP_SHA;
+  if (!sha) return null;
+  return { ref: process.env.SUVEREN_APPROVE_APP_REF || sha, sha };
+}
+
 export async function GET() {
   const [store, signingKey] = await Promise.all([checkStore(), checkSigningKey()]);
   const config = checkConfig();
@@ -58,8 +69,9 @@ export async function GET() {
   const checks = { store, signingKey, config };
   const healthy = store && signingKey && config;
 
+  const app = approveApp();
   return NextResponse.json(
-    { status: healthy ? 'ok' : 'error', version, checks, timestamp: new Date().toISOString() },
+    { status: healthy ? 'ok' : 'error', version, ...(app ? { approve_app: app } : {}), checks, timestamp: new Date().toISOString() },
     { status: healthy ? 200 : 503 },
   );
 }

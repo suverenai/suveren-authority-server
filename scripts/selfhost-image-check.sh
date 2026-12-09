@@ -18,6 +18,8 @@ AS="$P-as"
 DBNAME=suveren_as
 # The address the "company" gives its server at `docker run` (never known to the image at build time).
 PUBLIC_URL="https://as.selfhost-ci.test"
+# The phone app's own address (SUVEREN_APP_ORIGIN): its presence switches the app server on port 3001 on.
+APP_ORIGIN="https://approve.selfhost-ci.test"
 DBPASS="$(openssl rand -hex 16)"
 WORK="$(mktemp -d)"
 
@@ -72,6 +74,7 @@ docker run -d --name "$AS" --network "$NET" \
   -v "$WORK/signing_key:/run/secrets/signing_key:ro" \
   -e SUVEREN_EDITION=self-hosted \
   -e SUVEREN_PUBLIC_URL="$PUBLIC_URL" \
+  -e SUVEREN_APP_ORIGIN="$APP_ORIGIN" \
   -e SUVEREN_ISSUER_NAME="Selfhost CI Company" \
   -e SUVEREN_TRUSTED_PROXY=none \
   -e SUVEREN_DB_URL="postgres://postgres:$DBPASS@$DB:5432/$DBNAME" \
@@ -146,6 +149,46 @@ CORS="$(in_as "fetch('http://127.0.0.1:3000/api/as/pubkey',{headers:{origin:'htt
 CORS="$(in_as "fetch('http://127.0.0.1:3000/api/as/pubkey',{headers:{origin:'$PUBLIC_URL'}}).then(r=>console.log(r.headers.get('access-control-allow-origin')))")"
 [ "$CORS" = "$PUBLIC_URL" ] || fail "own origin not echoed: got '$CORS'"
 echo "ok: allow-origin is the company address, noindex set"
+
+step "check: health names the gateway source the phone app was built from (approve_app)"
+EXPECTED_SHA="$(sed -n 's/^ARG GATEWAY_SHA=//p' Dockerfile | head -1)"
+echo "$HEALTH" | node -e "
+const h=JSON.parse(require('fs').readFileSync(0,'utf8'));
+const a=h.approve_app;
+if(!a||a.sha!==process.argv[1]||!a.ref){console.error('bad approve_app: '+JSON.stringify(a));process.exit(1)}
+console.log('ok: approve_app '+JSON.stringify(a))
+" "$EXPECTED_SHA" || fail "health does not report approve_app with the pinned gateway sha"
+
+step "check: the phone app on port 3001 (index.html, meta tag, CSP, 405, no traversal)"
+for i in $(seq 1 30); do
+  in_as "fetch('http://127.0.0.1:3001/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null && break
+  [ "$i" = 30 ] && fail "port 3001 never answered (SUVEREN_APP_ORIGIN is set)"
+  sleep 1
+done
+docker logs "$AS" > "$WORK/as.log" 2>&1
+grep -q "phone app served on port 3001" "$WORK/as.log" || fail "start.js did not log that the phone app is served"
+in_as "
+const net=require('node:net');
+function raw(p,m){return new Promise((res,rej)=>{const s=net.connect(3001,'127.0.0.1',()=>s.write((m||'GET')+' '+p+' HTTP/1.1\\r\\nHost: x\\r\\nConnection: close\\r\\n\\r\\n'));let d='';s.on('data',c=>d+=c);s.on('error',rej);s.on('close',()=>res(d))})}
+(async()=>{
+  const idx=await raw('/');
+  if(!/^HTTP\\/1.1 200/.test(idx))throw new Error('index not 200');
+  if(!idx.includes('<html'))throw new Error('index is not html');
+  const hasTag=/name=\"suveren-as-url\"/.test(idx);
+  if(hasTag&&!idx.includes('content=\"$PUBLIC_URL\"'))throw new Error('meta tag not filled with $PUBLIC_URL');
+  console.log('meta tag in this build: '+(hasTag?'present, filled with $PUBLIC_URL':'absent (the gateway source has no suveren-as-url tag yet)'));
+  const csp=(idx.match(/content-security-policy: ([^\\r]*)/i)||[])[1]||'';
+  if(!csp.includes(\"connect-src 'self' $PUBLIC_URL;\"))throw new Error('CSP does not name the AS origin: '+csp);
+  if(!/strict-transport-security: max-age=63072000; includeSubDomains/i.test(idx))throw new Error('no HSTS');
+  const post=await raw('/','POST');
+  if(!/^HTTP\\/1.1 405/.test(post))throw new Error('POST not 405: '+post.split('\\r\\n')[0]);
+  for(const p of ['/../package.json','/..%2f..%2fserver.js','/%2e%2e/%2e%2e/server.js','/assets/../../server.js']){
+    const r=await raw(p);
+    if(r.includes('createRequire')||r.includes('\"name\"')||r.includes('NextServer'))throw new Error('traversal leaked a file for '+p);
+  }
+  console.log('ok: index 200, CSP names $PUBLIC_URL, HSTS, POST 405, traversal returns no file');
+})().catch(e=>{console.error(e.message);process.exit(1)});
+" || fail "phone app server checks failed"
 
 step "check: the server refuses to start without the required settings"
 docker run -d --name "$AS-bad" --network "$NET" \
