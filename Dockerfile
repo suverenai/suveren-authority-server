@@ -9,8 +9,20 @@
 # node_modules; see that file's comments) produce a self-contained `node server.js` — no npm install
 # needed in the final stage.
 
+# ---- pins: everything the image is built from is fixed here ----------------------
+# Base image: node:22-alpine, looked up 2026-12-09 (digest of the multi-arch index). The tag stays in the
+# value so a person can read it; the digest is what Docker checks. To move: look up the new digest
+# (docker buildx imagetools inspect node:22-alpine) and change this one line. The owner decides when.
+ARG NODE_IMAGE=node:22-alpine@sha256:9b3daf9d7e9859e656fbee474011092d9235b866b0f845f6da7134b799d05518
+# The phone approval app is built from the PUBLIC gateway source at one commit. GATEWAY_REF is what is fetched
+# (a tag or a commit sha); GATEWAY_SHA is the commit it MUST resolve to: the build fails if they differ, so a
+# moved tag or a rewritten branch can never change what ships. To move to a new gateway release change both
+# together. This is the only place they are written (scripts/selfhost-image-check.sh reads GATEWAY_SHA here).
+ARG GATEWAY_REF=838b0db977193d8daa555dcb9aca259dd8f4eb26
+ARG GATEWAY_SHA=838b0db977193d8daa555dcb9aca259dd8f4eb26
+
 # ---- deps: install once, cached while source changes ----------------------
-FROM node:22-alpine AS deps
+FROM ${NODE_IMAGE} AS deps
 WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY apps/as/package.json apps/as/package.json
@@ -38,16 +50,15 @@ RUN npm run build --workspace=apps/as
 RUN npm run build:runtime --workspace=apps/as
 
 # ---- approve: the phone approval app, built from the PUBLIC gateway source at a pinned commit -------------
-# The app lives in github.com/suverenai/suveren-gateway (apps/approve). GATEWAY_REF is what is fetched (a tag or a
-# commit sha); GATEWAY_SHA is the commit it MUST resolve to: the build fails if they differ, so a moved tag or a
-# rewritten branch can never change what ships. Only apps/approve and the workspace packages it needs are installed
-# (lockfile frozen) and only apps/approve is built. To move to a new gateway release: change both ARGs together.
+# The app lives in github.com/suverenai/suveren-gateway (apps/approve); GATEWAY_REF / GATEWAY_SHA are pinned at the
+# top of this file. Only apps/approve and the workspace packages it needs are installed (lockfile frozen) and only
+# apps/approve is built.
 # Needs the gateway release that contains the runtime AS-address tag (commit e6548af2, `suveren-as-url`): without
 # it the app is built with its default address and the image is not usable self-hosted (start.js says so at start).
-FROM node:22-alpine AS approve
+FROM ${NODE_IMAGE} AS approve
 ARG GATEWAY_REPO=https://github.com/suverenai/suveren-gateway.git
-ARG GATEWAY_REF=838b0db977193d8daa555dcb9aca259dd8f4eb26
-ARG GATEWAY_SHA=838b0db977193d8daa555dcb9aca259dd8f4eb26
+ARG GATEWAY_REF
+ARG GATEWAY_SHA
 ARG PNPM_VERSION=10.32.1
 RUN apk add --no-cache git && npm install -g pnpm@${PNPM_VERSION}
 WORKDIR /gateway
@@ -63,7 +74,7 @@ RUN pnpm --filter @hap/core build \
  && test -f apps/approve/dist/index.html
 
 # ---- runner: the actual production image -----------------------------------
-FROM node:22-alpine AS runner
+FROM ${NODE_IMAGE} AS runner
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
@@ -101,8 +112,8 @@ COPY --from=builder --chown=suveren:suveren /repo/apps/as/dist-runtime ./apps/as
 RUN printf '#!/bin/sh\ncd /app/apps/as && exec node dist-runtime/cli.js "$@"\n' > /usr/local/bin/suveren-as \
  && chmod 0755 /usr/local/bin/suveren-as
 # Which gateway source the app was built from; /api/health reports it (approve_app).
-ARG GATEWAY_REF=838b0db977193d8daa555dcb9aca259dd8f4eb26
-ARG GATEWAY_SHA=838b0db977193d8daa555dcb9aca259dd8f4eb26
+ARG GATEWAY_REF
+ARG GATEWAY_SHA
 ENV SUVEREN_APPROVE_APP_REF=${GATEWAY_REF}
 ENV SUVEREN_APPROVE_APP_SHA=${GATEWAY_SHA}
 

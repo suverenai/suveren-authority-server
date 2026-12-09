@@ -15,10 +15,12 @@ IMAGE="$P-as:check"
 NET="$P-net"
 DB="$P-db"
 AS="$P-as"
+APPC="$P-app"
 DBNAME=suveren_as
 # The address the "company" gives its server at `docker run` (never known to the image at build time).
 PUBLIC_URL="https://as.selfhost-ci.test"
-# The phone app's own address (SUVEREN_APP_ORIGIN): its presence switches the app server on port 3001 on.
+# The phone app's own address (SUVEREN_APP_ORIGIN): its presence switches the app server on port 3001 on. Given to a
+# second container below, so that a refusal to start (a build without the suveren-as-url tag) cannot hide the other checks.
 APP_ORIGIN="https://approve.selfhost-ci.test"
 DBPASS="$(openssl rand -hex 16)"
 WORK="$(mktemp -d)"
@@ -29,7 +31,7 @@ cleanup() {
     echo "--- FAILED (exit $status). AS container log (last 60 lines):"
     docker logs --tail 60 "$AS" 2>&1 || true
   fi
-  docker rm -f "$AS" "$AS-bad" "$DB" >/dev/null 2>&1 || true
+  docker rm -f "$AS" "$AS-bad" "$APPC" "$DB" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
   docker rmi "$IMAGE" >/dev/null 2>&1 || true
   rm -rf "$WORK"
@@ -43,6 +45,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # Run a node snippet inside the AS container (an internal Docker network
 # publishes no ports, so the checks go in from the inside).
 in_as() { docker exec "$AS" node -e "$1"; }
+in_app() { docker exec "$APPC" node -e "$1"; }
 
 step "build image"
 docker build -t "$IMAGE" .
@@ -74,7 +77,6 @@ docker run -d --name "$AS" --network "$NET" \
   -v "$WORK/signing_key:/run/secrets/signing_key:ro" \
   -e SUVEREN_EDITION=self-hosted \
   -e SUVEREN_PUBLIC_URL="$PUBLIC_URL" \
-  -e SUVEREN_APP_ORIGIN="$APP_ORIGIN" \
   -e SUVEREN_ISSUER_NAME="Selfhost CI Company" \
   -e SUVEREN_TRUSTED_PROXY=none \
   -e SUVEREN_DB_URL="postgres://postgres:$DBPASS@$DB:5432/$DBNAME" \
@@ -169,24 +171,50 @@ if(!a||a.sha!==process.argv[1]||!a.ref){console.error('bad approve_app: '+JSON.s
 console.log('ok: approve_app '+JSON.stringify(a))
 " "$EXPECTED_SHA" || fail "health does not report approve_app with the pinned gateway sha"
 
-step "check: the phone app on port 3001 (index.html, meta tag, CSP, 405, no traversal)"
-for i in $(seq 1 30); do
-  in_as "fetch('http://127.0.0.1:3001/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null && break
-  [ "$i" = 30 ] && fail "port 3001 never answered (SUVEREN_APP_ORIGIN is set)"
-  sleep 1
-done
+step "check: the phone app (SUVEREN_APP_ORIGIN set): served when the build has the suveren-as-url tag, REFUSED when it has not"
 docker logs "$AS" > "$WORK/as.log" 2>&1
-grep -q "phone app served on port 3001" "$WORK/as.log" || fail "start.js did not log that the phone app is served"
-in_as "
+grep -q "phone app not served (SUVEREN_APP_ORIGIN is not set)" "$WORK/as.log" || fail "start.js did not log that the phone app is off without SUVEREN_APP_ORIGIN"
+HAS_TAG="$(docker run --rm --entrypoint grep "$IMAGE" -c 'name="suveren-as-url"' /app/approve-dist/index.html || true)"
+docker run -d --name "$APPC" --network "$NET" \
+  -v "$WORK/signing_key:/run/secrets/signing_key:ro" \
+  -e SUVEREN_EDITION=self-hosted \
+  -e SUVEREN_PUBLIC_URL="$PUBLIC_URL" \
+  -e SUVEREN_APP_ORIGIN="$APP_ORIGIN" \
+  -e SUVEREN_ISSUER_NAME="Selfhost CI Company" \
+  -e SUVEREN_TRUSTED_PROXY=none \
+  -e SUVEREN_DB_URL="postgres://postgres:$DBPASS@$DB:5432/$DBNAME" \
+  -e SUVEREN_DB_TLS=off \
+  -e SUVEREN_SIGNING_KEY_FILE=/run/secrets/signing_key \
+  "$IMAGE" >/dev/null
+if [ "${HAS_TAG:-0}" = 0 ]; then
+  echo "the phone app in this image has no suveren-as-url tag (the pinned gateway source predates it): the server must refuse to start"
+  for i in $(seq 1 60); do
+    [ "$(docker inspect -f '{{.State.Running}}' "$APPC")" = false ] && break
+    [ "$i" = 60 ] && fail "the server kept running with a phone app that has no suveren-as-url tag"
+    sleep 1
+  done
+  [ "$(docker inspect -f '{{.State.ExitCode}}' "$APPC")" = 1 ] || fail "the refusal did not exit with 1"
+  docker logs "$APPC" > "$WORK/app.log" 2>&1
+  [ "$(grep -c 'phone app not served' "$WORK/app.log")" = 1 ] || { cat "$WORK/app.log"; fail "expected exactly one refusal line"; }
+  grep -q "^\[suveren\] phone app not served: this build has no suveren-as-url tag" "$WORK/app.log" || { cat "$WORK/app.log"; fail "the refusal line is wrong"; }
+  if grep -q "phone app served on port" "$WORK/app.log"; then fail "the phone app was served although it has no tag"; fi
+  echo "ok: refused to start (exit 1) with one line; the 3001 server checks need a build with the tag and run when the pin has one (unit tests: app-server.test.ts, selfhost-start.test.ts)"
+else
+  for i in $(seq 1 30); do
+    in_app "fetch('http://127.0.0.1:3001/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null && break
+    [ "$i" = 30 ] && fail "port 3001 never answered (SUVEREN_APP_ORIGIN is set)"
+    sleep 1
+  done
+  docker logs "$APPC" > "$WORK/app.log" 2>&1
+  grep -q "phone app served on port 3001" "$WORK/app.log" || fail "start.js did not log that the phone app is served"
+  in_app "
 const net=require('node:net');
 function raw(p,m){return new Promise((res,rej)=>{const s=net.connect(3001,'127.0.0.1',()=>s.write((m||'GET')+' '+p+' HTTP/1.1\\r\\nHost: x\\r\\nConnection: close\\r\\n\\r\\n'));let d='';s.on('data',c=>d+=c);s.on('error',rej);s.on('close',()=>res(d))})}
 (async()=>{
   const idx=await raw('/');
   if(!/^HTTP\\/1.1 200/.test(idx))throw new Error('index not 200');
   if(!idx.includes('<html'))throw new Error('index is not html');
-  const hasTag=/name=\"suveren-as-url\"/.test(idx);
-  if(hasTag&&!idx.includes('content=\"$PUBLIC_URL\"'))throw new Error('meta tag not filled with $PUBLIC_URL');
-  console.log('meta tag in this build: '+(hasTag?'present, filled with $PUBLIC_URL':'absent (the gateway source has no suveren-as-url tag yet)'));
+  if(!idx.includes('content=\"$PUBLIC_URL\"'))throw new Error('meta tag not filled with $PUBLIC_URL');
   const csp=(idx.match(/content-security-policy: ([^\\r]*)/i)||[])[1]||'';
   if(!csp.includes(\"connect-src 'self' $PUBLIC_URL;\"))throw new Error('CSP does not name the AS origin: '+csp);
   if(!/strict-transport-security: max-age=63072000; includeSubDomains/i.test(idx))throw new Error('no HSTS');
@@ -196,9 +224,11 @@ function raw(p,m){return new Promise((res,rej)=>{const s=net.connect(3001,'127.0
     const r=await raw(p);
     if(r.includes('createRequire')||r.includes('\"name\"')||r.includes('NextServer'))throw new Error('traversal leaked a file for '+p);
   }
-  console.log('ok: index 200, CSP names $PUBLIC_URL, HSTS, POST 405, traversal returns no file');
+  console.log('ok: index 200, meta tag filled, CSP names $PUBLIC_URL, HSTS, POST 405, traversal returns no file');
 })().catch(e=>{console.error(e.message);process.exit(1)});
 " || fail "phone app server checks failed"
+fi
+docker rm -f "$APPC" >/dev/null 2>&1 || true
 
 step "check: the suveren-as command in the container (plain node, no tsx)"
 FP_WANT="$(node -e "

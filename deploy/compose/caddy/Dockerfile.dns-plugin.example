@@ -1,9 +1,9 @@
 # EXAMPLE, not built by the kit. Caddy with a DNS-provider plugin, for TLS mode 1 (ACME DNS-01).
 # Pick your provider's module from https://github.com/caddy-dns, then:
-#   docker build -f Dockerfile.dns-plugin.example -t company/caddy-dns:2.8.4 .
-# and set PROXY_IMAGE=company/caddy-dns:2.8.4 in .env. Rebuild when Caddy releases a security fix.
-FROM caddy:2.8.4-builder AS builder
+#   docker build -f Dockerfile.dns-plugin.example -t company/caddy-dns:2.11.9 .
+# and set PROXY_IMAGE=company/caddy-dns:2.11.9 in .env. Rebuild when Caddy releases a security fix.
+FROM caddy:2.11.9-builder AS builder
 RUN xcaddy build --with github.com/caddy-dns/cloudflare
 
-FROM caddy:2.8.4-alpine
+FROM caddy:2.11.9-alpine
 COPY --from=builder /usr/bin/caddy /usr/bin/caddy
