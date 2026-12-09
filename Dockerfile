@@ -21,6 +21,11 @@ FROM deps AS builder
 WORKDIR /repo
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
+# This image is the self-hosted edition. Saying so at BUILD time makes Next render every page per request
+# (src/app/layout.tsx), so no page, the 404 page included, is built with a fixed address: the company's
+# address (SUVEREN_PUBLIC_URL) is only given when the container starts. The runner stage sets nothing of
+# this: SUVEREN_EDITION is still chosen at `docker run`.
+ENV SUVEREN_EDITION=self-hosted
 # No SUVEREN_DB_URL/SP_PRIVATE_KEY/etc. needed here: every route/layout that
 # touches Postgres is `export const dynamic = 'force-dynamic'` (see e.g.
 # api/as/pubkey/route.ts), so `next build` never statically probes them and
@@ -57,6 +62,8 @@ COPY --from=builder --chown=suveren:suveren /repo/apps/as/.next/standalone ./
 COPY --from=builder --chown=suveren:suveren /repo/apps/as/.next/static ./apps/as/.next/static
 COPY --from=builder --chown=suveren:suveren /repo/apps/as/public ./apps/as/public
 COPY --from=builder --chown=suveren:suveren /repo/apps/as/bundled-profiles ./apps/as/bundled-profiles
+# db.ts reads ./migrations relative to the working directory (/app/apps/as).
+COPY --from=builder --chown=suveren:suveren /repo/apps/as/migrations ./apps/as/migrations
 
 USER suveren
 WORKDIR /app/apps/as

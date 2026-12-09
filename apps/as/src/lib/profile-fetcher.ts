@@ -52,17 +52,60 @@ export function getProfileSources(): ProfileSource[] {
     try {
       return JSON.parse(envVal) as ProfileSource[];
     } catch {
-      console.warn('[ProfileFetcher] Failed to parse HAP_PROFILE_SOURCES, using default');
+      console.warn(
+        process.env.SUVEREN_EDITION === 'self-hosted'
+          ? '[ProfileFetcher] Failed to parse HAP_PROFILE_SOURCES, using no remote sources'
+          : '[ProfileFetcher] Failed to parse HAP_PROFILE_SOURCES, using default',
+      );
     }
   }
+  // Self-hosted never defaults to GitHub: remote sources must be named by the operator.
+  if (process.env.SUVEREN_EDITION === 'self-hosted') return [];
   return [DEFAULT_SOURCE];
+}
+
+/**
+ * Self-hosted start check for HAP_PROFILE_SOURCES (when set): valid JSON, a list of {name, url}, and every
+ * url a github.com repository, the only kind remote mode can read (it fetches raw.githubusercontent.com).
+ * Anything else would silently serve zero profiles. Returns one message per problem.
+ */
+export function profileSourceProblems(): string[] {
+  const raw = process.env.HAP_PROFILE_SOURCES;
+  if (!raw) return [];
+  let list: unknown;
+  try {
+    list = JSON.parse(raw);
+  } catch {
+    return ['HAP_PROFILE_SOURCES is not valid JSON (expected [{"name":"...","url":"https://github.com/<owner>/<repo>"}]).'];
+  }
+  if (!Array.isArray(list) || list.length === 0) {
+    return ['HAP_PROFILE_SOURCES must be a non-empty JSON list of {"name","url"}.'];
+  }
+  const problems: string[] = [];
+  list.forEach((item, i) => {
+    const url = (item as { url?: unknown } | null)?.url;
+    let ok = false;
+    if (typeof url === 'string') {
+      try {
+        const u = new URL(/^[a-z]+:\/\//i.test(url) ? url : `https://${url}`);
+        ok = u.protocol === 'https:' && u.hostname === 'github.com' && /^\/[^/]+\/[^/]+/.test(u.pathname);
+      } catch { /* not a URL */ }
+    }
+    if (!ok) problems.push(`HAP_PROFILE_SOURCES entry ${i + 1}: remote profiles can only be read from https://github.com/<owner>/<repo>; got ${typeof url === 'string' ? `"${url}"` : 'no url'}. Use SUVEREN_PROFILE_SOURCE=bundled for other setups.`);
+  });
+  return problems;
 }
 
 export type ProfileSourceMode = 'remote' | 'bundled';
 
-/** `SUVEREN_PROFILE_SOURCE=bundled|remote` (default remote — today's behaviour). */
+/**
+ * `SUVEREN_PROFILE_SOURCE=bundled|remote`. Hosted default: remote (today's behaviour).
+ * Self-hosted default: bundled — remote (GitHub) only when explicitly set.
+ */
 export function getProfileSourceMode(): ProfileSourceMode {
-  return process.env.SUVEREN_PROFILE_SOURCE === 'bundled' ? 'bundled' : 'remote';
+  const v = process.env.SUVEREN_PROFILE_SOURCE;
+  if (v === 'bundled' || v === 'remote') return v;
+  return process.env.SUVEREN_EDITION === 'self-hosted' ? 'bundled' : 'remote';
 }
 
 /**

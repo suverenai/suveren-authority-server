@@ -11,7 +11,7 @@ function randomKey(): string {
   return `${seg(8)}-${seg(4)}-${seg(4)}-${seg(4)}-${seg(12)}`;
 }
 
-export function ApiKeyReveal({ hasKey, onConfirmed }: { hasKey: boolean; onConfirmed?: () => void }) {
+export function ApiKeyReveal({ hasKey, onConfirmed, contactAdmin = false }: { hasKey: boolean; onConfirmed?: () => void; contactAdmin?: boolean }) {
   const [state, setState] = useState<'generating' | 'revealed' | 'confirmed'>('generating');
   const [displayKey, setDisplayKey] = useState('');
   const [realKey, setRealKey] = useState('');
@@ -67,7 +67,7 @@ export function ApiKeyReveal({ hasKey, onConfirmed }: { hasKey: boolean; onConfi
         fontSize: '0.85rem',
         color: 'var(--text-secondary)',
       }}>
-        API key already generated. Key rotation is an enterprise feature — if you&apos;ve lost your key, contact us at service@suveren.ai.
+        API key already generated. Key rotation is an enterprise feature — if you&apos;ve lost your key, {contactAdmin ? 'contact your administrator.' : 'contact us at service@suveren.ai.'}
       </div>
     );
   }

@@ -59,6 +59,11 @@ function appPreflight(request: NextRequest): NextResponse | null {
   });
 }
 
+/** The configured public origin (SUVEREN_PUBLIC_URL, self-hosted only; read per request, never inlined); null when unset or unparseable. Inline: middleware runs on the edge and cannot import lib/config. */
+function publicOrigin(): string | null {
+  try { return new URL(process.env.SUVEREN_PUBLIC_URL ?? '').origin; } catch { return null; }
+}
+
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -78,6 +83,27 @@ export function middleware(request: NextRequest) {
   if (appOriginOf(request)) response.headers.set('Access-Control-Expose-Headers', 'Retry-After');
   if (process.env.SUVEREN_EDITION === 'self-hosted') {
     response.headers.set('X-Robots-Tag', 'noindex');
+    // next.config sends `Access-Control-Allow-Origin: *` on /api (fixed at build time) and Next
+    // re-applies it after middleware, so it cannot be deleted from here (verified against a real
+    // `next start`: a deleted header came back as `*`). It can be overwritten: the allowed origins
+    // (the public address, the phone app) get themselves echoed; everyone else gets the public
+    // address, which no other site matches, so the browser refuses to hand them the response.
+    // Never the string "null": a sandboxed page sends exactly that as its origin.
+    if (pathname.startsWith('/api/')) {
+      const origin = request.headers.get('origin');
+      const pub = publicOrigin();
+      // The phone app's origin counts only while device keys are on (the same rule as appOriginOf).
+      const allowed = [pub, appOriginOf(request)];
+      response.headers.set('Access-Control-Allow-Origin', origin && allowed.includes(origin) ? origin : (pub ?? 'https://invalid.invalid'));
+      // The value depends on the request's Origin, so a shared cache must key on it. Verified against a real
+      // `next build` + `next start` (Next 14.2.35): Next's own `Vary: RSC, Next-Router-State-Tree, ...` is
+      // written after middleware and after next.config headers and replaces this value on route-handler
+      // answers (neither place survives). It does survive on answers the middleware itself produces (the
+      // phone app's preflight above). Open item: API answers should carry `Cache-Control: no-store`/`private`.
+      const vary = response.headers.get('Vary');
+      if (!vary) response.headers.set('Vary', 'Origin');
+      else if (!vary.split(',').some((v) => v.trim().toLowerCase() === 'origin' || v.trim() === '*')) response.headers.set('Vary', `${vary}, Origin`);
+    }
   }
   return response;
 }

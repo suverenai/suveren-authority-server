@@ -114,6 +114,10 @@ export async function getKeyPair(): Promise<KeyPairObj> {
   const envPublic = process.env.SP_PUBLIC_KEY;
   const keyFile = process.env.SUVEREN_SIGNING_KEY_FILE;
 
+  if (envPrivate && keyFile && process.env.SUVEREN_EDITION === 'self-hosted') {
+    throw new Error('[AS] Both SP_PRIVATE_KEY and SUVEREN_SIGNING_KEY_FILE are set. A self-hosted install must set only one, so it is clear which key signs.');
+  }
+
   if (envPrivate || keyFile) {
     keyPair = envPrivate
       ? deriveFromSeedHex(envPrivate)

@@ -45,14 +45,76 @@ function isLocalHost(hostname: string): boolean {
   );
 }
 
+/**
+ * SUVEREN_DB_TLS: `verify` (default) or `off`. `verify` is the behaviour the
+ * hosted deployment has always had: a local host runs without TLS, every
+ * other host must present a certificate that verifies. `off` is for a
+ * Postgres on a private network the operator controls (e.g. a Compose
+ * service named `db`): no TLS at all. Anything else is a start-up error.
+ *
+ * SUVEREN_DB_CA_FILE: path to a PEM file (a company CA); the server
+ * certificate is verified against it. Only valid with `verify`.
+ */
+export type DbTlsMode = 'verify' | 'off';
+
+function dbTlsSettings(): { mode: DbTlsMode; caFile?: string } {
+  const raw = process.env.SUVEREN_DB_TLS;
+  const mode = raw === undefined || raw === '' ? 'verify' : raw;
+  if (mode !== 'verify' && mode !== 'off') {
+    throw new Error(`[AS] SUVEREN_DB_TLS must be "verify" or "off" (got "${mode}").`);
+  }
+  const caFile = process.env.SUVEREN_DB_CA_FILE || undefined;
+  if (caFile && mode === 'off') {
+    throw new Error('[AS] SUVEREN_DB_CA_FILE cannot be combined with SUVEREN_DB_TLS=off.');
+  }
+  return { mode, caFile };
+}
+
+/** The CA file's text. Unreadable, empty or without a PEM certificate is an error: an empty `ca` would silently mean "system roots". */
+function readCaFile(caFile: string): string {
+  let text: string;
+  try {
+    text = fs.readFileSync(caFile, 'utf8');
+  } catch (err) {
+    throw new Error(`[AS] Could not read SUVEREN_DB_CA_FILE (${caFile}): ${(err as Error).message}`);
+  }
+  if (!text.includes('-----BEGIN CERTIFICATE-----')) {
+    throw new Error(`[AS] SUVEREN_DB_CA_FILE (${caFile}) is empty or holds no PEM certificate.`);
+  }
+  return text;
+}
+
+/** Exported for start-up validation (config.ts) and tests. Throws on a bad setting. */
+export function validateDbTlsSettings(): void {
+  const { caFile } = dbTlsSettings();
+  if (caFile) readCaFile(caFile);
+}
+
 /** Exported for the migration-lock regression test, which builds its own Pools against a throwaway database. */
 export function buildPoolConfig(connectionString: string): PoolConfig {
   const url = new URL(connectionString);
+  const { mode, caFile } = dbTlsSettings();
   const local = isLocalHost(url.hostname);
   url.searchParams.delete('sslmode');
+  // pg lets URL parameters override the `ssl` object below, so a self-hosted operator's `ssl=...`,
+  // `sslrootcert=...` etc. would silently replace the TLS rules this function sets (SUVEREN_DB_TLS /
+  // SUVEREN_DB_CA_FILE are the only way to choose them). Hosted keeps exactly its old behaviour:
+  // only `sslmode` is removed (production's URL is ours, and `channel_binding` is never touched).
+  if (process.env.SUVEREN_EDITION === 'self-hosted') {
+    for (const p of ['ssl', 'sslrootcert', 'sslcert', 'sslkey', 'sslnegotiation']) url.searchParams.delete(p);
+  }
+  let ssl: PoolConfig['ssl'];
+  if (mode === 'off') {
+    ssl = undefined;
+  } else if (caFile) {
+    // A company CA is an explicit request to verify, also for a local host.
+    ssl = { rejectUnauthorized: true, ca: readCaFile(caFile) };
+  } else {
+    ssl = local ? undefined : { rejectUnauthorized: true };
+  }
   return {
     connectionString: url.toString(),
-    ssl: local ? undefined : { rejectUnauthorized: true },
+    ssl,
     // Bound every wait so a stuck query or a dead socket (Neon suspends idle
     // computes and drops connections) surfaces as a normal 5xx instead of
     // hanging the request forever.
@@ -179,7 +241,15 @@ const migratedKey = Symbol.for('suveren-as-migrated');
 
 function migrationFiles(): string[] {
   const dir = migrationsDir();
-  return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort() : [];
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort() : [];
+  // A missing or empty folder would start the server on an empty database
+  // without a word. In production that is an image/build mistake: refuse.
+  // (Vercel is exempt and behaves exactly as before: it traces the folder into the deployment, so the
+  // check is not needed there, and there is no other migration step.)
+  if (files.length === 0 && process.env.NODE_ENV === 'production' && !process.env.VERCEL) {
+    throw new Error(`[AS] No migration files found in ${dir}. The image or working directory is wrong; refusing to start on an empty database.`);
+  }
+  return files;
 }
 
 /** True if every file in `files` already has a row in schema_migrations. Treats a missing table (fresh DB) as "not applied". */

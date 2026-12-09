@@ -11,6 +11,14 @@
  * to import from packages/shared, so the app builds without it).
  */
 export const SITE_URL = (() => {
+  // Self-hosted: SUVEREN_PUBLIC_URL, a run-time setting read only on the server. NEXT_PUBLIC_SITE_URL is
+  // NOT used here: Next inlines it into the build, so one image could never take each company's address.
+  // validateConfig refuses to start without SUVEREN_PUBLIC_URL; the localhost placeholder only keeps
+  // `next build` and local runs importable. Never suveren.ai.
+  if (process.env.SUVEREN_EDITION === 'self-hosted') {
+    const own = process.env.SUVEREN_PUBLIC_URL;
+    return own ? own.replace(/\/$/, '') : 'http://localhost:4100';
+  }
   const explicit = process.env.NEXT_PUBLIC_SITE_URL;
   if (explicit) return explicit.replace(/\/$/, '');
   if (process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_URL) {

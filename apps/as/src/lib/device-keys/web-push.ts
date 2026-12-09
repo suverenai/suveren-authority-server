@@ -9,6 +9,7 @@
  * The AS's VAPID key is a P-256 private scalar (32 bytes, base64url) in `SUVEREN_VAPID_PRIVATE_KEY`. It is never
  * logged and never leaves this module except as the public key. Without it, push is off (`vapidKeys()` is null).
  */
+import { readFileSync } from 'node:fs';
 import { createCipheriv, createDecipheriv, createECDH, createPrivateKey, hkdfSync, randomBytes, sign, type KeyObject } from 'node:crypto';
 
 const b64u = (b: Uint8Array): string => Buffer.from(b).toString('base64url');
@@ -114,9 +115,24 @@ export interface VapidKeys {
   privateKey: KeyObject;
 }
 
-/** The AS's VAPID key from the environment; null when it is not set or not a valid P-256 scalar. Never logs the value. */
-export function vapidKeys(env: NodeJS.ProcessEnv = process.env): VapidKeys | null {
-  const raw = env.SUVEREN_VAPID_PRIVATE_KEY?.trim();
+/**
+ * The AS's VAPID key from SUVEREN_VAPID_PRIVATE_KEY or, as a secret-store mount, SUVEREN_VAPID_PRIVATE_KEY_FILE
+ * (same pattern as SUVEREN_SIGNING_KEY_FILE); null when neither is set or the key is not a valid P-256 scalar.
+ * Setting both, or naming a file that cannot be read, throws: an install problem, not a reason to turn push off
+ * silently. Never logs the value.
+ */
+export function vapidKeys(env: Record<string, string | undefined> = process.env): VapidKeys | null {
+  const inline = env.SUVEREN_VAPID_PRIVATE_KEY?.trim();
+  const file = env.SUVEREN_VAPID_PRIVATE_KEY_FILE?.trim();
+  if (inline && file) throw new Error('[AS] Set only one of SUVEREN_VAPID_PRIVATE_KEY and SUVEREN_VAPID_PRIVATE_KEY_FILE, not both.');
+  let raw = inline;
+  if (file) {
+    try {
+      raw = readFileSync(file, 'utf8').trim();
+    } catch (err) {
+      throw new Error(`[AS] Could not read SUVEREN_VAPID_PRIVATE_KEY_FILE (${file}): ${(err as NodeJS.ErrnoException).code ?? 'read error'}`);
+    }
+  }
   if (!raw) return null;
   try {
     const d = fromB64u(raw);
