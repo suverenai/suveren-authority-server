@@ -18,7 +18,7 @@ import { getDb } from '../db';
 import { getUserById, type User } from '../users';
 import { hashEnrolmentCode } from './chain-store';
 import { refuse } from './errors';
-import { SITE_URL } from '../config';
+import { SITE_URL, isSelfHosted } from '../config';
 import { applyDueResets } from './identity-reset';
 
 export const ENROLMENT_CODE_TTL = 10 * 60; // seconds
@@ -61,9 +61,20 @@ export async function issueEnrolmentCode(userId: string): Promise<{ code: string
  */
 export function refuseCrossSite(request: NextRequest): void {
   const site = request.headers.get('sec-fetch-site');
-  if (site && site !== 'same-origin') refuse(403, 'CROSS_SITE', 'this must be sent from suveren.ai itself');
+  if (site && site !== 'same-origin') refuse(403, 'CROSS_SITE', crossSiteText());
   const origin = request.headers.get('origin');
-  if (origin && !ownOrigins(request).includes(origin)) refuse(403, 'CROSS_SITE', 'this must be sent from suveren.ai itself');
+  if (origin && !ownOrigins(request).includes(origin)) refuse(403, 'CROSS_SITE', crossSiteText());
+}
+
+/**
+ * The CROSS_SITE refusal text. The account holder sees it as is on the passkey page. Hosted: unchanged. Self-hosted
+ * (approved 2026-12-10): names the one address that works, because a proxy set-up that differs from
+ * SUVEREN_PUBLIC_URL is the likely cause there.
+ */
+export function crossSiteText(): string {
+  return isSelfHosted
+    ? `Request refused. Open this page at ${SITE_URL} and try again. If it happens again, contact your administrator.`
+    : 'this must be sent from suveren.ai itself';
 }
 
 /**

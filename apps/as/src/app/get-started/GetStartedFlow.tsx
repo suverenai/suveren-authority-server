@@ -5,20 +5,13 @@ import { ApiKeyReveal } from '@/components/ApiKeyReveal';
 import { RegisterPanel } from '../register/RegisterPanel';
 import { t } from '@/shared/i18n';
 import { InstallPlatforms, itPageUrl, GATEWAY_RELEASES_URL, type InstallMethod } from '@/shared/components/RegisterDoors';
+import { installCommand } from './install-commands';
 
 /** The two command-line ways (the Windows installer has no command or prerequisite). */
 type DevMethod = Exclude<InstallMethod, 'windows'>;
 
 const WINDOWS_IT_GUIDE_URL = 'https://github.com/suverenai/suveren-gateway/blob/main/docs/windows-it-guide.md';
 
-// Re-entrant Docker command: clears any previous container (by name or
-// by port) before starting. Safe on first install AND on re-install.
-const DOCKER_CMD =
-  'docker rm -f suveren-gateway 2>/dev/null; docker ps -q --filter publish=7400 --filter publish=7430 | xargs -r docker rm -f; docker pull ghcr.io/suverenai/suveren-gateway:latest && docker run -d --name suveren-gateway -p 127.0.0.1:7400:3000 -p 127.0.0.1:7430:3030 -v $HOME/.suveren:/app/data ghcr.io/suverenai/suveren-gateway';
-const NPM_CMD =
-  'npm install -g @suveren/gateway && suveren-gateway start --detach';
-
-const COMMANDS: Record<DevMethod, string> = { npm: NPM_CMD, docker: DOCKER_CMD };
 const VERSION_CHECK: Record<DevMethod, string> = {
   npm: 'node --version',
   docker: 'docker --version',
@@ -86,10 +79,11 @@ interface Props {
    * Self-hosted (doc/self-hosted-as.md §3): this component is only ever
    * reached logged-in in that edition (the page-level redirect handles
    * logged-out visitors) — default false keeps every existing caller
-   * (master) byte-identical. The only thing this changes: the Step 1
-   * heading, which otherwise literally says "Register for a demo" even
-   * though a self-hosted admin is already signed in and never registered
-   * through this flow at all.
+   * (master) byte-identical. It changes: the Step 1 heading, which
+   * otherwise literally says "Register for a demo" even though a
+   * self-hosted admin is already signed in and never registered through
+   * this flow at all; and the link to Suveren's IT page in Step 2, which
+   * is not shown.
    */
   isSelfHosted?: boolean;
   /**
@@ -99,6 +93,11 @@ interface Props {
   connectFlow?: boolean;
   /** The signed-in person's email, named in the Connect step. */
   userEmail?: string | null;
+  /**
+   * Self-hosted: this Authority Server's public address (SITE_URL), put into the install commands so the gateway
+   * connects here and not to suveren.ai. Default null keeps the hosted commands byte-identical.
+   */
+  asUrl?: string | null;
 }
 
 function StepNumber({ number, state }: { number: number; state: 'active' | 'completed' | 'locked' }) {
@@ -126,7 +125,7 @@ function StepNumber({ number, state }: { number: number; state: 'active' | 'comp
   );
 }
 
-export function GetStartedFlow({ userName, hasApiKey, registrationForm, isLoggedIn, allowRegistration, isSelfHosted = false, connectFlow = false, userEmail = null }: Props) {
+export function GetStartedFlow({ userName, hasApiKey, registrationForm, isLoggedIn, allowRegistration, isSelfHosted = false, connectFlow = false, userEmail = null, asUrl = null }: Props) {
   // Step 2: which install method the user picked + whether they've
   // confirmed its prerequisite is in place.
   const [installMethod, setInstallMethod] = useState<InstallMethod | null>(null);
@@ -214,7 +213,8 @@ export function GetStartedFlow({ userName, hasApiKey, registrationForm, isLogged
               <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.55, marginBottom: 0 }}>
                 One installer puts the Gateway on the computer where your AI works.
               </p>
-              <a className="reg-more" href={itPageUrl('en')}>What the Gateway is and what it does →</a>
+              {/* Suveren's own IT page describes the hosted offer; a company's own server does not link to it. */}
+              {!isSelfHosted && <a className="reg-more" href={itPageUrl('en')}>What the Gateway is and what it does →</a>}
 
               {/* The wrapper above already dims and blocks this step until step 1 is done. */}
               <div style={{ marginBottom: '1rem' }}>
@@ -350,12 +350,12 @@ export function GetStartedFlow({ userName, hasApiKey, registrationForm, isLogged
 
                   <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'stretch', marginBottom: '1rem' }}>
                     <pre style={{ flex: 1, marginBottom: 0 }}>
-                      <code>{COMMANDS[installMethod]}</code>
+                      <code>{installCommand(installMethod, asUrl)}</code>
                     </pre>
                     <button
                       type="button"
                       className="btn btn-primary"
-                      onClick={() => { navigator.clipboard.writeText(COMMANDS[installMethod]); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
+                      onClick={() => { navigator.clipboard.writeText(installCommand(installMethod, asUrl)); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
                       style={{ borderRadius: '0 var(--radius) var(--radius) 0', alignSelf: 'stretch', padding: '0 1rem', whiteSpace: 'nowrap' }}
                     >
                       {copied ? 'Copied!' : 'Copy'}

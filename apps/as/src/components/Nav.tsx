@@ -3,6 +3,7 @@ import { NavView } from '@/shared/components/NavView';
 import { getBrand } from '@/shared/brand';
 import { validateSession } from '@/lib/session';
 import { getUserById } from '@/lib/users';
+import { isSelfHosted } from '@/lib/config';
 import type { Lang } from '@/shared/i18n';
 
 /**
@@ -27,5 +28,5 @@ export async function Nav({
     }
   }
 
-  return <NavView lang={lang} context={context} hasSession={hasSession} firstName={firstName} brand={brand} />;
+  return <NavView lang={lang} context={context} hasSession={hasSession} firstName={firstName} brand={brand} isSelfHosted={isSelfHosted} />;
 }
