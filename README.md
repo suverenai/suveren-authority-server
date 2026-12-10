@@ -12,6 +12,78 @@
 
 This is Suveren's Authority Server. It signs the mandates people give and a ticket for each action before it runs. It comes in two editions. The self-hosted edition runs at your company, from a Docker image and the install kit in `deploy/compose/`. The hosted edition runs at suveren.ai and is for testing only.
 
+## The two editions
+
+One setting chooses the edition: `SUVEREN_EDITION`. Both run the same code.
+
+| `SUVEREN_EDITION` | Edition | How it differs |
+|---|---|---|
+| `master`, or not set | Hosted, at suveren.ai | Anyone can sign up. Without an invite code, an administrator lets them in from a waitlist. Profiles are read live from GitHub (`hap-profiles`). Tickets are signed in the name `suveren.ai`. |
+| `self-hosted` | At your company | No public registration and no waitlist. Profiles come from the copy inside the image (`apps/as/bundled-profiles/`). Tickets are signed in your company's name (`SUVEREN_ISSUER_NAME`). Search engines are told not to index it. |
+
+The self-hosted edition also checks its settings and applies database migrations before it accepts
+requests. It refuses to start when a setting is missing, for example `SUVEREN_PUBLIC_URL`,
+`SUVEREN_ISSUER_NAME` or `SUVEREN_TRUSTED_PROXY`; the message lists every missing setting. It also
+refuses a database that is newer than the image. A scheduler inside the server does the cleanup
+jobs once a minute.
+
+## Self-hosting: the Docker image and the install kit
+
+The `Dockerfile` in this repository builds one image. It holds the Authority Server (port 3000) and
+the phone approval app (port 3001). There is no public registry address for the image yet. Build it
+from this repository:
+
+```bash
+docker build -t suveren-authority-server:<version> .
+```
+
+To install it on a Linux server, use the install kit in `deploy/compose/`. It runs the server, its
+Postgres database, a TLS proxy and a nightly backup with Docker Compose. Follow
+[deploy/compose/README.md](deploy/compose/README.md) step by step. The kit is still a draft: read
+its open items first. Today the image does not start in the kit, because the phone app is built
+from a gateway version that cannot be pointed at your server yet.
+
+## The `suveren-as` command
+
+The image has a command for the operator. Run it inside the container:
+`docker compose exec as suveren-as <command>`.
+
+| Command | What it does |
+|---|---|
+| `migrate` | Applies the database migrations that are still pending, and lists them. |
+| `schema-status` | Shows how many migrations the database has and how many the image has. Changes nothing. |
+| `create-admin --email <email> [--name <name>]` | Creates an administrator and prints its API key once. Then add the printed id to `ADMIN_USER_IDS` and recreate the container. |
+| `key-fingerprint` | Prints the fingerprint of the signing key. A gateway shows the same fingerprint when it connects. |
+| `generate-signing-key <path>` | Writes a new signing key file. Never overwrites a file. |
+| `generate-vapid-key <path>` | Writes a new key file for push notifications. Never overwrites a file. |
+| `push-check` | Tests whether the push services can be reached, through the proxy if one is set. |
+
+There is no backup command. Use Postgres's own tools, as the install kit's README shows.
+
+## Which version is running
+
+`GET /api/health` answers with the version, for example `"version": "0.3.0"`. It is the version
+in `apps/as/package.json`; each release is tagged `vX.Y.Z` in this repository. The answer also says
+whether the database and the signing key work. The self-hosted edition adds how many migrations are
+applied. No login is needed.
+
+## Connect a gateway to a self-hosted server
+
+A gateway connects to suveren.ai unless you tell it otherwise. On each computer, before the
+gateway's first sign-in:
+
+```bash
+suveren-gateway config set as-url https://as.company.example
+suveren-gateway config set ca-file /path/to/company-root-ca.pem   # only if your company CA signed the certificate
+suveren-gateway restart
+```
+
+Then sign in on the gateway page. Its Authority Server card shows a **Key fingerprint**. Compare it
+with `suveren-as key-fingerprint` over a second channel, for example a phone call. A gateway that
+was already signed in to another Authority Server locks after the change and must sign in again.
+IT can also set the address centrally; see the gateway's
+[managed settings](https://github.com/suverenai/suveren-gateway/blob/main/docs/managed-settings.md).
+
 ## Repository layout
 
 An npm-workspaces repo with one app, `apps/as`. The marketing site is the
@@ -24,6 +96,31 @@ without `WEB_ORIGIN` (self-hosted) unmatched paths return 404.
 | `apps/as/` | This app — the Authority Server: signing, mandates, teams, tickets, the dashboard/admin UI, `/api/**`. Needs Postgres (`SUVEREN_DB_URL`) and the signing key. |
 | `docs/` | Internal engineering docs — `api.md`, `architecture.md` (+ its checker `check-architecture.mjs`), `data-model.md`. |
 | `scripts/` | `check-boundaries.mjs` (workspace import rules), `personal-name-scan.mjs`, `selfhost-image-check.sh` and `selfhost-kit-check.sh` at the repo root; `apps/as/scripts/` has the AS's own one-off maintenance scripts (below). |
+
+## Local development
+
+You need Node 22 and a Postgres database (version 16 or newer).
+
+```bash
+npm ci                                         # from the repository root
+cp apps/as/.env.local.example apps/as/.env.local
+# in apps/as/.env.local, set SUVEREN_DB_URL=postgres://user:password@localhost:5432/suveren_as
+npm run dev                                    # http://localhost:4100
+```
+
+The server creates its tables on the first request. Without `SP_PRIVATE_KEY` it makes a new
+signing key at every start, so nothing it signed stays valid after a restart. Set a fixed key in
+`.env.local` when you need that.
+
+Checks, as CI runs them: `npm run typecheck`, `npm run lint:hooks`, `npm test`,
+`node docs/check-architecture.mjs`. `npm test` creates a throwaway database on the Postgres in
+`SUVEREN_TEST_DB_ADMIN_URL` (default `postgres://postgres:suveren_test@localhost:55432/postgres`)
+and deletes it afterwards.
+
+## Deploying the hosted edition
+
+A push to `main` deploys the hosted edition at suveren.ai. Work on a branch and open a pull request.
+Merge only what is ready for production.
 
 ---
 
@@ -95,25 +192,29 @@ this repo). Neither goes into
 
 ## Maintenance scripts
 
-Run from this directory with credentials pulled into `.env.local`
-(`vercel env pull .env.local` — the scripts read `SUVEREN_DB_URL` through
-`@next/env`). Every script is dry-run by default.
+One-off scripts for the operator, in `apps/as/scripts/`. Run them from `apps/as` with
+`npx tsx scripts/<name>.ts`. They work on the database in `SUVEREN_DB_URL`: set it in the shell,
+or in `apps/as/.env.local`, which most of them read. Check which database it points at before you
+run a script that writes.
 
-| Script | When to run |
-|---|---|
-| `apps/as/scripts/migrate-team-approvers.ts` | **Before deploying the AS build that carries the team approver gate.** The gate refuses a team ceremony unless the caller is a configured approver for that profile, and teams created earlier have no approver config — deploying first locks them out. Dry run reports every (group, profile) pair that has authorizations plus who would be refused; `--apply` backfills `approvers` with the group admin only (never removes anyone, idempotent). Non-admins who granted before stay refused by design and are listed so the admin can re-add them. |
-| `apps/as/scripts/migrate-upstash-to-postgres.ts` | **Ran once, at the Redis → Postgres cutover (done).** Reads every key from the source Redis (read-only token) and writes it into Postgres; `--dry-run` reports counts per key kind, `--apply` writes (idempotent — safe to re-run), `--verify` re-checks counts and samples records after. See docs/data-model.md for the key → table mapping. |
-
-`apps/as/scripts/purge-legacy-identity.ts` purged a Redis keyspace (pre-v0.6
-fingerprint identity) that never existed in Postgres — retired, refuses to
-run; kept only for its pure `isGuarded`/`runPurge` logic and that test. The
-other one-off Redis-era tools this section used to list (`audit-data.ts`,
-`purge-v04.ts`) were deleted outright when the store moved to Postgres —
-they read the store directly and had no correct behavior left to keep.
+| Script | What it does | Writes? |
+|---|---|---|
+| `create-admin.ts --email <email> [--name <name>]` | Creates an administrator and prints its API key once. The `suveren-as create-admin` command in the image does the same. | Yes |
+| `count-live-mandates.ts` | Counts the live mandates per person and profile. Reads every mandate: not for production. | No |
+| `sync-bundled-profiles.ts [--source <hap-profiles checkout>]` | Refreshes the profile copy in `apps/as/bundled-profiles/` from a `hap-profiles` checkout, before a release. | Files only |
+| `backfill-api-key-retire.ts` | Retires the API key of every account that has a device chain and a passkey, after the switch `SUVEREN_API_KEY_RETIRE` is on. Prints counts only. | With `--apply` |
+| `pe8-strip-proposal-plaintext.ts` | Removes readable proposal content from finished proposals written before content was encrypted. | With `--apply` |
+| `ws5-end-mixed-personal.ts` | For each account that is in a team, revokes its Personal mandates and rejects its pending Personal proposals. Written for the change to "Personal or one team". | With `--apply` |
+| `migrate-team-approvers.ts` | Gives existing teams an approver list, so the team approver check does not lock them out. Written for the deploy that brought that check (done); idempotent. | With `--apply` |
+| `migrate-upstash-to-postgres.ts` | Copied the data from Redis into Postgres, once, at the move to Postgres (done). See `docs/data-model.md`. | With `--apply` |
+| `purge-legacy-identity.ts` | Retired; refuses to run. Kept only for the logic its test covers. | No |
+| `test-attest-route.ts`, `test-personal-group.ts` | Old manual checks. They no longer run: one calls the retired `/api/as/attest`, the other needs the in-memory store, which is gone. The unit tests cover both. | No |
+| `build-runtime.mjs` | Not a maintenance script: builds the self-hosted start-up code and the `suveren-as` command for the Docker image. | Build output |
 
 ```bash
-npx tsx apps/as/scripts/migrate-team-approvers.ts            # dry run
-npx tsx apps/as/scripts/migrate-team-approvers.ts --apply    # write
+cd apps/as
+npx tsx scripts/migrate-team-approvers.ts            # dry run
+npx tsx scripts/migrate-team-approvers.ts --apply    # write
 ```
 
 ---
