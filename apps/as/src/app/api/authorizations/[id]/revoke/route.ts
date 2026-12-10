@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
-import { requireAuth, AuthError, forbiddenResponse, authErrorOr401 } from '@/lib/auth';
+import { requireAuth, AuthError, forbiddenResponse, authErrorOr401, type AuthResult } from '@/lib/auth';
+import { deviceKeysEnabled } from '@/lib/device-keys/flag';
+import { accountHasChain } from '@/lib/device-keys/mandate-grants';
 import { getGroup } from '@/lib/groups-store';
 import {
   isValidAuthorizationId,
@@ -8,6 +10,21 @@ import {
   getAuthzRevocation,
   revokeAuthorization,
 } from '@/lib/authz-store';
+
+const DEVICE_SESSION_REQUIRED_MESSAGE =
+  'This account uses device keys: end the mandate in your Suveren Gateway, or sign in here with your passkey.';
+
+/**
+ * May this caller revoke, as far as how it signed in goes? With device keys on and a device chain on the caller's
+ * account: only a device session (a gateway signed in with its device key) or a dashboard session opened by passkey.
+ * An API key, or a session it opened, is refused. Accounts without a chain, and the switch off: always true (unchanged).
+ */
+async function signedInStrongly(auth: AuthResult): Promise<boolean> {
+  if (!deviceKeysEnabled()) return true;
+  if (auth.authMode === 'device') return true;
+  if (auth.authMode === 'session' && auth.sessionKind === 'browser' && auth.openedBy === 'passkey') return true;
+  return !(await accountHasChain(auth.userId));
+}
 
 /**
  * Revoke an authorization by its per-ceremony id.
@@ -28,6 +45,9 @@ export async function POST(
 
   try {
     const auth = await requireAuth(request);
+    if (!(await signedInStrongly(auth))) {
+      return forbiddenResponse(DEVICE_SESSION_REQUIRED_MESSAGE);
+    }
 
     if (!isValidAuthorizationId(params.id)) {
       return NextResponse.json(
