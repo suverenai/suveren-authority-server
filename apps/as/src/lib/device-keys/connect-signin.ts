@@ -112,7 +112,7 @@ import { getDb, type Executor } from '../db';
 import { callerKey, rateLimit } from '../rate-limit';
 import { ALLOW_REGISTRATION } from '../config';
 import { generateKeyBearingDid, getUserByEmailCaseInsensitive, getUserById, type User } from '../users';
-import { createPersonalWorkspace } from '../groups-store';
+import { provisionWorkspace } from '../company-team';
 import { addToWaitlistIfAbsent, getWaitlistEntry, tryConsumeInviteCode } from '../registration-store';
 import { sendConnectSigninEmail } from '../email';
 import {
@@ -431,7 +431,7 @@ async function accountIn(
     if (winner) return { user: winner };
     return refuse(409, 'REQUEST_USED', 'please try again');
   }
-  await createPersonalWorkspace(id, displayName, trx);
+  await provisionWorkspace(id, displayName, trx);
   if (followGate && invite && !(await tryConsumeInviteCode(invite, email, trx))) {
     refuse(403, 'INVITE_INVALID', 'invalid or expired invite code');
   }

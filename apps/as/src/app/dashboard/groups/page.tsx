@@ -4,6 +4,10 @@ import { ensureInit } from '@/lib/init';
 import { validateSession } from '@/lib/session';
 import { getUserById } from '@/lib/users';
 import { getUserGroups, getGroupMember, getActiveTeamMembership } from '@/lib/groups-store';
+import { isSelfHosted } from '@/lib/config';
+
+// DRAFT(team-only) T8: wording awaiting owner approval (temp/open-items-2026-12-10/selfhost-team-only-design.md).
+const TEAM_ONLY_NO_TEAM = 'You are not in the team. Your administrator adds you.';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,7 +45,8 @@ export default async function GroupsPage() {
       <div className="page-header">
         <div className="flex items-center" style={{ justifyContent: 'space-between' }}>
           <h1>My Teams</h1>
-          {!activeTeam && (
+          {/* Self-hosted: accounts are team only — no creating or joining a team. */}
+          {!activeTeam && !isSelfHosted && (
             <div className="flex gap-1">
               <Link href="/dashboard/groups/join" className="btn btn-secondary btn-sm">
                 Join Team
@@ -54,8 +59,8 @@ export default async function GroupsPage() {
         </div>
       </div>
 
-      {/* Singleton notice */}
-      {activeTeam && (
+      {/* Singleton notice (not self-hosted: there is no other team and no leaving) */}
+      {activeTeam && !isSelfHosted && (
         <div className="alert alert-warning" style={{ marginBottom: '1rem' }}>
           You are in{' '}
           <Link href={`/dashboard/groups/${activeTeam.group.id}`} style={{ fontWeight: 600 }}>
@@ -65,7 +70,9 @@ export default async function GroupsPage() {
         </div>
       )}
 
-      {sorted.length === 0 ? (
+      {sorted.length === 0 && isSelfHosted ? (
+        <p className="text-secondary">{TEAM_ONLY_NO_TEAM}</p>
+      ) : sorted.length === 0 ? (
         <p className="text-secondary">
           You are not a member of any teams.{' '}
           <Link href="/dashboard/groups/new">Create one</Link> or{' '}

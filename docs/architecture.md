@@ -469,6 +469,20 @@ MOVES it.
   ends its Personal mandates/proposals via the same `applyMemberSideEffects`
   path. `--dry-run` (default) reports counts per account (userId only);
   `--apply` writes. Idempotent.
+- **Self-hosted: accounts are team only** (owner decision 2026-12-10). With
+  `SUVEREN_EDITION=self-hosted` no Personal workspace is ever created.
+  `src/lib/company-team.ts`: `provisionWorkspace` is what every account-making
+  path calls (master: `createPersonalWorkspace`, unchanged; self-hosted:
+  `joinCompanyTeam`). The company team is the oldest non-personal group (no
+  column, no migration); `joinCompanyTeam` creates it, named `ISSUER_NAME`,
+  with the first account as its team admin, under a transaction advisory lock,
+  and adds every later account as a member. `suveren-as create-admin` passes
+  it to `createAdmin` (`scripts/create-admin.ts`) as `placeAccount`, and adds
+  an existing account with no workspace (made by an older image) to the team
+  without a new key. `POST /api/groups`, `POST /api/groups/:id/leave`,
+  `POST /api/teams/:id/leave` and `DELETE /api/groups/:id` refuse with
+  `TEAM_ONLY` there; the dashboard hides create/join/leave/invite/delete. No
+  response shape a gateway reads changes; a gateway sees no `isPersonal` group.
 
 ---
 

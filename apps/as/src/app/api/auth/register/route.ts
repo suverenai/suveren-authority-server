@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
 import { maybeSweepExpired } from '@/lib/housekeeping';
 import { getUserByEmail, registerUser, generateApiKey } from '@/lib/users';
-import { createPersonalWorkspace } from '@/lib/groups-store';
+import { provisionWorkspace } from '@/lib/company-team';
 import {
   createPendingRegistration,
   getPendingTokenByEmail,
@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'This email is already registered.' }, { status: 409 });
       }
       const { user } = await registerUser(name, normalizedEmail);
-      await createPersonalWorkspace(user.id, user.name);
+      await provisionWorkspace(user.id, user.name);
       const plainApiKey = await generateApiKey(user.id);
       return NextResponse.json({
         user: { id: user.id, name: user.name, email: user.email, did: user.did },

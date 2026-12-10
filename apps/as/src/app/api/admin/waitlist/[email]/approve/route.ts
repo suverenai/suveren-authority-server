@@ -3,7 +3,7 @@ import { ensureInit } from '@/lib/init';
 import { requireAdmin, AuthError, authErrorOr401 } from '@/lib/auth';
 import { getWaitlistEntry, updateWaitlistEntry, createLoginToken } from '@/lib/registration-store';
 import { registerUser } from '@/lib/users';
-import { createPersonalWorkspace } from '@/lib/groups-store';
+import { provisionWorkspace } from '@/lib/company-team';
 import { sendWelcomeEmail } from '@/lib/email';
 import { sql } from 'kysely';
 import { getDb } from '@/lib/db';
@@ -53,7 +53,7 @@ export async function POST(
 
   // Create user account (plainApiKey is not stored, only shown via login link)
   const { user } = await registerUser(entry.name, email);
-  await createPersonalWorkspace(user.id, user.name);
+  await provisionWorkspace(user.id, user.name);
 
   // Update waitlist entry
   await updateWaitlistEntry(email, {

@@ -18,7 +18,7 @@ import { assertNoUnknownMigrations, readSchemaState } from '../lib/schema-guard'
 import { getPublicKeyHex } from '../lib/keys';
 import { vapidKeys } from '../lib/device-keys/web-push';
 import { pushFetch, selectProxyUrl } from '../lib/device-keys/push-dispatch';
-import { createAdmin } from '../../scripts/create-admin';
+import { createAdmin, teamLine } from '../../scripts/create-admin';
 
 export interface CliIo {
   out: (line: string) => void;
@@ -108,16 +108,27 @@ async function cmdCreateAdmin(args: string[], io: CliIo): Promise<number> {
     return 1;
   }
   const { getUserByEmail, registerUser, generateApiKey } = await import('../lib/users');
-  const r = await createAdmin(name, email, { getUserByEmail, registerUser, generateApiKey });
+  const { isSelfHosted } = await import('../lib/config');
+  // Self-hosted: accounts are team only — every account goes into the company team (lib/company-team.ts).
+  const team = isSelfHosted ? await import('../lib/company-team') : null;
+  const r = await createAdmin(name, email, {
+    getUserByEmail, registerUser, generateApiKey,
+    ...(team ? { placeAccount: (id: string) => team.joinCompanyTeam(id), hasAnyWorkspace: (id: string) => team.hasAnyWorkspace(id) } : {}),
+  });
   if (!r.ok) {
     io.err(r.message);
     return 1;
+  }
+  if (r.repaired) {
+    io.out(r.message);
+    return 0;
   }
   const current = (process.env.ADMIN_USER_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   const next = [...current, r.userId!].join(',');
   io.out('Admin account created.');
   io.out(`  User id:  ${r.userId}`);
   io.out(`  API key:  ${r.apiKey}`);
+  if (r.team) io.out(`  ${teamLine(r.team)}`);
   io.out('The API key is shown once and cannot be recovered; store it now.');
   io.out('Admin rights are not stored in the database: this server reads the list of admins from the environment variable ADMIN_USER_IDS.');
   io.out('Set it in the container environment (for example in the Compose file), then recreate the container:');
