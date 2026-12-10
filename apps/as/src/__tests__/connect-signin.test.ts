@@ -1,5 +1,5 @@
 /**
- * Email sign-in for Connect (device-keys plan 20.18, DEC-56, DEC-57), through the
+ * Email sign-in for Connect, through the
  * real route handlers and a real Postgres. Only the mail transport is observed
  * (the console provider's `send` is wrapped to read the message): there is no
  * inbox to read.
@@ -105,7 +105,7 @@ class Browser {
   }
   /**
    * Like completeRaw, plus a name and a fresh invite code, so that an address with no account yet gets
-   * one under today's registration rules (DEC-67, DEC-68). A known address ignores both.
+   * one under today's registration rules. A known address ignores both.
    */
   async complete(body: Record<string, unknown>, headers: Record<string, string> = {}) {
     return this.completeRaw({ name: 'Test Person', invite_code: await freshInvite(), ...body }, headers);
@@ -179,7 +179,7 @@ describe('Connect email sign-in: start', () => {
     const [ma, mb] = mails.slice(-2);
     expect(ma.subject).toBe(mb.subject);
     expect(ma.text.replace(/https?:\/\/\S+|\d{6}/g, '')).toBe(mb.text.replace(/https?:\/\/\S+|\d{6}/g, ''));
-    // DEC-57: no account until the link is used.
+    // No account until the link is used.
     expect(await userCount(unknown)).toBe(0);
   });
 
@@ -312,7 +312,7 @@ describe('Connect email sign-in: the link', () => {
     expect(gw.status).toBe(201);
     const redeemed = await gw.json();
     expect(redeemed.account.email).toBe(email);
-    // DEC-93: the account's id, so a gateway with no account key binds its vault to it.
+    // The account's id, so a gateway with no account key binds its vault to it.
     const [row] = (await sql<{ id: string }>`select id from users where email = ${email}`.execute(getDb())).rows;
     expect(redeemed.account.id).toBe(row.id);
   });
@@ -475,7 +475,7 @@ describe('Connect email sign-in: the account (DEC-57)', () => {
     expect(await errCode(r)).toBe('ACCOUNT_SUSPENDED');
     expect(await sessionKinds(user.id)).not.toContain(CONNECT_SESSION_KIND);
 
-    // A waitlist entry in ANY state refuses an unknown address (today's registration rules, DEC-67).
+    // A waitlist entry in ANY state refuses an unknown address (today's registration rules).
     for (const status of ['rejected', 'pending', 'approved']) {
       const declined = uniqueEmail();
       await sql`insert into waitlist_entries (email, name, email_verified_at, status) values (${declined}, 'No', ${Date.now()}, ${status})`.execute(getDb());

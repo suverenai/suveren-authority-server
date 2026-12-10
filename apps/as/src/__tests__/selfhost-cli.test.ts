@@ -1,5 +1,5 @@
 /**
- * `suveren-as` commands (step 5). Real Postgres (a database of its own per test), real files in a temp folder,
+ * `suveren-as` commands. Real Postgres (a database of its own per test), real files in a temp folder,
  * real local HTTP servers for push-check. The output of every key command is checked for leaked key material.
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';

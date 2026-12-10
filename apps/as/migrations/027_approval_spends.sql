@@ -1,4 +1,4 @@
--- 027_approval_spends.sql — device keys, step 6 (AS side): one approved proposal, one mandate creation.
+-- 027_approval_spends.sql — device keys (AS side): one approved proposal, one mandate creation.
 --
 -- Additive. Written only by the spend routes, which answer 404 unless SUVEREN_DEVICE_KEYS=on.
 -- One row per proposal (the primary key is the atomic claim). `key_id` is the device (computer) that

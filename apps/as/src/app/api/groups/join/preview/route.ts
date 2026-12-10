@@ -16,8 +16,7 @@ import { summarizePersonalEnding } from '@/lib/active-workspace';
 export const dynamic = 'force-dynamic';
 
 /**
- * GET /api/groups/join/preview?inviteCode=… — WS0 (work-plan
- * "Added 2026-10-11"). What the join screen shows BEFORE asking "Ask to
+ * GET /api/groups/join/preview?inviteCode=…. What the join screen shows BEFORE asking "Ask to
  * join": no state change, just what joining would end for the caller.
  *
  * 200 { groupId, groupName, admin: { name }, personalMandates: [...], pendingPersonalProposals: n }

@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 type Ctx = { params: { id: string } | Promise<{ id: string }> };
 
 /**
- * POST /api/teams/:id/leave — { leave, sig } (DEC-73): the member's own signed exit, any active device of the member,
+ * POST /api/teams/:id/leave — { leave, sig }: the member's own signed exit, any active device of the member,
  * signature only (a check is refused). The AS ends the membership at once and carries the leave in `GET .../trust`
  * (`leaves`) so that gateways can apply it before the admin signs the next list. The admin cannot leave.
  * 201 { hash, list_version } · 200 same leave again · 409 ADMIN_CANNOT_LEAVE · 409 LIST_VERSION_AHEAD { head }.

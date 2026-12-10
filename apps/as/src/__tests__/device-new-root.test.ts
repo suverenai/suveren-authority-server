@@ -1,6 +1,6 @@
 /**
- * Device keys, build step 16 (AS side): a new root DID without the recovery code
- * (device-keys plan 10, 6.2, 20.1 item 4; DEC-21, DEC-33, DEC-35, DEC-41), against a
+ * Device keys: a new root DID without the recovery code
+ * against a
  * real Postgres through the real route handlers. The application clock is moved with
  * fake Date (setTimeout and friends stay real).
  *
@@ -399,7 +399,7 @@ async function withdraw(id: string, admin: Admin | null, headers: Hdr = {}): Pro
 }
 
 /**
- * Step 13: a chain account's mandate stands on a device grant. These tests are about the new root DID, not about grants, and
+ * A chain account's mandate stands on a device grant. These tests are about the new root DID, not about grants, and
  * they start from a mandate issued the way a released gateway issues one, so the "before" steps run as before the chain existed (its root DID emptied for the call).
  */
 async function legacy<T>(userId: string, fn: () => Promise<T>): Promise<T> {
@@ -439,7 +439,7 @@ describe('request a new root DID', () => {
     expect(Math.abs(request.requested_at - t0)).toBeLessThan(5);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ userId: user.id, kind: 'requested', resetId: request.id, effectiveAt: request.effective_at, accountEmail: user.email });
-    // DEC-33: the person hears of it by email too, with when it takes effect and how to cancel.
+    // The person hears of it by email too, with when it takes effect and how to cancel.
     const reqMails = mails.filter((m) => m.subject === 'Suveren - someone asked for a new identity for your account');
     expect(reqMails).toHaveLength(1);
     expect(reqMails[0].to).toBe(user.email);
@@ -1295,7 +1295,7 @@ describe('through the real /api/as/mandate and approvers routes', () => {
     expect([before.status, decodeMandateBlob((await before.json()).blob).payload.version]).toEqual([201, '0.8']);
 
     await resetTakesEffect(alice.user.id);
-    // the account key no longer signs anything (DEC-52): the old gateway session is gone too
+    // the account key no longer signs anything: the old gateway session is gone too
     const keyRefused = await mandateReq(alice.apiKey, mandateBody(profile, alice.group.id, root.did, { charge_max: 10 }));
     expect(keyRefused.status).toBe(401);
     // the person comes back through the email link
@@ -1307,8 +1307,8 @@ describe('through the real /api/as/mandate and approvers routes', () => {
     expect([stale.status, await errCode(stale)]).toEqual([403, 'DID_MISMATCH']);
     const now = (await userRow(alice.user.id)).did;
     expect(now).not.toBe(root.did);
-    // Step 13: an account that gave up its root DID has no chain until a new set-up, and an email link alone
-    // does not make a mandate for it (plan 4.4: no server-made mandates for an account with a device identity).
+    // An account that gave up its root DID has no chain until a new set-up, and an email link alone
+    // does not make a mandate for it (no server-made mandates for an account with a device identity).
     const refused = await post(now);
     expect([refused.status, await errCode(refused)]).toEqual([403, 'MANDATE_GRANT_REQUIRED']);
   });
@@ -1333,7 +1333,7 @@ describe('through the real /api/as/mandate and approvers routes', () => {
     const proposalId = proposed.body.id ?? proposed.body.proposal?.id ?? proposed.body.proposal_id;
     expect(proposalId).toBeTruthy();
     expect((await sql<{ status: string }>`select status from proposals where id = ${proposalId}`.execute(getDb())).rows[0].status).toBe('pending');
-    // Step 17: the proposal holds encrypted content (as a chain gateway sends it) and the account has a dashboard passkey.
+    // Retention: the proposal holds encrypted content (as a chain gateway sends it) and the account has a dashboard passkey.
     await sql`update proposals set content_ciphertext = 'Y2lwaGVy', content_keys = '{"x":{"ct":"a","enc":"b"}}'::jsonb, content_device_keys = '{"k":{"ct":"a","enc":"b"}}'::jsonb, content_context = 'Y3R4' where id = ${proposalId}`.execute(getDb());
     await sql`insert into passkeys (credential_id, user_id, kind, origin, public_key, sign_count, registered_by_key_id, created_at) values ('cred-reset', ${alice.user.id}, 'dashboard', 'https://suveren.ai', 'pk', 0, 'some-key', ${nowSec()})`.execute(getDb());
 
@@ -1708,14 +1708,14 @@ describe('the ticket and proposal routes after a new root DID', () => {
     const refused = await post(await link());
     expect([refused.status, await errCode(refused)]).toEqual([403, 'OWNER_IDENTITY_CHANGED']);
     await giveChain(alice.user.id);
-    // With a chain again, an email-link session alone changes nothing (step 17, DEC-15): refused before the mandate is read.
+    // With a chain again, an email-link session alone changes nothing: refused before the mandate is read.
     expect(await errCode(await post(await link()))).toBe('EMAIL_LINK_READ_ONLY');
     // A session that may write meets the same second line.
     expect(await errCode(await post({ cookie: `hap-session=${await createSession(alice.user.id, 'browser')}` }))).toBe('OWNER_IDENTITY_CHANGED');
   });
 });
 
-// ── DEC-62: a team admin who replaced their own root DID ─────────────────────
+// ── A team admin who replaced their own root DID ─────────────────────
 
 describe('DEC-62: a team admin with a new root DID is re-confirmed', () => {
   /** A team whose admin took a new root DID (taken effect, new chain), with a member who could become admin. */

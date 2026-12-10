@@ -1,5 +1,5 @@
 /**
- * First-admin bootstrap (doc/self-hosted-as.md §6, install step 4).
+ * First-admin bootstrap (a step of a self-hosted install).
  *
  * Admins are `ADMIN_USER_IDS` — an env var this AS already reads (auth.ts
  * `requireAdmin`). There is no separate admin-role storage to create (the

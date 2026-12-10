@@ -1,5 +1,5 @@
 /**
- * The phone approval app's Authority Server routes, stage D1 (device-keys plan 3.2 rule 2a, 4.3, 6.2; step 11).
+ * The phone approval app's Authority Server routes.
  * Real handlers, real Postgres, real chains (hap-core 0.16.0), a real P-256 passkey and real WebAuthn-shaped
  * registrations and assertions; nothing is mocked.
  *
@@ -56,7 +56,7 @@ async function enrolmentCode(userId: string): Promise<string> {
   return (await res.json()).code;
 }
 
-/** A person whose chain a phone joined: a computer made the identity (phone-first setup is off, DEC-83) and admitted the phone. */
+/** A person whose chain a phone joined: a computer made the identity (phone-first setup is off) and admitted the phone. */
 interface PhonePerson { userId: string; root: Root; first: Device; phone: Phone; g: ChainEntry; tip: ChainEntry; head: { seq: number; hash: string }; token: string; bearer: Record<string, string> }
 
 /** The computer admits `phone` through a pairing id, the way the app does. Returns the stored `add`. */

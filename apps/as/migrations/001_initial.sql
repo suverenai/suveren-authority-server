@@ -1,4 +1,4 @@
--- 001_initial.sql — Redis → Postgres move (work-plan, "Added 2026-09-29", step 3).
+-- 001_initial.sql — Redis → Postgres move.
 --
 -- See docs/data-model.md for the full Redis-key → table mapping this schema
 -- replaces. Timestamps are epoch seconds (bigint) or epoch milliseconds,

@@ -17,7 +17,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-// apps/as/src/__tests__ → apps/as → apps → suveren-as → docs (workspace shell, split-plan Commit B)
+// apps/as/src/__tests__ → apps/as → apps → suveren-as → docs (workspace shell)
 const CHECKER = join(HERE, '..', '..', '..', '..', 'docs', 'check-architecture.mjs');
 
 describe('docs/architecture.md', () => {

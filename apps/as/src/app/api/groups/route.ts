@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Missing required field: name' }, { status: 400 });
     }
 
-    // Phase 1: singleton-team enforcement — one active team per user.
+    // Singleton-team enforcement — one active team per user.
     const existing = await getActiveTeamMembership(auth.userId);
     if (existing) {
       return NextResponse.json(
@@ -67,10 +67,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Follow-up (coordinator review, after WS0-WS2): creating a team
+    // Creating a team
     // supersedes any pending request to join a DIFFERENT team. Deleting the
     // stale request (rather than refusing team creation) is the simpler of
-    // the two options the brief named — it needs no new error code or UI
+    // the two options — it needs no new error code or UI
     // handling for what is a rare race, and the creator's own more
     // definitive action is a reasonable thing to let win silently. A no-op
     // when there is no pending request.
@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
 
     const { group, inviteCode } = await createGroup(name, auth.userId);
 
-    // Decision 3: creating a team moves the creator too — their own
+    // Creating a team moves the creator too — their own
     // Personal mandates are revoked (kept as history) and their Personal
     // pending proposals are rejected. Same mechanism as the join-confirm
     // path (api/groups/[id]/requests/[userId]/route.ts).

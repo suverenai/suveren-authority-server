@@ -1,15 +1,15 @@
 /**
  * Shared validation for the `outcome`/`note` fields on both proposal-rejection
- * routes (RJ1, 2026-10-11, docs/work-plan.md "Reject or ask for a change").
+ * routes.
  *
- * Rules (binding — see temp/briefs/rj-reject-brief.md "Contract → AS"):
+ * Rules (binding):
  *   - `outcome` defaults to `rejected` when omitted.
  *   - `note` is allowed only alongside `change_needed`, where it is REQUIRED
  *     and must be 1-500 chars after trimming.
  *   - Any other combination (a note on `rejected`/`replaced`, or an unknown
  *     outcome value) is a 400 with the canonical error envelope.
  *
- * PE1 (temp/briefs/pe1-encryption-brief.md, G5): a `change_needed` note may
+ * a `change_needed` note may
  * instead be sent as `note_encrypted: { ciphertext, keys }` — encrypted by
  * the deciding gateway for the submitter + mandate owner, since the AS must
  * not read it either. Exactly one of `note`/`note_encrypted` is accepted;

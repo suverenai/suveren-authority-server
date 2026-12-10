@@ -1,9 +1,9 @@
 /**
- * WS5 migration script — work-plan "Added 2026-10-11 — an account is
- * Personal OR in one team", step WS5 (`scripts/ws5-end-mixed-personal.ts`).
+ * Migration script that ends every mixed account's Personal mandates and
+ * proposals — an account is Personal OR in one team (`scripts/ws5-end-mixed-personal.ts`).
  *
  * This closes the gap for accounts that were ALREADY active in a team
- * before Personal-pause existed (decision 3's side effects only fire going
+ * before Personal-pause existed (the join side effects only fire going
  * forward, at the moment of joining/creating). What matters here: it finds
  * every such mixed account, ends exactly their Personal mandates/proposals
  * (never a team's), dry-run changes nothing, and a second --apply run is a

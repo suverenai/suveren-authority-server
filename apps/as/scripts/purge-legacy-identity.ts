@@ -45,7 +45,7 @@
  */
 
 /**
- * RETIRED by the Redis → Postgres move (work-plan step 3): the legacy
+ * RETIRED by the Redis → Postgres move: the legacy
  * fingerprint keyspace this script purged never existed in Postgres — it was
  * dead weight even on Redis (see the file header) and nothing carried it
  * forward. `cli()` below now refuses to run rather than pretending to

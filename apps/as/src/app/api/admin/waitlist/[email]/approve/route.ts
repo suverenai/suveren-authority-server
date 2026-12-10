@@ -4,7 +4,7 @@ import { requireAdmin, AuthError, authErrorOr401 } from '@/lib/auth';
 import { getWaitlistEntry, updateWaitlistEntry, createLoginToken } from '@/lib/registration-store';
 import { registerUser } from '@/lib/users';
 import { provisionWorkspace } from '@/lib/company-team';
-import { sendWelcomeEmail } from '@/lib/email';
+import { sendWelcomeEmail, WELCOME_MAIL_FAILED } from '@/lib/email';
 import { sql } from 'kysely';
 import { getDb } from '@/lib/db';
 
@@ -64,7 +64,14 @@ export async function POST(
 
   // Generate one-time login token and send welcome email
   const loginToken = await createLoginToken(user.id);
-  await sendWelcomeEmail({ email, name: entry.name }, loginToken);
+  try {
+    await sendWelcomeEmail({ email, name: entry.name }, loginToken);
+  } catch (err) {
+    // The account exists and the entry is approved; only the mail failed (was a bare 500). The admin can
+    // send the login again from the Users page. The reason stays in the server log (message only).
+    console.error('[waitlist-approve] welcome email send failed:', err instanceof Error ? err.message : 'error');
+    return NextResponse.json({ error: WELCOME_MAIL_FAILED, userId: user.id }, { status: 502 });
+  }
 
   return NextResponse.json({
     message: `Approved ${email}`,

@@ -1,5 +1,5 @@
 /**
- * Phase 6 — per-action approval/rejection routes.
+ * Per-action approval/rejection routes.
  *
  * Covers:
  *   - POST /api/proposals/[id]/approve — first approver records approval

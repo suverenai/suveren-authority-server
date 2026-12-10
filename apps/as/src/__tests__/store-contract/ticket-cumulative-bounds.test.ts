@@ -11,8 +11,8 @@
  * I/O between the consumption read and the insert (signing is synchronous), so
  * the critical section cannot interleave and the parallel tests pass without
  * any lock. They prove the contract only once the store does real I/O — i.e.
- * against Postgres, where they are the acceptance test named in work-plan
- * step 3 ("N parallel tickets vs cap N-1 → exactly one refused"). (On Redis
+ * against Postgres, where they are the acceptance test of the Postgres
+ * move ("N parallel tickets vs cap N-1 → exactly one refused"). (On Redis
  * today the same section is NOT atomic — there are network round-trips between
  * read and write.)
  *

@@ -44,7 +44,7 @@ export default async function GetStartedPage({
     }
   }
 
-  // Self-hosted (doc/self-hosted-as.md §3): the LEFT column of this page is
+  // Self-hosted: the LEFT column of this page is
   // suveren.ai's demo-onboarding flow ("Request a demo", "Access to
   // Suveren starts with a 30-minute demo…", RegisterForm variant="ai") — a
   // self-hosted admin is created by create-admin.ts and signs in directly,

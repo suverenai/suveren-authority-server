@@ -1,7 +1,7 @@
 /**
  * authz-store — per-ceremony identity conformance (in-memory path).
  *
- * Pins the store-level guarantees from doc/authorization-identity-design.md:
+ * Pins the store-level guarantees of the authorization-identity design:
  * NX create (first-write-wins), content-hash idempotency matching, twins with
  * identical bounds coexisting as distinct records, live-only attestation
  * reads, and PERMANENT revocation (second revoke returns the original entry;

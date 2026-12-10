@@ -1,5 +1,5 @@
 /**
- * The recovery hand-off, AS side (device-keys plan 10, DEC-15, DEC-37; build step 7), against a
+ * The recovery hand-off, AS side, against a
  * real Postgres through the real route handlers. The contract is the gateway's
  * `device-recovery-contract.ts`: lookup, stage, authorise (page + form), redeem.
  *
@@ -1496,7 +1496,7 @@ describe('hard edges', () => {
   });
 });
 
-// ─── the phone (`return: "app"`, stage D3, DEC-85) ───────────────────────────────────────
+// ─── the phone (`return: "app"`) ───────────────────────────────────────
 
 describe('a phone replaces the recovery code: stage with return "app", confirm on the mailed link page', () => {
   /**
@@ -1615,7 +1615,7 @@ describe('a phone replaces the recovery code: stage with return "app", confirm o
     // The new root is in force: the old code finds nothing.
     expect((await lookupRoute.POST(jreq('/api/devices/recovery/chain', await lookupBody(newer)))).status).toBe(200);
     expect((await lookupRoute.POST(jreq('/api/devices/recovery/chain', await lookupBody(root)))).status).toBe(404);
-    // A second press (double tap, reload, a retry after a lost answer) appends nothing more and says what is true: done (M2).
+    // A second press (double tap, reload, a retry after a lost answer) appends nothing more and says what is true: done.
     const again = await appPress(session, recoveryCsrfToken(session, idHashOf(handoff_id)));
     expect(again.status).toBe(200);
     expect(await again.text()).toContain('Go back to the Suveren app');

@@ -7,7 +7,7 @@
  * differ (`PROPOSAL_MISMATCH`), or when the proposal belongs to a different
  * authorization (`PROPOSAL_MANDATE_MISMATCH`).
  *
- * PE1 (temp/briefs/pe1-encryption-brief.md): the args check is now BY
+ * the args check is now BY
  * FINGERPRINT (`CONTENT_MISMATCH`, never `PROPOSAL_MISMATCH`) — the AS
  * matches on `computeToolArgsContentHash(toolArgs)` rather than deep-equal,
  * since an encrypted proposal's `toolArgs` isn't readable here at all. This

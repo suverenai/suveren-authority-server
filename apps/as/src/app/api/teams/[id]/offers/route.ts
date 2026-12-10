@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 type Ctx = { params: { id: string } | Promise<{ id: string }> };
 
 /**
- * GET /api/teams/:id/offers — what the admin's gateway offers to sign (DEC-73, 20.21.4 "leave and disable", 20.21.3
+ * GET /api/teams/:id/offers — what the admin's gateway offers to sign (leave and disable,
  * re-sign): `{ head, admin_did, admin_gone, remove: [{ did, name, user_id, reason: left|removed|not_member }],
  * replace: [{ old_did, new_did, name, user_id, anchored }], resign: { signer_key_id } | null }`. Computed from what the
  * AS holds, never stored. The admin gets all of it; an active member only `{ head, admin_did, admin_gone }`.

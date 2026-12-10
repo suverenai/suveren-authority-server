@@ -1,5 +1,5 @@
 /**
- * Device keys, step 13 (plan 4.4, 6.3): an account WITHOUT a device chain is issued mandates, tickets
+ * Device keys: an account WITHOUT a device chain is issued mandates, tickets
  * and proposals exactly as before, with the flag off and on.
  *
  * The scenario runs POST /api/as/mandate (personal, team with promotion, v0.7, v0.8, refusals), the

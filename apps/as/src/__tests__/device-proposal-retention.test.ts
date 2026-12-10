@@ -1,5 +1,5 @@
 /**
- * Retention of proposal content (device-keys plan section 5, DEC-22; build step 17). Real Postgres, real store
+ * Retention of proposal content. Real Postgres, real store
  * functions; nothing mocked. The AS never reads the ciphertext, so it is random bytes here.
  *
  * With the switch on: content goes when a proposal ends (ticket issued, refused, rejected, withdrawn, expired);
@@ -175,7 +175,7 @@ describe('retention, switch on', () => {
   it('the backstop clears ALL content of any non-waiting proposal: a committed one with a note-free row, an executed one, a refused one (M1)', async () => {
     const committed = await newProposal();
     await store.casCommitDomain(committed.id, 'owner', 'u-owner');
-    // A row whose content survived its ending (e.g. written before step 17): the backstop still clears it.
+    // A row whose content survived its ending (e.g. written before retention existed): the backstop still clears it.
     const refused = await newProposal();
     await store.casCommitDomain(refused.id, 'owner', 'u-owner');
     process.env.SUVEREN_DEVICE_KEYS = 'off';

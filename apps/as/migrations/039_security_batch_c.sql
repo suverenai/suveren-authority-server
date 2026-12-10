@@ -1,4 +1,4 @@
--- 039_security_batch_c.sql — security plan, Batch C. Additive only.
+-- 039_security_batch_c.sql — security fixes, batch C. Additive only.
 --
 -- proposals.submitted_by: the account whose request created the proposal (C7). `created_by` is
 -- what released gateways send (the mandate owner, also from a teammate's gateway); this is the

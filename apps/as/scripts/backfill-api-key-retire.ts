@@ -1,5 +1,5 @@
 /**
- * Backfill for API key retirement (temp/api-key-retire-plan.md, 2d). Marks `users.api_key_retired_at` for every
+ * Backfill for API key retirement. Marks `users.api_key_retired_at` for every
  * account that has a device chain AND a dashboard passkey and is not marked yet. Run once after deploy, once the
  * switch SUVEREN_API_KEY_RETIRE is on. Never touches `api_key_hash`; to undo one account, set the column to null.
  *

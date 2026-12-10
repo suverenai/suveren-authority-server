@@ -7,7 +7,7 @@
  * The code paths are uniform — there is no "personal mode" carve-out in
  * authorization checks.
  *
- * Phase 1 additions:
+ * Additions:
  *   GroupMember.status — 'active' | 'disabled'; legacy records without the field default to 'active'.
  *   Singleton-team invariant — at most one non-personal group per user, enforced at create/join.
  */
@@ -24,9 +24,11 @@ export interface Group {
   inviteExpiresAt: number | null;
   createdAt: number;
   /**
-   * true for auto-provisioned personal workspaces. UI-only signal —
-   * security and authorization code MUST NOT branch on this flag.
-   * Authorization always runs through group membership + domain holding.
+   * true for auto-provisioned personal workspaces. Authorization code MUST
+   * NOT branch on this flag: it always runs through group membership +
+   * domain holding. The one exception is creating membership: a personal
+   * workspace has exactly one member, so no invite code resolves to it and
+   * addMemberDirect refuses it.
    */
   isPersonal?: boolean;
   /**
@@ -49,11 +51,11 @@ export interface GroupMember {
   domains: string[];
   joinedAt: number;
   /**
-   * Phase 1: soft-disable. Legacy records without this field are treated as 'active'.
+   * Soft-disable. Legacy records without this field are treated as 'active'.
    * 'disabled' members cannot use the group until reactivated by the admin.
    */
   status?: 'active' | 'disabled';
-  /** Epoch seconds at which the member was disabled (Phase 1). */
+  /** Epoch seconds at which the member was disabled. */
   disabledAt?: number;
   /** 'self' when the member left voluntarily; userId of the admin who disabled them otherwise. */
   disabledBy?: string;
@@ -236,7 +238,7 @@ export async function joinGroup(inviteCode: string, userId: string): Promise<{ g
  * Add `userId` to `groupId` directly (no invite-code resolution). Idempotent:
  * an existing member is returned unchanged.
  *
- * WS0 (work-plan "Added 2026-10-11"): this is what actually creates
+ * This is what actually creates
  * membership — `joinGroup` (above) still goes through an invite code, but
  * the confirm step of a join REQUEST (`POST /api/groups/:id/requests/:userId`)
  * already knows the group id and must not depend on the invite code the
@@ -246,6 +248,15 @@ export async function joinGroup(inviteCode: string, userId: string): Promise<{ g
 export async function addMemberDirect(groupId: string, userId: string): Promise<GroupMember> {
   const existing = await getGroupMember(groupId, userId);
   if (existing) return existing;
+
+  // A personal workspace has exactly one member, its owner (created with it in
+  // createPersonalWorkspace). Nobody else is ever added.
+  const { rows: personal } = await sql<{ is_personal: boolean }>`
+    select is_personal from groups where id = ${groupId}
+  `.execute(getDb());
+  if (personal[0]?.is_personal) {
+    throw new Error('addMemberDirect: a personal workspace has exactly one member');
+  }
 
   const now = Math.floor(Date.now() / 1000);
   // P4.6: new team members default domains to [userId] so the field is non-empty.
@@ -279,16 +290,20 @@ export async function getGroupMembers(groupId: string): Promise<GroupMember[]> {
 }
 
 /**
- * Phase 1: Resolve a group ID from an invite code without side effects.
- * Returns null if the code is not found.
+ * Resolve a group ID from an invite code without side effects.
+ * Returns null if the code is not found. A personal workspace's code never
+ * resolves: nobody joins a personal workspace, and the caller answers exactly
+ * as for an unknown code, so a personal code's existence is not revealed.
  */
 export async function resolveInviteCode(inviteCode: string): Promise<string | null> {
-  const { rows } = await sql<{ id: string }>`select id from groups where invite_code = ${inviteCode}`.execute(getDb());
+  const { rows } = await sql<{ id: string }>`
+    select id from groups where invite_code = ${inviteCode} and is_personal = false
+  `.execute(getDb());
   return rows[0]?.id ?? null;
 }
 
 /**
- * Phase 1: Return the single non-personal team the user currently has an ACTIVE
+ * Return the single non-personal team the user currently has an ACTIVE
  * membership in, or null if none. Personal groups are excluded.
  */
 export async function getActiveTeamMembership(
@@ -318,7 +333,7 @@ export async function getActiveTeamMembership(
 }
 
 /**
- * Phase 1: Soft-disable a member (set status → 'disabled').
+ * Soft-disable a member (set status → 'disabled').
  * Returns null if the member does not exist.
  */
 export async function disableMember(groupId: string, userId: string, disabledBy: string): Promise<GroupMember | null> {
@@ -332,7 +347,7 @@ export async function disableMember(groupId: string, userId: string, disabledBy:
 }
 
 /**
- * Phase 1: Reactivate a disabled member (set status → 'active').
+ * Reactivate a disabled member (set status → 'active').
  * Returns null if the member does not exist.
  */
 export async function reactivateMember(groupId: string, userId: string): Promise<GroupMember | null> {
@@ -345,7 +360,7 @@ export async function reactivateMember(groupId: string, userId: string): Promise
 }
 
 /**
- * Phase 1: Transfer admin ownership of a group.
+ * Transfer admin ownership of a group.
  * Returns the updated group, or null if the group does not exist.
  */
 export async function transferAdmin(groupId: string, newAdminUserId: string): Promise<Group | null> {

@@ -1,4 +1,4 @@
--- 026_mandate_issuances.sql — device keys, step 13 (AS side), review round: which version of a
+-- 026_mandate_issuances.sql — device keys, mandate grants (AS side): which version of a
 -- mandate the AS actually issued, and under which authorization.
 --
 -- Additive. A mandate of an account with a device chain stands on the grant of the version that was

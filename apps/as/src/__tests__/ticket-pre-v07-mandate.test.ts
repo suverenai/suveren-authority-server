@@ -1,5 +1,5 @@
 /**
- * v0.7 wire switch — decided constraint (CLAUDE.md / phase1-brief): no
+ * v0.7 wire switch — decided constraint: no
  * verification path for pre-0.7 mandates. A mandate that was signed under
  * the old vocabulary (attestation_id, context_hash, resolved_owners — none
  * of which hap-core v0.7 round-trips) must be refused at ticket time with

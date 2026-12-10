@@ -1,5 +1,5 @@
 /**
- * create-admin.ts — first-admin bootstrap (doc/self-hosted-as.md §6).
+ * create-admin.ts — first-admin bootstrap.
  * The refusal case (email already registered) matters more than the happy
  * path: rerunning the installer's bootstrap step must not silently mint a
  * second account under the same email.

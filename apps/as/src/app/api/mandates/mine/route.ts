@@ -88,7 +88,7 @@ export async function GET(request: NextRequest) {
 
     const rows = results.filter((r): r is NonNullable<typeof r> => r !== null);
 
-    // WS2 (ws-brief, work-plan "Added 2026-10-11"): a gateway only lists the
+    // A gateway only lists the
     // account's ACTIVE workspace (its active team, else Personal) — not
     // every group it has ever attested a mandate under. Browser/history
     // views that need the full history go through a different surface (not

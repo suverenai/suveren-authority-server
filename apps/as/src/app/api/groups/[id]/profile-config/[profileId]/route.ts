@@ -16,7 +16,7 @@ import { resolveProfile } from '@/lib/profiles-store';
 
 /**
  * Team settings offer only a HARD limit for a cumulative bound, for every
- * protocol version (DEC-71). v0.7 signing still promotes a stored 'approval'
+ * protocol version. v0.7 signing still promotes a stored 'approval'
  * on such a bound for v0.7-only requests; the settings no longer create new ones.
  *
  * resolveProfile returns undefined both for an unknown id and when the profile
@@ -121,7 +121,7 @@ export async function GET(
  * Admin-only. Set or replace the profile config for this group+profile.
  * Replaces the old PUT /api/groups/:id/limits write path.
  *
- * Body (TR5/TR6): {
+ * Body: {
  *   approvers: string[];
  *   grantors?: 'all' | string[];      // default: approvers (unchanged behaviour)
  *   approvals?: number;               // default: 1 ("one approval is enough")

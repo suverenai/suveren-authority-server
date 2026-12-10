@@ -1,5 +1,5 @@
 /**
- * Approval from any own device, AS side (design 20.21.6, step 6): committed lookup, decisions,
+ * Approval from any own device, AS side: committed lookup, decisions,
  * spend / release. Real handlers, real Postgres, real chain; nothing mocked.
  */
 import { describe, it, expect } from 'vitest';
@@ -115,8 +115,8 @@ interface World {
 }
 
 /**
- * These worlds issue the mandate BEFORE the account gets a chain (so it is a legacy mandate, which step 13 refuses to
- * stand for a chain account: plan 4.4). The tests here are about decisions, not grants, so a proposal under that
+ * These worlds issue the mandate BEFORE the account gets a chain (so it is a legacy mandate, which the AS refuses to
+ * stand for a chain account). The tests here are about decisions, not grants, so a proposal under that
  * mandate is filed as a released gateway would have, before the chain; the decision routes run on the chain account.
  */
 async function proposeUnderLegacyMandate(...args: Parameters<typeof propose>) {

@@ -1,7 +1,7 @@
 /**
  * Shared i18n — the subset of src/lib/i18n.ts's dictionary actually looked up
  * by components that live in src/shared/ (NavView via Nav/WebNav, RegisterForm).
- * Split from src/lib/i18n.ts per split-plan §3.
+ * Split from src/lib/i18n.ts.
  *
  * Deviation from the plan's literal key list: the plan names SHARED_T as
  * "nav.*, all form.*, reg.company, reg.phone, reg.size*, close.email,

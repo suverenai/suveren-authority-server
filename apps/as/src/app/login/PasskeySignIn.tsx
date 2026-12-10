@@ -1,6 +1,6 @@
 'use client';
 
-/** Dashboard sign-in by passkey (device-keys plan 6.4; step 17). Shown only with SUVEREN_DEVICE_KEYS=on. Texts: DRAFT. */
+/** Dashboard sign-in by passkey. Shown only with SUVEREN_DEVICE_KEYS=on. Texts: DRAFT. */
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PASSKEY_TEXTS as T } from '@/lib/device-keys/passkey-texts';

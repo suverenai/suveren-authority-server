@@ -1,6 +1,6 @@
 /**
- * The emails the account gets when its device list changes (device-keys plan 20.17 "every add is announced by
- * email and on every other device"; 6.2 "a root-signed entry: the AS then notifies"; DEC-33: an old device can
+ * The emails the account gets when its device list changes ("every add is announced by
+ * email and on every other device"; "a root-signed entry: the AS then notifies"; an old device can
  * cancel a request for a new identity, so the person must hear of it).
  *
  * ALL DRAFT: the words are the maintainer's to confirm (O19). No secret, no code, no link that acts: a mail only

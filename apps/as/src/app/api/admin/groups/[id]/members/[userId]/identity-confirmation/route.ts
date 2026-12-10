@@ -7,7 +7,7 @@ import { requireBrowserAdmin } from '@/lib/device-keys/admin-session';
 import { proposeSupportConfirmation, withdrawSupportConfirmation } from '@/lib/device-keys/member-confirmation';
 
 /**
- * Suveren support confirms a TEAM ADMIN's new root DID, the safety net of DEC-62 (C), in two steps
+ * Suveren support confirms a TEAM ADMIN's new root DID, the safety net, in two steps
  * by two different staff admins, with `browser` dashboard sessions only (no email-link session,
  * API key or device session) and cross-site refused, as for the override of a new root DID.
  *

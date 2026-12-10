@@ -1,5 +1,5 @@
 /**
- * The phone app's own address (device-keys plan 3.2 rule 2a, DEC-2: `https://approve.suveren.ai`).
+ * The phone app's own address (hosted: `https://approve.suveren.ai`).
  *
  * Read per request from `SUVEREN_APP_ORIGIN` (no default: an Authority Server that was not told the
  * address admits no phone, rather than guessing one). Scheme and host only, no path. `http` is accepted
@@ -39,7 +39,7 @@ export function parseAppOrigin(raw: string | undefined): AppAddress | null {
  * "production" into the built server, so a built AS (`next start`: the e2e suite, Rehearsal lanes) never saw the
  * development value. A built AS on a test lane therefore opts in at runtime with `SUVEREN_ALLOW_HTTP_LOCAL_ORIGINS=1`;
  * the opt-in is ignored on a deployment that declares itself production with `SUVEREN_DEPLOYMENT=production` — a
- * provider-neutral setting (DEC-108; it replaced a hosting provider's own environment variable). Set it on every
+ * provider-neutral setting (it replaced a hosting provider's own environment variable). Set it on every
  * production Authority Server (suveren.ai and self-hosted ones) as defence in depth: the opt-in is never set there
  * anyway, so production behaves exactly as before.
  */

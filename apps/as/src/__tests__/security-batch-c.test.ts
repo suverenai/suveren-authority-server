@@ -1,5 +1,5 @@
 /**
- * Security plan, Batch C (Authority Server): one named test per item, through the real route handlers and a real
+ * Security fixes, batch C (Authority Server): one named test per item, through the real route handlers and a real
  * Postgres. Auth, group membership and profile loading are stubbed the way review-above-cap-bypass.test.ts does it.
  *
  * Everything runs on a MADE-UP profile and action types (`bk@0.1`: book / remove / hold), so a name written into
