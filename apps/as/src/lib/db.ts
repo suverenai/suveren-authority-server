@@ -4,8 +4,8 @@
  *
  * One setting: SUVEREN_DB_URL (a postgres:// connection string). There is no
  * in-memory fallback — the AS requires a real Postgres to run, in dev, in
- * tests, and in production alike. (The unrelated SUVEREN_ALLOW_EPHEMERAL
- * guard in keys.ts, for the Ed25519 SIGNING key, is untouched by this file.)
+ * tests, and in production alike. (The signing-key guard in keys.ts is
+ * separate and untouched by this file.)
  *
  * TLS: `sslmode=require` in a connection string does NOT verify the server
  * certificate — the `pg` driver docs call this out explicitly. For any

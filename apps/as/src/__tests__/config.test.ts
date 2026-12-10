@@ -78,21 +78,40 @@ describe('config.ts — validateConfig() fails closed in production', () => {
     }
   });
 
-  it('the SUVEREN_ALLOW_EPHEMERAL escape hatch bypasses the signing-key check', async () => {
+  it('SUVEREN_ALLOW_EPHEMERAL=1 does not bypass the signing-key check, and the refusal says so without printing a key', async () => {
     baseProdEnv();
     vi.stubEnv('SP_PRIVATE_KEY', '');
+    vi.stubEnv('SUVEREN_ALLOW_EPHEMERAL', '1');
+    const { validateConfig } = await import('../lib/config');
+    let message = '';
+    try { validateConfig(); } catch (err) { message = (err as Error).message; }
+    expect(message).toMatch(/No signing key: set SP_PRIVATE_KEY or SUVEREN_SIGNING_KEY_FILE/);
+    expect(message).toMatch(/generate-signing-key/);
+    expect(message).toMatch(/SUVEREN_ALLOW_EPHEMERAL is set but is not accepted in production/);
+  });
+
+  it('a real signing key starts normally even if SUVEREN_ALLOW_EPHEMERAL=1 is left set', async () => {
+    baseProdEnv();
     vi.stubEnv('SUVEREN_ALLOW_EPHEMERAL', '1');
     const { validateConfig } = await import('../lib/config');
     expect(() => validateConfig()).not.toThrow();
   });
 
+  it('a refusal never prints the configured signing key', async () => {
+    baseProdEnv();
+    vi.stubEnv('SUVEREN_DB_URL', '');
+    const { validateConfig } = await import('../lib/config');
+    let message = '';
+    try { validateConfig(); } catch (err) { message = (err as Error).message; }
+    expect(message).toMatch(/No durable store/);
+    expect(message).not.toContain('aa'.repeat(32));
+  });
+
   /**
    * lib/db.ts has no in-memory fallback at all (work-plan step 3: Redis →
-   * Postgres) — unlike the signing key (an ephemeral keypair is a real,
-   * if throwaway, substitute), there is no equivalent "ephemeral store" to
-   * fall back to, so SUVEREN_ALLOW_EPHEMERAL must not silence this one.
+   * Postgres), so SUVEREN_ALLOW_EPHEMERAL must not silence this one either.
    */
-  it('the SUVEREN_ALLOW_EPHEMERAL escape hatch does NOT bypass the store check', async () => {
+  it('SUVEREN_ALLOW_EPHEMERAL=1 does not bypass the store check', async () => {
     baseProdEnv();
     vi.stubEnv('SUVEREN_DB_URL', '');
     vi.stubEnv('SUVEREN_ALLOW_EPHEMERAL', '1');

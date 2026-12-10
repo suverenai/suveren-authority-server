@@ -30,6 +30,8 @@ export interface Session {
   expiresAt: number;
   /** The cookie session's kind ('browser', 'email-link' or 'gateway'); set by validateSession. */
   kind?: string;
+  /** How the cookie session was opened; null for a session made before migration 037. Set by validateSession. */
+  openedBy?: SessionOpenedBy | null;
 }
 
 /** How a cookie session was opened (sessions.opened_by, migration 037). */
@@ -97,7 +99,8 @@ export async function validateSession(token: string): Promise<Session | null> {
 
   if (await keyOpenedSessionRefused(row.user_id, row.kind, row.opened_by)) return null;
 
-  return { userId: row.user_id, createdAt: row.created_at, expiresAt: row.expires_at, kind: row.kind };
+  const openedBy = row.opened_by === 'apikey' || row.opened_by === 'passkey' || row.opened_by === 'email-link' ? row.opened_by : null;
+  return { userId: row.user_id, createdAt: row.created_at, expiresAt: row.expires_at, kind: row.kind, openedBy };
 }
 
 /**

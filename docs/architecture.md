@@ -90,7 +90,7 @@ Follow the reference before you answer.
 |---|---|
 | `src/app/api/as/mandate/route.ts` | **The authority ceremony** (v0.7; moved from `src/app/api/as/attest/route.ts`, which now answers 410). Validation → identity gate → cap enforcement → sign → atomic NX store |
 | `src/app/api/as/ticket/route.ts` | **Ticket issuance** (v0.7; moved from `src/app/api/as/receipt/route.ts`, which now answers 410). `checkBound` dispatches on `boundType`; windowed consumption enforced here |
-| `src/lib/bound-selection.ts` | `selectBound` — which bounds govern which action (`appliesTo`, else the name convention) |
+| `src/lib/bound-selection.ts` | `selectBound` — which bounds govern which action (`appliesTo`; none declared = every action type; never the field name) |
 | `src/lib/bound-check.ts` | `checkBound` — enforce one bound (per-transaction, cumulative sum/count, enum) against windowed consumption and the execution context. Shared by the ticket route (all bounds) and the proposal route (cumulative only), so both refuse with the same code and message |
 | `src/lib/proposal-mandate-state.ts` | `mandateEndedFor`, `withMandateEnded` — is the mandate behind a waiting proposal revoked or expired? The commit and approve routes use it to close the proposal as `refused`; the read routes add `mandateEnded` so a card and the AI know before anyone presses Approve |
 | `src/lib/proposal-room.ts` | `findNoRoomRefusal` — is there room today in the cumulative bounds that govern this action? Called when a proposal is created, so a proposal that could never be ticketed is refused at once (`CUMULATIVE_LIMIT_EXCEEDED`) instead of dying at the ticket |
@@ -536,9 +536,11 @@ Honest gaps. Do not infer these from the map — verify them.
   list scoping fix in §3.4 — so this is no longer an honest gap for that
   file; it is for the two still-unread ones.)
 - **`read_daily_max` is enforced nowhere** and marked `enforced: false`.
-- **Ephemeral-key hazard:** `SUVEREN_ALLOW_EPHEMERAL=1` overrides the
-  fail-closed guard even in production, where multi-process servers may sign
-  with one key and serve another. Unfixed.
+- **Signing key required in production:** `next start` refuses to start or
+  sign without `SP_PRIVATE_KEY` / `SUVEREN_SIGNING_KEY_FILE`
+  (`lib/keys.ts`, `lib/config.ts`); `SUVEREN_ALLOW_EPHEMERAL` is not
+  accepted there. Test harnesses that run a production build pass a
+  generated key.
 - **Windows and Linux autostart have never been executed.**
 
 ---
