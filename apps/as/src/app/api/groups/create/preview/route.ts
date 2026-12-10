@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
 import { requireAuth, AuthError, authErrorOr401 } from '@/lib/auth';
 import { summarizePersonalEnding } from '@/lib/active-workspace';
+import { growPersonalEnabled } from '@/lib/grow-personal';
+import { getActiveTeamMembership, getPersonalGroup } from '@/lib/groups-store';
+import { mandateVersionFor } from '@/lib/hap-version';
 
 /**
  * MUST be dynamic. This route touches Postgres (lib/db.ts) — without
@@ -27,6 +30,19 @@ export async function GET(request: NextRequest) {
   try {
     const auth = await requireAuth(request);
     const { personalMandates, pendingPersonalProposals } = await summarizePersonalEnding(auth.userId);
+    // Option B (lib/grow-personal.ts): creating a team keeps the Personal mandates, so nothing ENDS — the two keys a
+    // released gateway reads say exactly that. What is kept, and how many need signing again, is additive.
+    if (growPersonalEnabled() && !(await getActiveTeamMembership(auth.userId)) && (await getPersonalGroup(auth.userId))) {
+      const versions = await Promise.all(personalMandates.map((m) => mandateVersionFor(m.id)));
+      return NextResponse.json({
+        personalMandates: [],
+        pendingPersonalProposals: 0,
+        growsInPlace: true,
+        keptMandates: personalMandates.map((m, i) => ({ ...m, version: versions[i], signAgain: versions[i] === '0.7' })),
+        keptPendingProposals: pendingPersonalProposals,
+        signAgain: versions.filter((v) => v === '0.7').length,
+      });
+    }
     return NextResponse.json({ personalMandates, pendingPersonalProposals });
   } catch (error) {
     if (error instanceof AuthError) return authErrorOr401(error);

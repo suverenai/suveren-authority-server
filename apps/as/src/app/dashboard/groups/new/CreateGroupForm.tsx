@@ -13,12 +13,22 @@ interface PersonalMandateSummary {
 interface CreatePreview {
   personalMandates: PersonalMandateSummary[];
   pendingPersonalProposals: number;
+  /** Option B (SUVEREN_GROW_PERSONAL=on): the workspace becomes the team; nothing ends. Absent with the switch off. */
+  growsInPlace?: boolean;
+  keptMandates?: PersonalMandateSummary[];
 }
+
+// DRAFT texts (option B, owner approves before merge; options in grow-personal-design.md, A1/A2).
+const GROW_TEXT = {
+  before: (n: number) =>
+    `This workspace becomes the team and you are its admin. Your ${n} mandate${n === 1 ? '' : 's'} stay as signed; new ones follow the team settings.`,
+  after: (n: number) => `Your workspace is now this team. ${n} mandate${n === 1 ? '' : 's'} kept.`,
+};
 
 export function CreateGroupForm() {
   const [preview, setPreview] = useState<CreatePreview | null>(null);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<{ id: string; inviteCode: string; ended?: { mandates: number; proposals: number } } | null>(null);
+  const [result, setResult] = useState<{ id: string; inviteCode: string; ended?: { mandates: number; proposals: number }; grown?: { keptMandates: number } } | null>(null);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
@@ -60,7 +70,7 @@ export function CreateGroupForm() {
         return;
       }
 
-      setResult({ id: data.group.id, inviteCode: data.inviteCode, ended: data.ended });
+      setResult({ id: data.group.id, inviteCode: data.inviteCode, ended: data.ended, grown: data.grown });
     } catch {
       setError('Network error');
     } finally {
@@ -72,6 +82,7 @@ export function CreateGroupForm() {
     return (
       <div className="card">
         <div className="alert alert-success">Team created!</div>
+        {result.grown && <p className="text-secondary text-sm mb-2">{GROW_TEXT.after(result.grown.keptMandates)}</p>}
         {result.ended && (result.ended.mandates > 0 || result.ended.proposals > 0) && (
           <p className="text-secondary text-sm mb-2">
             Your account moved to the new team.{' '}
@@ -113,6 +124,12 @@ export function CreateGroupForm() {
         <label htmlFor="name">Team Name</label>
         <input id="name" name="name" className="form-input" required placeholder="e.g. Backend Team" />
       </div>
+
+      {preview?.growsInPlace && (
+        <div className="alert alert-info" style={{ marginBottom: '1rem' }}>
+          {GROW_TEXT.before(preview.keptMandates?.length ?? 0)}
+        </div>
+      )}
 
       {endingCount > 0 && (
         <div className="alert alert-warning" style={{ marginBottom: '1rem' }}>

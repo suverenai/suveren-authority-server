@@ -18,7 +18,9 @@ const ADMIN_URL =
   process.env.SUVEREN_TEST_DB_ADMIN_URL ?? 'postgres://postgres:suveren_test@localhost:55432/postgres';
 
 export default async function setup(): Promise<() => Promise<void>> {
-  const dbName = `suveren_as_test_${randomBytes(6).toString('hex')}`;
+  // SUVEREN_TEST_DB_PREFIX: a run that shares the Postgres with other work can name its databases apart.
+  const prefix = /^[a-z_][a-z0-9_]{0,30}$/.test(process.env.SUVEREN_TEST_DB_PREFIX ?? '') ? process.env.SUVEREN_TEST_DB_PREFIX : 'suveren_as_test_';
+  const dbName = `${prefix}${randomBytes(6).toString('hex')}`;
 
   const admin = new Client({ connectionString: ADMIN_URL });
   await admin.connect();

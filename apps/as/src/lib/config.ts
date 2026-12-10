@@ -179,6 +179,11 @@ export function validateConfig(): void {
     problems.push(`SUVEREN_API_KEY_RETIRE must be "on" or "off" (got "${rawRetire}").`);
   }
 
+  const rawGrow = process.env.SUVEREN_GROW_PERSONAL;
+  if (rawGrow !== undefined && rawGrow !== '' && rawGrow !== 'on' && rawGrow !== 'off') {
+    problems.push(`SUVEREN_GROW_PERSONAL must be "on" or "off" (got "${rawGrow}").`);
+  }
+
   if (!allowEphemeral && !process.env.SP_PRIVATE_KEY && !process.env.SUVEREN_SIGNING_KEY_FILE) {
     problems.push(
       'No signing key: set SP_PRIVATE_KEY or SUVEREN_SIGNING_KEY_FILE ' +

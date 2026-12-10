@@ -39,6 +39,7 @@ import { applyMemberSideEffects } from '../member-side-effects';
 import { applyConfirmation } from './approver-confirmation';
 import { verifiedStateOf } from './chain-store';
 import { refuse } from './errors';
+import { recordHandoverEpoch } from '../grow-personal-epochs';
 
 export type Trx = Transaction<Database>;
 
@@ -516,6 +517,8 @@ export async function storeHandoverList(args: { teamId: string; callerUserId: st
     }
     await insertList(trx, list, hash, args.env.sigs, args.callerUserId);
     await sql`update groups set created_by = ${args.newAdminUserId} where id = ${args.teamId}`.execute(trx);
+    // Option B: the new admin is shown the mandates signed before this moment (no-op with the switch off).
+    await recordHandoverEpoch(args.teamId, args.newAdminUserId, trx);
   });
   return { teamId: args.teamId, version: list.version, hash, list, sigs: args.env.sigs as unknown[], storedAt: nowSec() };
 }

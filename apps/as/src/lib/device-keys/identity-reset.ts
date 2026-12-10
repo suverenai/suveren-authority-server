@@ -29,6 +29,8 @@ import { b64uEncode, verifyChain, type ChainEntry } from '@humanagencyp/hap-core
 import { getDb, type Database } from '../db';
 import { generateKeyBearingDid } from '../users';
 import { getActiveTeamMembership } from '../groups-store';
+import { growPersonalEnabled } from '../grow-personal-epochs';
+import { isSoleActiveMember } from '../grow-personal';
 import { refuse } from './errors';
 import { deleteEndedContent } from './proposal-retention';
 import { verifyIdentityCancel, identityResetAvailable, type IdentityCancelEnvelope } from './identity-cancel';
@@ -235,7 +237,10 @@ interface OverrideProposal {
 /** The data checks of 20.1 item 4 for a personal account. Run again at confirmation. */
 async function checkOverrideData(trx: Trx, r: ResetRow, heldAt: number): Promise<void> {
   const now = nowSec();
-  if (await getActiveTeamMembership(r.user_id)) {
+  const team = await getActiveTeamMembership(r.user_id);
+  // R4 (option B, switch on): while the account is the only active member of its team, nobody else could vouch
+  // for it — the team is treated as Personal here, and this same Personal path applies.
+  if (team && !(growPersonalEnabled() && (await isSoleActiveMember(team.group.id, r.user_id, trx)))) {
     refuse(501, 'TEAM_OVERRIDE_NOT_AVAILABLE', 'a team account is overridden by its team admin; that path is not available yet');
   }
   // The CURRENT loop only: the same old root DID, requested after the last reset that took effect.
@@ -445,9 +450,15 @@ async function applyOne(resetId: string): Promise<boolean> {
       update users set root_did = null, previous_did = did, did = ${placeholderDid} where id = ${r.user_id}
     `.execute(trx);
     // DEC-35: no approver list until a team admin confirms the member again.
+    // R4 (option B, switch on): not in a team where the account is the only active member — no other admin exists
+    // to confirm it again, so such a team is treated as Personal. A second active member restores the rule.
     await sql`
       update group_members set reconfirm_required = true, confirmed_root_did = null
       where user_id = ${r.user_id} and group_id in (select id from groups where is_personal = false)
+        ${growPersonalEnabled() ? sql`and exists (
+          select 1 from group_members o where o.group_id = group_members.group_id
+            and coalesce(o.status, 'active') = 'active' and o.user_id <> ${r.user_id}
+        )` : sql``}
     `.execute(trx);
     const { rows: upd } = await sql<ResetRow>`
       update identity_resets set state = 'applied', applied_at = ${now} where id = ${r.id} returning *

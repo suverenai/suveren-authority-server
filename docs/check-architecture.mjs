@@ -93,6 +93,8 @@ const EXPECTED = {
   'suveren-authority-server/apps/as/src/lib/proposal-store.ts': ['getProposalsForApprover', 'refuseProposalAtomic', 'casApprove'],
   'suveren-authority-server/apps/as/src/app/api/proposals/[id]/approve/route.ts': ['POST'],
   'suveren-authority-server/apps/as/src/lib/active-workspace.ts': ['getActiveWorkspace', 'personalPausedError', 'summarizePersonalEnding'],
+  'suveren-authority-server/apps/as/src/lib/grow-personal.ts': ['growPersonalIntoTeam', 'earlierRulesMandates', 'isSoleActiveMember'],
+  'suveren-authority-server/apps/as/src/lib/grow-personal-epochs.ts': ['growPersonalEnabled', 'recordHandoverEpoch'],
   'suveren-authority-server/apps/as/src/lib/group-join-requests-store.ts': [],
 };
 
