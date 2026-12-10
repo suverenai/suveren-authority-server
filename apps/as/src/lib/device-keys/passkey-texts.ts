@@ -1,5 +1,5 @@
 /**
- * Texts of the dashboard passkey screens (device-keys step 17).
+ * Texts of the dashboard passkey screens.
  *
  * DRAFT — every text here is a working draft, not approved wording (O19). The maintainer decides the wording; nothing
  * here may be copied elsewhere as final. Kept in one file so the change list is one diff.
@@ -33,7 +33,7 @@ export const PASSKEY_TEXTS = {
   expiresLabel: 'Approve before',
   // DRAFT
   failed: 'The passkey could not be created.',
-  // DRAFT — the API refusal EMAIL_LINK_READ_ONLY (a sign-in from an email link only reads; DEC-15)
+  // DRAFT — the API refusal EMAIL_LINK_READ_ONLY (a sign-in from an email link only reads)
   emailLinkReadOnly: 'A sign-in from an email link can only read. Sign in with your passkey or from your gateway to make changes.',
 } as const;
 

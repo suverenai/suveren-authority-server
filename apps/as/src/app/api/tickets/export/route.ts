@@ -83,7 +83,7 @@ export async function GET(request: NextRequest) {
     // approved, when — is separate evidence. Export every proposal the
     // user's tickets reference.
     //
-    // Device keys step 17 (retention, DEC-22; v0.8 Proposals rule 11), switch
+    // Device keys (retention; v0.8 Proposals rule 11), switch
     // on: an encrypted proposal's ciphertext is deleted once its ticket is
     // issued, so it exports with `content: null` — same shape, the same
     // `contentHash` (the fingerprint the ticket binds), the decision as before.

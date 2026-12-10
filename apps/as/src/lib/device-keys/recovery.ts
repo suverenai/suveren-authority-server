@@ -1,9 +1,9 @@
 /**
- * The recovery hand-off (device-keys plan 10, 3.2, 6.2; DEC-15, DEC-37; build step 7), AS side.
+ * The recovery hand-off, AS side.
  * The contract is the gateway's `device-recovery-contract.ts`; this file is its other half.
  *
  * A root-signed entry (`reset`, `rotate-root`) needs the root signature AND the person's email
- * (DEC-15). The gateway must not carry the email proof, so:
+ * The gateway must not carry the email proof, so:
  *
  * 1. `lookupRecoveryChain` (no session): a request signed by the root key IN FORCE returns the
  *    chain, once per signed request. Every failure is the same `404 NO_CHAIN`: no oracle.
@@ -28,7 +28,7 @@
  * What the Authority Server does NOT do here: tell the person anything the staged entry did not
  * say. The effect text on the page is made from the stored entry, never from the URL.
  *
- * THE PHONE (`return: "app"`, stage D3, DEC-85): a phone replaces the recovery code after it joined. It has no loopback
+ * THE PHONE (`return: "app"`): a phone replaces the recovery code after it joined. It has no loopback
  * address and needs no redeem: it holds a device session and reads the chain itself. So a phone stages with
  * `{ entry, return: "app" }` (no port, no state, no PKCE), only a `rotate-root` co-signed by a device of kind
  * `approve-app`. The person opens the mailed link ON THE PHONE; its button uses the link up and shows the confirm form
@@ -199,7 +199,7 @@ export interface RecoveryChain {
   root_did: string;
   entries: ChainEntry[];
   head: ChainHead;
-  /** An open request for a new root DID of this account (plan 10), only while there is one. */
+  /** An open request for a new root DID of this account, only while there is one. */
   pending_identity_reset?: { id: string; effective_at: number };
 }
 
@@ -235,7 +235,7 @@ async function lookupInner(body: Record<string, unknown>): Promise<RecoveryChain
   if (Math.abs(nowSec() - issuedAt) > RECOVERY_LOOKUP_MAX_SKEW) return null;
   const rootPub = b64uBytes(lookup.root_pub, 32, 'root_pub');
   const sig = b64uBytes(body.sig, 64, 'sig');
-  // Strict Ed25519 over utf8(JCS(lookup)), `typ` and `v` inside (plan 2, rule 3).
+  // Strict Ed25519 over utf8(JCS(lookup)), `typ` and `v` inside.
   if (!(await verifyEd25519(rootPub, signedBytes(lookup), sig))) return null;
 
   // From here the caller holds the key. Per key: a stolen-key guesser or a loop gets slowed down.

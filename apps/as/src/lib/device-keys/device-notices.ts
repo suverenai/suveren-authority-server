@@ -1,11 +1,9 @@
 /**
- * The seam for "the AS notifies every device" after a root-signed entry
- * (device-keys plan 6.2, "Who may append which entry"; 3.3 rule 5).
+ * The seam for "the AS notifies every device" after a root-signed entry.
  *
- * OPEN: no notification channel exists yet (push comes with step 15, the
- * email notices with 20.1). This module deliberately does nothing but offer
- * the one place where it will be wired. `appendEntry` calls it once per
- * stored root-signed entry, after the transaction has committed.
+ * This module only offers the seam; the channel is installed at module load by
+ * chain-store.ts, recovery.ts and identity-reset.ts (device-notice-channel.ts). `appendEntry`
+ * calls it once per stored root-signed entry, after the transaction has committed.
  *
  * The sink is replaceable so a test can observe the call. Production wires it in device-notice-channel.ts (a push to the
  * person's phones; the email for the change is sent by device-event-mail.ts and the staged recovery's own mail).
@@ -27,13 +25,13 @@ export interface RootSignedNotice {
 type Sink = (notice: RootSignedNotice) => void | Promise<void>;
 let sink: Sink | null = null;
 
-/** Wire the real channel here (step 15 / 20.1). Tests use it to observe calls. */
+/** Set the channel (device-notice-channel.ts installs the production one). Tests use it to observe calls. */
 export function setRootSignedNoticeSink(next: Sink | null): void {
   sink = next;
 }
 
 export async function notifyDevicesOfRootSignedEntry(notice: RootSignedNotice): Promise<void> {
-  if (!sink) return; // OPEN: no channel yet; nobody is notified.
+  if (!sink) return; // No channel installed (only a test clears it).
   try {
     await sink(notice);
   } catch (err) {
@@ -62,7 +60,7 @@ export function setStagedRecoveryNoticeSink(next: StagedSink | null): void {
 }
 
 export async function notifyDevicesOfStagedRecovery(notice: StagedRecoveryNotice): Promise<void> {
-  if (!stagedSink) return; // OPEN: no channel yet; nobody is notified.
+  if (!stagedSink) return; // No channel installed (only a test clears it).
   try {
     await stagedSink(notice);
   } catch (err) {
@@ -71,10 +69,10 @@ export async function notifyDevicesOfStagedRecovery(notice: StagedRecoveryNotice
 }
 
 /**
- * The same seam for a request for a new root DID (plan 10, 20.1 item 4). Every
+ * The same seam for a request for a new root DID. Every
  * device of the old chain is told when a request is made, cancelled, overridden
- * and when it takes effect; the account's email is told too. OPEN: no channel
- * exists yet (push is step 15, email notices 20.1), so with no sink nobody is told.
+ * and when it takes effect (a push to its phones, device-notice-channel.ts); the
+ * account's email is told too (identity-reset.ts).
  */
 export type IdentityResetNoticeKind = 'requested' | 'cancelled' | 'overridden' | 'applied';
 
@@ -99,7 +97,7 @@ export function setIdentityResetNoticeSink(next: ResetSink | null): void {
 
 /** Called after the transaction committed, never inside it. */
 export async function notifyIdentityReset(notice: IdentityResetNotice): Promise<void> {
-  if (!resetSink) return; // OPEN: no channel yet; nobody is notified.
+  if (!resetSink) return; // No channel installed (only a test clears it).
   try {
     await resetSink(notice);
   } catch (err) {

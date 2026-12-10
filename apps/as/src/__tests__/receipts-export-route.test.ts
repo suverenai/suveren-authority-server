@@ -32,7 +32,7 @@ const AUTHZ_ID = mintAuthorizationId();
 
 const nowSec = Math.floor(Date.now() / 1000);
 
-// AU10 phase B (doc/au10-request-context.md §8.4): the fixture decision's
+// The fixture decision's
 // shown_hash — never content, only the fingerprint of what the approval
 // card rendered. Keyed like any other decision on the `finance` domain the
 // fixture proposal below is pending on.

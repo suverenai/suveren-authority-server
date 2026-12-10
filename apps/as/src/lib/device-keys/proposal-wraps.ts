@@ -1,5 +1,5 @@
 /**
- * Proposal content encrypted to every device (device-keys plan 5; build step 8, AS side).
+ * Proposal content encrypted to every device.
  *
  * The content encryption is v0.8's, unchanged. Only the set of wraps grows: one wrap per ACTIVE device of
  * each reader, kept beside the proposal as `content_device_keys` (`{ "<key_id>": { ct, enc } }`), and the

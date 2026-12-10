@@ -1,5 +1,5 @@
 /**
- * Notifications to phones, step 15 / stage D4 (device-keys plan 8, 6.1, 6.2; DEC-28, DEC-40).
+ * Notifications to phones.
  *
  * Real handlers, real Postgres, real chains and a real local HTTP endpoint that plays the push service: the test
  * reads each request it gets, checks the VAPID header and decrypts the body with the phone's own key (RFC 8291).
@@ -335,7 +335,7 @@ describe('review of D4 (M1–M3, L4–L6)', () => {
     const [good, bad] = p.phones;
     await subscribe(good);
     await subscribe(bad);
-    // A stored key that no longer encrypts (L4): that phone fails, the other is still told, and nothing throws.
+    // A stored key that no longer encrypts: that phone fails, the other is still told, and nothing throws.
     await sql`update push_subscriptions set p256dh = ${Buffer.alloc(65, 4).toString('base64url')} where key_id = ${bad.phone.record.key_id}`.execute(getDb());
     const id = await submit(p, [good.phone.record.key_id, bad.phone.record.key_id]);
     expect(received(good)).toEqual([{ ids: [id] }]);

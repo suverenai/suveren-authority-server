@@ -94,7 +94,7 @@ needs Google Play services.
 | `proxy` (Caddy 2) | TLS, the two names, HSTS, request size limits | the one published port (default 443) |
 | `as` | Authority Server (port 3000) and phone app (port 3001) | the proxy only |
 | `db` | Postgres 16 with a named volume | `as` and `backup` only, no route to the internet |
-| `backup` | a database dump every night at 02:30 UTC, kept 14 days, into `./backups` | `db` only |
+| `backup` | a database dump every night at 02:30 UTC, kept 14 days, into `./backups` (`BACKUP_HOUR`, `BACKUP_KEEP_DAYS`, `BACKUP_DIR` in `.env`) | `db` only |
 
 The server trusts exactly one proxy (`SUVEREN_TRUSTED_PROXY=1`): it reads the caller's address
 from what Caddy adds, to count login and approval attempts per caller.
@@ -175,8 +175,10 @@ from what Caddy adds, to count login and approval attempts per caller.
   the `caddy_data` volume.
 - **Change the proxy files:** `docker compose exec proxy caddy reload --config /etc/caddy/Caddyfile`.
 - **Your own Postgres** (install question): it needs its own database and user, TLS, and
-  version 16 or newer. You back it up yourself. Restrict the server's route to that host
-  and port at your firewall.
+  version 16 or newer. If your company CA signed its certificate, install.sh asks for that CA
+  (or `DB_CA_FILE=<file>` with `--yes`) and keeps a copy in `secrets/db_ca.pem`; the server then
+  trusts only that CA for the database. You back it up yourself. Restrict the server's route to
+  that host and port at your firewall.
 - **Offline mirror:** pin by digest (`image@sha256:...`) in `AS_IMAGE` and `PROXY_IMAGE`; the
   Postgres image is named in `compose.yaml`.
 

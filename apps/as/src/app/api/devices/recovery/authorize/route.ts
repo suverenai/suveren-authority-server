@@ -18,8 +18,8 @@ import {
 } from '@/lib/device-keys/recovery';
 
 /**
- * POST /api/devices/recovery/authorize — the button of suveren.ai/recover (device-keys plan 10;
- * gateway contract, step 3). A form post with `handoff`, `port`, `state`, `csrf`. There is no GET:
+ * POST /api/devices/recovery/authorize — the button of suveren.ai/recover (step 3 of the
+ * gateway's recovery contract). A form post with `handoff`, `port`, `state`, `csrf`. There is no GET:
  * a GET never authorises. In this order:
  *  1. the session the MAILED single-use link minted for exactly this handoff (cookie `hap-recovery`).
  *     No other session counts, however it was opened. Missing: 401 EMAIL_LINK_SESSION_REQUIRED; the

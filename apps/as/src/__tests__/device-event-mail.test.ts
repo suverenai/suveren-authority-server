@@ -1,5 +1,5 @@
 /**
- * Device-event emails (plan 20.17, 6.2, DEC-33): the switch, the hourly limit, and what a mail says
+ * Device-event emails: the switch, the hourly limit, and what a mail says
  * (no secret, no code, no acting link). The wiring into the chain and the new-identity request is tested
  * in device-chain, device-recovery and device-new-root.
  */

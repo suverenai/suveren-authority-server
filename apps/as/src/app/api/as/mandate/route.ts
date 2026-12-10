@@ -84,8 +84,8 @@ const STRUCTURAL_GATES = new Set(['bounds', 'commitment', 'decision_owner', 'man
 /** Commitment modes a mandate REQUEST may ask for. `review_above_cap` is
  * accepted only when the request itself supplies `above_cap_caps` +
  * `above_cap_approvers` (the owner explicitly choosing it) — it is not
- * derived from the team-ceiling mechanism below in this phase (see
- * Phase 1 report: "above-cap promotion" is an open item). */
+ * derived from the team-ceiling mechanism below ("above-cap promotion"
+ * from the team ceiling is the promotion further down). */
 const VALID_COMMITMENT_MODES = new Set(['automatic', 'review', 'review_above_cap']);
 
 const DEFAULT_PERSONAL_DOMAIN = 'owner';
@@ -142,7 +142,7 @@ export async function POST(request: NextRequest) {
     const auth = await requireAuth(request);
 
     const body = await request.json();
-    // Device keys (plan 4.4, 20.20): an account with a device chain (flag on) is issued a
+    // Device keys: an account with a device chain (flag on) is issued a
     // mandate only under a grant its devices stored, and the AS fills in nothing: the
     // mandate it signs is exactly what the grant covers. Every other account: unchanged.
     const chainAccount = await accountHasChain(auth.userId);
@@ -170,7 +170,7 @@ export async function POST(request: NextRequest) {
       above_cap_approvers,
       above_cap_approvals,
       title,
-      // Phase 5 — E2EE intent (all optional; if any present, all three required)
+      // E2EE intent (all optional; if any present, all three required)
       intent_ciphertext,
       encrypted_keys,
       approvers_frozen,
@@ -181,7 +181,7 @@ export async function POST(request: NextRequest) {
     // the primary "old gateway" detector: an unmigrated gateway fails here,
     // with a clear re-approve-shaped message, rather than tripping over a
     // dozen field-name mismatches below. v0.7 only: no verification path for
-    // 0.5/0.6 (CLAUDE.md "Decided by the owner").
+    // 0.5/0.6.
     // v0.8 wire (lib/hap-version.ts): served the highest version both sides
     // support — 0.8 to a 0.8 Gatekeeper, 0.7 to a 0.7 one while the switch is
     // off; 0.8 only once SUVEREN_HAP_V08_ONLY=1. Every rule below that is new
@@ -317,7 +317,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Phase 5 — E2EE intent fields (unchanged from v0.5/0.6). `invalid_encrypted_intent`
+    // E2EE intent fields (unchanged from v0.5/0.6). `invalid_encrypted_intent`
     // is a companion-spec (intent-disclosure@0.1) validation code, not a
     // HapErrorCode -- distinct on purpose from MALFORMED_MANDATE (the
     // overall request shape), so a caller can tell "the intent block is
@@ -493,7 +493,7 @@ export async function POST(request: NextRequest) {
     // "Emitted by: AS · ticket" only (a *ticket*-time coverage check, "a
     // required approver has no valid mandate for this execution"), so using
     // it here at *mandate* time would misrepresent its emitter per the
-    // spec's own table -- a real spec/brief disagreement, decided in the
+    // spec's own table -- a real disagreement, decided in the
     // spec's favour. Folding into MALFORMED_MANDATE was also considered and
     // rejected: PROFILE_NOT_FOUND gets its own dedicated code for an
     // unresolvable profile_id rather than being folded into MALFORMED_MANDATE,
@@ -517,9 +517,9 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Decisions 4 & 7 (ws-brief, WS1/WS2): while the caller is active in a
+    // While the caller is active in a
     // team, their OWN Personal group is paused — no new mandate (ceremony OR
-    // renew) against it. This is also decision 7's enforcement: a mandate
+    // renew) against it. This also enforces that a mandate
     // request naming a group_id other than the caller's active workspace is
     // refused — for a FOREIGN group that is the pre-existing
     // NOT_AUTHORIZED_FOR_MANDATE check above; for the caller's OWN Personal
@@ -537,7 +537,7 @@ export async function POST(request: NextRequest) {
     let resolvedTeamConfig: ProfileConfig | null = null;
     if (!group.isPersonal) {
       const resolved = await resolveProfileConfig(group_id, profile_id);
-      // TR5: availability now turns on GRANTORS, not approvers — a team can
+      // Availability now turns on GRANTORS, not approvers — a team can
       // legitimately configure 'all' (or a non-empty explicit list) for
       // grantors with NO above-cap approvers at all (every cap is then
       // hard — review.md rule 5 — which is a valid, if simple, team
@@ -549,7 +549,7 @@ export async function POST(request: NextRequest) {
         return errorResponse(403, profileNotEnabledError(group, profile_id, profile.name, gap));
       }
       resolvedTeamConfig = resolved.config;
-      // TR5: grant permission is now `grantors`, not `approvers` — a team
+      // Grant permission is now `grantors`, not `approvers` — a team
       // can have members who may grant but never clear an above-cap
       // proposal, and vice versa (content/0.7/review.md "Group roles: who
       // may grant, who approves above the cap"). The WIRE CODE stays
@@ -659,12 +659,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // ── Team caps (TR5/TR6) ──────────────────────────────────────────────────
+    // ── Team caps ──────────────────────────────────────────────────
     // Hard caps refuse signing outright. Approval-kind caps PROMOTE this
     // mandate into a signed `review_above_cap` authority, reusing the
     // EXISTING hap-core mandate fields `above_cap_caps`/`above_cap_approvers`
-    // — no hap-core change needed (the module header's "Phase 1 report" is
-    // this promotion). Only engages when the REQUEST itself asked for
+    // — no hap-core change needed (this is the "above-cap promotion" the
+    // module header mentions). Only engages when the REQUEST itself asked for
     // commitment_mode "automatic": "review" already proposes every call
     // regardless of any cap, and an explicit owner-chosen "review_above_cap"
     // (its own validation ran above, lines ~234-239) brings its own
@@ -688,7 +688,7 @@ export async function POST(request: NextRequest) {
         if (kind === 'approval' && typeof capCfg.value === 'number') groupCaps.approval![field] = capCfg.value;
         else groupCaps.hard![field] = capCfg.value;
       }
-      // DEC-35: a member with a new root DID is no approver until a team admin confirmed them again.
+      // A member with a new root DID is no approver until a team admin confirmed them again.
       const approverUsers = await getUsersByIds(await eligibleApproverIds(group.id, resolvedTeamConfig.approvers));
       const approverDids: string[] = [];
       if (chainAccount) {
@@ -757,8 +757,8 @@ export async function POST(request: NextRequest) {
       const boundFieldDefs = (profile.boundsSchema?.fields ?? {}) as unknown as Record<string, CapFieldShape>;
 
       // A team cap on a gatekeeper-enforced field (always hard — see
-      // effectiveCapKind) that this request doesn't even mention. Decided
-      // (task brief): refuse rather than silently fill in a value the owner
+      // effectiveCapKind) that this request doesn't even mention. Decided:
+      // refuse rather than silently fill in a value the owner
       // never chose — see findOmittedHardCapField's doc comment.
       const omitted = findOmittedHardCapField(resolvedTeamConfig, bounds as Record<string, unknown>, boundFieldDefs);
       if (omitted) {
@@ -799,7 +799,7 @@ export async function POST(request: NextRequest) {
           for (const v of softViolations) {
             if (typeof v.cap === 'number') teamAboveCapCaps[v.field] = v.cap;
           }
-          // DEC-35: a member with a new root DID is no approver until a team admin confirmed them again (also on the 0.7 path).
+          // A member with a new root DID is no approver until a team admin confirmed them again (also on the 0.7 path).
           teamAboveCapApprovers = await eligibleApproverIds(group.id, resolvedTeamConfig.approvers);
         }
       }
@@ -833,7 +833,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // ── Device grant (plan 20.20 item 2): the AS fills in nothing. Everything above computed what
+    // ── Device grant: the AS fills in nothing. Everything above computed what
     // it WOULD have signed from the team's settings; for an account with a device chain the owner's
     // grant already covers mode, caps, approvers and count, so the request must say exactly that.
     // A difference is refused, never corrected (MALFORMED_MANDATE, as the co-signed path does).
@@ -889,7 +889,7 @@ export async function POST(request: NextRequest) {
     }
 
     // required-refusals: cosigned-without-expires-at / expires-at-without-signature.
-    // A device grant covers the expiry as well (plan 4.4): the owner chooses it, the AS may not invent it.
+    // A device grant covers the expiry as well: the owner chooses it, the AS may not invent it.
     const ownerSetsExpiry = isCosigned || chainAccount;
     if (ownerSetsExpiry && requestedExpiresAt === undefined) {
       return errorResponse(400, {
@@ -1040,8 +1040,8 @@ export async function POST(request: NextRequest) {
 
     // ── Authorization identity gate (before signing) ────────────────────────
     // AUTHZ_REVOKED/AUTHZ_MISMATCH (below): non-canonical. These describe
-    // AS-side per-ceremony identity bookkeeping (authz_<uuid> ceremonies,
-    // doc/authorization-identity-design.md) that protocol.md does not model
+    // AS-side per-ceremony identity bookkeeping (authz_<uuid> ceremonies)
+    // that protocol.md does not model
     // at all -- it is an implementation extension for tracking same-bounds
     // grants as distinct decisions, not a mandate-content validation rule.
     if (await getAuthzRevocation(authorization_id)) {
@@ -1055,8 +1055,8 @@ export async function POST(request: NextRequest) {
       authorizationId: authorization_id,
       boundsHash,
       // Internal storage keeps the pre-existing column name (`context_hash`)
-      // -- it now holds the mandate's scope_hash value (CLAUDE.md: "do NOT
-      // rename tables/columns ... store scope_hash in the existing
+      // -- it now holds the mandate's scope_hash value (tables and columns
+      // are never renamed; scope_hash is stored in the existing
       // context_hash column").
       contextHash: scope_hash,
       gateContentHashes: gate_content_hashes,

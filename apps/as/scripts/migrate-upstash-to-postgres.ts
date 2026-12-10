@@ -1,5 +1,5 @@
 /**
- * One-time data copy: Upstash Redis → Postgres (work-plan step 3/4).
+ * One-time data copy: Upstash Redis → Postgres.
  *
  * Reads every key from the source Redis (a read-only token is enough — this
  * script writes nothing to Redis) and writes it into the tables described in
@@ -9,7 +9,7 @@
  * connection handling) matches the server.
  *
  * DO NOT RUN AGAINST PRODUCTION FROM THIS BRANCH. This branch is not deployed
- * before step 4's cutover (see work-plan). Tested locally against a
+ * before the cutover. Tested locally against a
  * `redis:7` container fronted by `hiett/serverless-redis-http` (the
  * Upstash-compatible REST proxy Upstash itself recommends for local/dev),
  * seeded with the OLD (pre-migration, origin/main) store functions — see

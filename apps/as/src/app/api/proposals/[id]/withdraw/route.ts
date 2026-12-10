@@ -136,7 +136,7 @@ export async function POST(
       );
     }
 
-    // Device keys (plan 4.2): a device-signed decision, verified here and stored in
+    // Device keys: a device-signed decision, verified here and stored in
     // the same transaction as the state change; flag off or a legacy caller without one: nothing.
     let deviceDecision: VerifiedDeviceDecision | null = null;
     try {

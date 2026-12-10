@@ -123,7 +123,84 @@ describe('buildPoolConfig — TLS parameters in the URL', () => {
     const { buildPoolConfig } = await load();
     const c = buildPoolConfig('postgresql://u:p@ep-x-pooler.eu-central-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require');
     expect(c.connectionString).toBe('postgresql://u:p@ep-x-pooler.eu-central-1.aws.neon.tech/neondb?channel_binding=require');
-    expect(c.ssl).toEqual({ rejectUnauthorized: true });
+    expect(c.ssl).toStrictEqual({ rejectUnauthorized: true });
+  });
+});
+
+describe('buildPoolConfig — self-hosted: verify always means TLS (except loopback / socket)', () => {
+  beforeEach(() => {
+    vi.stubEnv('SUVEREN_DB_TLS', '');
+    vi.stubEnv('SUVEREN_DB_CA_FILE', '');
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['', 'verify'])('self-hosted, SUVEREN_DB_TLS=%j, no CA file: host.docker.internal and other names get verified TLS (system CA roots)', async (tls) => {
+    vi.stubEnv('SUVEREN_EDITION', 'self-hosted');
+    vi.stubEnv('SUVEREN_DB_TLS', tls);
+    const { buildPoolConfig } = await load();
+    expect(buildPoolConfig('postgres://u:p@host.docker.internal:5432/x').ssl).toEqual({ rejectUnauthorized: true });
+    expect(buildPoolConfig('postgres://u:p@db.company.example:5432/x').ssl).toEqual({ rejectUnauthorized: true });
+  });
+
+  it.each([
+    'postgres://u:p@localhost:5432/x',
+    'postgres://u:p@127.0.0.1:5432/x',
+    'postgres://u:p@[::1]:5432/x',
+    'postgres://u@%2Fvar%2Frun%2Fpostgresql/x',
+    'postgres:///x?host=/var/run/postgresql',
+  ])('self-hosted: %s (loopback or Unix socket) still runs without TLS', async (u) => {
+    vi.stubEnv('SUVEREN_EDITION', 'self-hosted');
+    const { buildPoolConfig } = await load();
+    expect(buildPoolConfig(u).ssl).toBeUndefined();
+  });
+
+  it('self-hosted with off: still no TLS for host.docker.internal (the operator chose it)', async () => {
+    vi.stubEnv('SUVEREN_EDITION', 'self-hosted');
+    vi.stubEnv('SUVEREN_DB_TLS', 'off');
+    const { buildPoolConfig } = await load();
+    expect(buildPoolConfig('postgres://u:p@host.docker.internal:5432/x').ssl).toBeUndefined();
+  });
+
+  it('hosted twin: host.docker.internal and localhost keep running without TLS, a name keeps exactly { rejectUnauthorized: true }', async () => {
+    vi.stubEnv('SUVEREN_EDITION', '');
+    const { buildPoolConfig } = await load();
+    expect(buildPoolConfig('postgres://u:p@host.docker.internal:5432/x').ssl).toBeUndefined();
+    expect(buildPoolConfig(LOCAL).ssl).toBeUndefined();
+    expect(buildPoolConfig('postgres://u:p@127.0.0.1:55432/x').ssl).toBeUndefined();
+    expect(buildPoolConfig(REMOTE).ssl).toStrictEqual({ rejectUnauthorized: true });
+  });
+});
+
+describe('buildPoolConfig — a database reached by IP address', () => {
+  beforeEach(() => {
+    vi.stubEnv('SUVEREN_DB_TLS', '');
+    vi.stubEnv('SUVEREN_DB_CA_FILE', '');
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['self-hosted', ''])('edition %j: the certificate is checked against the IP (not "localhost")', async (edition) => {
+    vi.stubEnv('SUVEREN_EDITION', edition);
+    const { buildPoolConfig } = await load();
+    expect(buildPoolConfig('postgres://u:p@10.0.0.5:5432/x').ssl).toStrictEqual({ rejectUnauthorized: true, host: '10.0.0.5' });
+    expect(buildPoolConfig('postgres://u:p@[fd00::5]:5432/x').ssl).toStrictEqual({ rejectUnauthorized: true, host: 'fd00::5' });
+  });
+
+  it('with a CA file: verified against that CA and checked against the IP', async () => {
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ca-')), 'ca.pem');
+    fs.writeFileSync(f, '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n');
+    vi.stubEnv('SUVEREN_EDITION', 'self-hosted');
+    vi.stubEnv('SUVEREN_DB_CA_FILE', f);
+    const { buildPoolConfig } = await load();
+    const ssl = buildPoolConfig('postgres://u:p@172.17.0.1:5432/x').ssl as Record<string, unknown>;
+    expect(ssl.host).toBe('172.17.0.1');
+    expect(ssl.rejectUnauthorized).toBe(true);
+    expect(ssl.ca).toContain('BEGIN CERTIFICATE');
+  });
+
+  it('a host NAME gets no `host` field: the ssl object is unchanged (pg sends the name as servername itself)', async () => {
+    vi.stubEnv('SUVEREN_EDITION', 'self-hosted');
+    const { buildPoolConfig } = await load();
+    expect(buildPoolConfig('postgres://u:p@172-17-0-1.sslip.io:5432/x').ssl).toStrictEqual({ rejectUnauthorized: true });
   });
 });
 

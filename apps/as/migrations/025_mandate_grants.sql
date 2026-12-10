@@ -1,5 +1,4 @@
--- 025_mandate_grants.sql — device keys, build step 13 (AS side): mandate grants
--- (device-keys plan 4.4, 6.1, 6.2, 20.19, 20.20; DEC-10, DEC-23, DEC-47, DEC-58, DEC-61).
+-- 025_mandate_grants.sql — device keys: mandate grants
 --
 -- Additive. No existing column changes meaning and no existing row is touched.
 -- The routes that write these rows only do so under SUVEREN_DEVICE_KEYS=on, and
@@ -8,7 +7,7 @@
 --
 -- (Numbers 021 to 024 belong to the parallel Connect and recovery branches.)
 
--- A mandate grant: a device's signature on a mandate, with its check (DEC-47).
+-- A mandate grant: a device's signature on a mandate, with its check.
 -- One row per (mandate, version, op). `grant_hash` is the hash of the signed
 -- object (hap-core `grantHash`), the value a receipt names. `nonce` is copied
 -- out of the grant for the replay check: one nonce per person, once.
@@ -36,7 +35,7 @@ create unique index mandate_grants_nonce_key on mandate_grants (user_id, nonce);
 create index mandate_grants_user_idx on mandate_grants (user_id);
 create index mandate_grants_authz_idx on mandate_grants (authorization_id);
 
--- The gateway's signed receipt of a grant (DEC-23). The AS only carries it.
+-- The gateway's signed receipt of a grant. The AS only carries it.
 -- `key_id` is the gateway that signed it.
 create table mandate_receipts (
   mandate_id       text not null,
@@ -52,7 +51,7 @@ create table mandate_receipts (
 create index mandate_receipts_user_idx on mandate_receipts (user_id);
 
 -- The sealed body of a mandate (scope and intent), encrypted to every active
--- device of the owner (4.4 transport, 20.19, DEC-58). Ciphertext and device
+-- device of the owner. Ciphertext and device
 -- wraps only: the AS never holds the plaintext. A row without a grant at the
 -- same (mandate_id, mandate_version) is a prepared mandate waiting for a
 -- device to grant it (it expires after seven days); once the grant is stored

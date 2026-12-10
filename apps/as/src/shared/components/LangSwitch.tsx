@@ -14,7 +14,7 @@ import type { Lang } from '../i18n';
  * stops asking, but navigation now works without JavaScript.
  *
  * Plain `<a>`, not `next/link`: these links can cross the web/AS zone
- * boundary once the apps split (split-plan §3), so they must not rely on the
+ * boundary once the apps split, so they must not rely on the
  * client router.
  */
 export function LangSwitch({ currentLang }: { currentLang: Lang }) {

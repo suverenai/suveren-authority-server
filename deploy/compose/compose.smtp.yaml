@@ -1,11 +1,18 @@
 # Email through SMTP (install.sh includes this file when you answer smtp).
 # The SMTP URL holds the mail password, so it is a secret file (./secrets/smtp_url), not a setting in .env.
+# Gives the Authority Server a way to reach the mail server, which is not part of this stack. Restrict that route to
+# the mail server's host and port at your firewall: Compose cannot do that for you.
 services:
   as:
     environment:
       SMTP_URL_FILE: /run/secrets/smtp_url
     secrets:
       - smtp_url
+    networks:
+      - egress
+
+networks:
+  egress: {}
 
 secrets:
   smtp_url:

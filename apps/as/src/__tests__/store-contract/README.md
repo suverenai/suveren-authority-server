@@ -1,7 +1,7 @@
 # Store-contract tests
 
 The behaviour the Authority Server's stores must keep through the move from
-Redis to Postgres (work-plan, "Added 2026-09-29", step 3). They were written
+Redis to Postgres. They were written
 **before** the Postgres implementation, against the stores' exported functions
 and the real route handlers, and pass today against the in-memory fallback.
 The same files must pass unchanged against Postgres.

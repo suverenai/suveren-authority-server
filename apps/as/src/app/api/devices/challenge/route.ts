@@ -12,7 +12,7 @@ import {
 
 /**
  * POST /api/devices/challenge — `{ key_id }` → `{ nonce, expires_at, aud }`.
- * No authentication; rate-limited per caller and per key id (device-keys plan 6.2).
+ * No authentication; rate-limited per caller and per key id.
  *
  * MUST be dynamic: it touches Postgres (see api/as/pubkey/route.ts).
  */

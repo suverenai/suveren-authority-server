@@ -8,7 +8,7 @@
  * gate); config.ts's own NEXT_PHASE guard is the belt to this suspenders.
  *
  * One job: refuse to start with a clear, complete message if this install's
- * configuration is broken — doc/self-hosted-as.md §6, "the server checks its
+ * configuration is broken — "the server checks its
  * config at start, refusing to start with a clear message if something is
  * missing."
  *

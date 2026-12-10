@@ -1,5 +1,5 @@
 /**
- * Email transport selection (doc/self-hosted-as.md §8) — SMTP next to Brevo,
+ * Email transport selection — SMTP next to Brevo,
  * `EMAIL_TRANSPORT=smtp|brevo|none`, default keeps today's behaviour. The
  * refusal case that matters most: `none` must never throw (offline installs
  * still need login to work), and `smtp` must refuse to construct without its

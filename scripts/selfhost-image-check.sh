@@ -311,7 +311,7 @@ for i in $(seq 1 60); do
 done
 echo "ok: starts again once the database matches the image"
 
-step "check: the server refuses to start without the required settings"
+step "check: the server refuses to start without the required settings (SUVEREN_ALLOW_EPHEMERAL does not stand in for a key)"
 docker run -d --name "$AS-bad" --network "$NET" \
   -e SUVEREN_EDITION=self-hosted -e SUVEREN_DB_URL="postgres://postgres:$DBPASS@$DB:5432/$DBNAME" -e SUVEREN_DB_TLS=off \
   -e SUVEREN_ALLOW_EPHEMERAL=1 "$IMAGE" >/dev/null
@@ -321,9 +321,9 @@ for i in $(seq 1 30); do
   sleep 1
 done
 docker logs "$AS-bad" > "$WORK/bad.log" 2>&1
-for V in SUVEREN_PUBLIC_URL SUVEREN_ISSUER_NAME SUVEREN_TRUSTED_PROXY; do
+for V in SUVEREN_PUBLIC_URL SUVEREN_ISSUER_NAME SUVEREN_TRUSTED_PROXY "No signing key: set SP_PRIVATE_KEY or SUVEREN_SIGNING_KEY_FILE"; do
   grep -q "$V" "$WORK/bad.log" || { cat "$WORK/bad.log"; fail "the refusal does not name $V"; }
 done
-echo "ok: refused, naming every missing setting"
+echo "ok: refused, naming every missing setting, the signing key included"
 
 step "ALL CHECKS PASSED"

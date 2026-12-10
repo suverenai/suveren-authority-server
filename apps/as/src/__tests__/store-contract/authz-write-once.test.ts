@@ -1,7 +1,7 @@
 /**
  * SEAM 1 — a mandate (authorization) is written once; revocation is permanent.
  *
- * Contract (work-plan step 3, "Must keep: NX mandate create/revoke"):
+ * Contract ("Must keep: NX mandate create/revoke"):
  *   - createAuthorization is first-write-wins: a second create with the same id
  *     reports 'exists' and NEVER overwrites any field of the stored record.
  *   - revokeAuthorization is first-write-wins: a second revoke returns the

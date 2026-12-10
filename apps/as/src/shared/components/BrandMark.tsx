@@ -4,8 +4,8 @@
  *
  * Inherits `currentColor` so it follows the surrounding text color and theme.
  * Coordinates are the frozen display-master geometry (ring R41/stroke 15, gap
- * 104° at 1–2 o'clock, key on the ring line) — regenerate via
- * temp/suveren-icon/rollout.mjs rather than editing numbers by hand.
+ * 104° at 1–2 o'clock, key on the ring line) — regenerate with the icon
+ * rollout script rather than editing numbers by hand.
  * The favicon uses a separate small-size master (src/app/icon.svg) with wider
  * gaps — that difference is deliberate (16px rasterization), not drift.
  */

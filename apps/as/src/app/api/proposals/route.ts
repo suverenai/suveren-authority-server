@@ -69,7 +69,7 @@ export const maxDuration = 30;
  * from the SIGNED mandate (rule 6): a caller list or reader set that differs
  * is `PROPOSAL_APPROVERS_INVALID`. Under a v0.7 mandate the pre-0.8 Suveren
  * shape is still accepted: an encrypted `content: { v, alg, ciphertext, keys,
- * hash }` envelope (PE1), or — unless `SUVEREN_PROPOSALS_REQUIRE_ENCRYPTED=1`
+ * hash }` envelope, or — unless `SUVEREN_PROPOSALS_REQUIRE_ENCRYPTED=1`
  * — legacy readable `tool_args`, fingerprinted here.
  */
 
@@ -115,7 +115,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Authorize the caller against THIS authorization, the same rule the ticket
-    // route applies (H2): the mandate's owner, or an active member of its group.
+    // route applies: the mandate's owner, or an active member of its group.
     // requireAuth only proves who the caller is; without this, any account could
     // file proposals under another account's mandate.
     if (record.createdBy !== auth.userId) {
@@ -153,7 +153,7 @@ export async function POST(request: NextRequest) {
 
     // Which rule set: the version of the mandate this proposal rides on.
     const mandate = await latestMandatePayloadFor(authorization_id);
-    // Device keys (plan 4.4): a mandate of an owner with a device chain stands on a valid stored grant;
+    // Device keys: a mandate of an owner with a device chain stands on a valid stored grant;
     // without one no device offers a decision under it, so no proposal is filed under it.
     try {
       await guardMandateGrant({ ownerUserId: record.createdBy, payload: mandate, authorizationId: authorization_id, groupId: record.groupId, replaces: record.replaces });
@@ -292,10 +292,10 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Who may decide, before DEC-35 narrows it: these are readers too (their devices may hold wraps).
+    // Who may decide, before members awaiting re-confirmation are left out: these are readers too (their devices may hold wraps).
     readerCandidateIds = [...(pendingApproversToStore ?? [])];
 
-    // Device keys, step 8 (plan 5): a gateway with a device chain adds `content.device_keys` (one wrap per active
+    // Device keys: a gateway with a device chain adds `content.device_keys` (one wrap per active
     // device of each reader) and `content.context` (the card context, opaque). Read only with the flag on; with it
     // off both members are ignored as every unknown member of `content` is today. Every key id must be an active
     // device of a reader: the mandate owner, the submitting person, or a person who may decide.
@@ -317,7 +317,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Decision 4 (ws-brief, WS1): no new Personal proposals while the
+    // No new Personal proposals while the
     // mandate owner is active in a team. The authorization's OWN group
     // decides this, not the caller's workspace generically — a team member
     // acting on a teammate's mandate is a different question the existing
@@ -346,7 +346,7 @@ export async function POST(request: NextRequest) {
     const liveAttestations = await getAuthzAttestations(authorization_id);
     const expiresAt = computeProposalExpiry(now, liveAttestations.map(a => a.expiresAt));
 
-    // DEC-35: a member awaiting re-confirmation (a new root DID) is no approver. If that empties the
+    // A member awaiting re-confirmation (a new root DID) is no approver. If that empties the
     // list of an above-cap proposal, nobody could clear it: refused, never left to the owner.
     if (pendingApproversToStore && pendingApproversToStore.length > 0) {
       const eligible = await eligibleApproverIds(record.groupId, pendingApproversToStore);
@@ -369,7 +369,7 @@ export async function POST(request: NextRequest) {
       contentHash: contentHashToStore,
       executionContext,
       expiresAt,
-      // Phase 6: above-cap approver routing fields (optional).
+      // Above-cap approver routing fields (optional).
       ...(pendingApproversToStore ? { pendingApprovers: pendingApproversToStore } : {}),
       // `created_by` may name only the caller or the mandate's owner. Released
       // gateways send the mandate owner (also from a team member's gateway), and
@@ -378,7 +378,7 @@ export async function POST(request: NextRequest) {
       ...(typeof created_by === 'string'
         ? { createdBy: created_by === auth.userId || created_by === record.createdBy ? created_by : auth.userId }
         : {}),
-      // Kept for device decisions (device-keys 4.2): they sign the action type. Only a
+      // Kept for device decisions: they sign the action type. Only a
       // value the mandate's profile registers is stored; anything else is dropped here
       // (the submission itself is unchanged), and a device decision on such a proposal
       // is then refused as ACTION_TYPE_UNKNOWN.
@@ -388,7 +388,7 @@ export async function POST(request: NextRequest) {
       ...(contextToStore ? { contentContext: contextToStore } : {}),
     });
 
-    // Step 15: tell the phones that hold a wrap of it (never fails the submission; flag off or no VAPID key: nothing).
+    // Notifications: tell the phones that hold a wrap of it (never fails the submission; flag off or no VAPID key: nothing).
     if (deviceKeysToStore) await notifyWaitingProposal(proposal.id, Object.keys(deviceKeysToStore));
 
     return NextResponse.json({ proposal }, { status: 201 });
@@ -401,7 +401,7 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   await ensureInit();
-  // Retention (device keys step 17): the lazy sweep; a no-op with the switch off, at most once a minute.
+  // Retention: the lazy sweep; a no-op with the switch off, at most once a minute.
   await maybeApplyProposalRetention();
 
   try {
@@ -413,7 +413,7 @@ export async function GET(request: NextRequest) {
     const approver = url.searchParams.get('approver');
     const creator = url.searchParams.get('creator');
 
-    // WS2 (ws-brief, work-plan "Added 2026-10-11"): every list a gateway
+    // Every list a gateway
     // uses is scoped to the caller's ACTIVE workspace (its active team, else
     // Personal) — see lib/active-workspace.ts's header for why this is
     // defence-in-depth rather than the primary control.
@@ -431,7 +431,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ proposals: await withDeviceDecisions(auth, proposals) });
     }
 
-    // Phase 6: GET /api/proposals?approver=me — proposals awaiting the
+    // GET /api/proposals?approver=me — proposals awaiting the
     // caller's approval. WS2 follow-up: scoped to the active workspace AND
     // active group membership (getProposalsForApprover's own join) — a
     // former team member no longer sees that team's approver entries.
@@ -444,7 +444,7 @@ export async function GET(request: NextRequest) {
     }
 
     // suveren-gateway#119: GET /api/proposals?creator=me — the caller's own
-    // still-pending proposals, scoped to the active workspace (WS2) exactly
+    // still-pending proposals, scoped to the active workspace exactly
     // like every other list mode here. See getProposalsCreatedByCaller's
     // doc comment for why this is strictly created_by = caller, not the
     // OR-with-mandate-owner rule the committed/rejected filters use.
@@ -453,7 +453,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ proposals: await withDeviceDecisions(auth, await withMandateEnded(proposals)) });
     }
 
-    // Device keys (plan 5, step 8): `readable=me` lists the open proposals that hold a wrap for an active device of
+    // Device keys: `readable=me` lists the open proposals that hold a wrap for an active device of
     // the caller, for the re-wrap to a device added later. Only with the switch on; off, the parameter is unknown, as
     // today. A new filter, so the lists released gateways read keep their shapes and contents.
     if (url.searchParams.get('readable') === 'me' && deviceKeysEnabled()) {
@@ -466,12 +466,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Missing query parameter: domain, status, approver, or creator' }, { status: 400 });
     }
 
-    // Scoped to groups the caller belongs to AND the active workspace (WS2) —
+    // Scoped to groups the caller belongs to AND the active workspace —
     // see getProposalsByDomainForMember.
     const proposals = await getProposalsByDomainForMember(domain, auth.userId, activeWorkspace.group.id);
     // `status=all` (the gateway's All view): pending plus the proposals DECIDED
     // in the last 7 days, so a person sees what they rejected / sent back /
-    // replaced, as stored (RJ2). Default: pending only, as before.
+    // replaced, as stored. Default: pending only, as before.
     if (status === 'all') {
       const cutoff = Math.floor(Date.now() / 1000) - 7 * 24 * 60 * 60;
       // 2026-10-12 fix: `refusal.at` (a bound refused by the AS after

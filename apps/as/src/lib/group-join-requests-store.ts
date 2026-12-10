@@ -1,13 +1,13 @@
 /**
- * Group Join Requests — Postgres (`group_join_requests`). WS0 (work-plan
- * "Added 2026-10-11 — an account is Personal OR in one team").
+ * Group Join Requests — Postgres (`group_join_requests`). An account is
+ * Personal OR in one team.
  *
  * Entering an invite code creates a row here, not a `group_members` row.
  * The group admin confirms (→ groups-store.addMemberDirect + WS1 side
  * effects, see api/groups/[id]/requests/[userId]/route.ts) or declines
  * (→ row deleted). The person can withdraw their own pending request.
  *
- * One row per user (primary key `user_id`): decision 1's singleton-team
+ * One row per user (primary key `user_id`): the singleton-team
  * invariant means a person has at most one meaningful pending request at a
  * time, enforced directly by the primary key rather than re-checked in
  * application code.
@@ -41,7 +41,7 @@ function fromRow(row: JoinRequestRow): GroupJoinRequest {
 export async function createJoinRequest(
   groupId: string,
   userId: string,
-  /** Device keys (DEC-73): the root DID and label copied onto the request, in the same transaction. */
+  /** Device keys: the root DID and label copied onto the request, in the same transaction. */
   identity?: { memberDid: string; memberName: string },
 ): Promise<GroupJoinRequest> {
   const requestedAt = Math.floor(Date.now() / 1000);

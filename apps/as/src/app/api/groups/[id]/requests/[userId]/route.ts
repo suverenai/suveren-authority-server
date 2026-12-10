@@ -8,12 +8,12 @@ import { deviceKeysEnabled } from '@/lib/device-keys/flag';
 import { teamHasList } from '@/lib/device-keys/team-trust';
 
 /**
- * POST /api/groups/:id/requests/:userId — WS0 (work-plan "Added 2026-10-11").
+ * POST /api/groups/:id/requests/:userId.
  * Admin only: confirm or decline a pending join request.
  *
  * confirm: 200 { member, ended: { mandates: n, proposals: m } }
- *          — joins the team (decision 1: moves the account) and applies
- *          decision 3 to the NEW member's own Personal group (revoke its
+ *          — joins the team (moves the account) and applies
+ *          the join side effects to the NEW member's own Personal group (revoke its
  *          live mandates, reject its pending proposals — same mechanism
  *          member-side-effects.ts already uses for leave/disable).
  * decline: 200 { declined: true } — request deleted, nothing else changes.
@@ -53,12 +53,21 @@ export async function POST(
     }
 
     // action === 'confirm'
-    // Device keys (DEC-73): once a team has a signed member list, only a list admits a member
+    // A personal workspace has exactly one member. A request into one can only
+    // be a leftover from before the join route refused personal codes; the
+    // owner may decline it (above), never confirm it.
+    if (group.isPersonal) {
+      return NextResponse.json(
+        { error: 'A personal workspace cannot take members. Decline this request.', code: 'PERSONAL_WORKSPACE' },
+        { status: 409 },
+      );
+    }
+    // Device keys: once a team has a signed member list, only a list admits a member
     // (POST /api/teams/:id/members). Teams without a list keep this route unchanged.
     if (deviceKeysEnabled() && (await teamHasList(groupId))) {
       return NextResponse.json({ error: 'This team admits members with a signed member list.', code: 'LIST_REQUIRED' }, { status: 409 });
     }
-    // Decision 1 defence-in-depth: the requester should have no active team
+    // One team at a time, defence-in-depth: the requester should have no active team
     // by construction (POST /api/groups/join refuses to create a request
     // otherwise), but re-check here rather than silently double-moving them
     // if something else changed their membership in between.
@@ -79,7 +88,7 @@ export async function POST(
     const member = await addMemberDirect(groupId, targetUserId);
     await deleteJoinRequestForUser(targetUserId);
 
-    // Decision 3: the account moves — its Personal mandates are revoked
+    // The account moves — its Personal mandates are revoked
     // (kept as history) and its Personal pending proposals are rejected.
     // Never deregisters the pubkey (member-side-effects.ts's header explains
     // why the existing "any remaining active team" check already covers

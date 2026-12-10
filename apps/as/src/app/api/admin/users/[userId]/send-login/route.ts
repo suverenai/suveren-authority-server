@@ -3,7 +3,7 @@ import { ensureInit } from '@/lib/init';
 import { requireAdmin, AuthError, authErrorOr401 } from '@/lib/auth';
 import { getUserById } from '@/lib/users';
 import { createLoginToken } from '@/lib/registration-store';
-import { sendWelcomeEmail, buildWelcomeUrl, emailDeliversToRecipient } from '@/lib/email';
+import { sendWelcomeEmail, buildWelcomeUrl, emailDeliversToRecipient, SEND_LOGIN_MAIL_FAILED } from '@/lib/email';
 
 export async function POST(
   request: NextRequest,
@@ -24,7 +24,14 @@ export async function POST(
   }
 
   const loginToken = await createLoginToken(user.id);
-  await sendWelcomeEmail({ email: user.email, name: user.name }, loginToken);
+  try {
+    await sendWelcomeEmail({ email: user.email, name: user.name }, loginToken);
+  } catch (err) {
+    // A failed send (mail server down or refusing, wrong settings) was a bare 500. The reason stays in the
+    // server log (the message only: no SMTP address or credentials); the admin gets one plain sentence.
+    console.error('[send-login] login email send failed:', err instanceof Error ? err.message : 'error');
+    return NextResponse.json({ error: SEND_LOGIN_MAIL_FAILED }, { status: 502 });
+  }
 
   // console/none transports don't reach the recipient's inbox (offline
   // installs, or no email configured at all) — surface the same link here so

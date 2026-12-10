@@ -6,8 +6,7 @@ import { currentMigrationCounts } from '@/lib/schema-guard';
 import { version } from '../../../../package.json';
 
 /**
- * doc/self-hosted-as.md §6: "/api/health (DB reachable, key loaded,
- * migrations current)". `store` below is a live `SELECT 1` against Postgres
+ * /api/health: DB reachable, key loaded, migrations current. `store` below is a live `SELECT 1` against Postgres
  * (lib/db.ts's pingStore) — migrations themselves run at server start
  * (ensureInit → runMigrations, lib/db.ts), under an advisory lock, before
  * any request is served, so "reachable" here already implies "current".
@@ -16,8 +15,8 @@ import { version } from '../../../../package.json';
  *
  * Deliberately unauthenticated (an install needs to probe this before any
  * admin exists) and deliberately reveals nothing beyond pass/fail booleans
- * and the released version (apps/as/package.json, tagged vX.Y.Z on release;
- * decided 2026-12-09 so operators and gateways can say which AS they run) —
+ * and the released version (apps/as/package.json, tagged vX.Y.Z on release,
+ * so operators and gateways can say which AS they run) —
  * no key material, no connection strings, no env values.
  *
  * Dynamic for the same reason this route already was: prerendered at build

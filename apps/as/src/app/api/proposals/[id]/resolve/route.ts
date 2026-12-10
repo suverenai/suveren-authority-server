@@ -20,18 +20,18 @@ import { DeviceRouteError, deviceErrorResponse } from '@/lib/device-keys/errors'
  * 'change_needed' | 'replaced', note?: string, note_encrypted?: { ciphertext,
  * keys }, content_hash?: string, shown_hash?: string }
  *
- * PE1 (temp/briefs/pe1-encryption-brief.md): `content_hash`, when sent, must
+ * `content_hash`, when sent, must
  * match what is stored (409 CONTENT_MISMATCH) — a defensive check that the
  * decision maker is looking at the same content this row carries. A
  * `change_needed` note may be `note_encrypted` instead of plaintext `note`
  * (G5) — see lib/proposal-outcome.ts.
  *
- * AU10 phase B (doc/au10-request-context.md §8.4): optional `shown_hash`
+ * Optional `shown_hash`
  * (`sha256:<64 hex>`), accepted on both 'commit' and 'reject' and recorded on
  * the proposal — never compared to anything, never required. Malformed →
  * 400 MALFORMED_SHOWN_HASH. Omitted → unchanged (older gateway).
  *
- * RJ1 (2026-10-11, docs/work-plan.md "Reject or ask for a change"): `outcome`
+ * `outcome`
  * and `note` are only meaningful for `action: 'reject'` — see
  * `lib/proposal-outcome.ts` for the validation rules (outcome defaults to
  * `rejected`; `note` required 1-500 chars only with `change_needed`). Either
@@ -85,7 +85,7 @@ export async function POST(
       return NextResponse.json({ error: 'Missing required field: action' }, { status: 400 });
     }
 
-    // AU10 phase B (doc/au10-request-context.md §8.4): optional `shown_hash`,
+    // Optional `shown_hash`,
     // accepted on both 'commit' and 'reject' — validated before anything
     // else touches the proposal.
     const shownHashResult = validateShownHash(shownHashInput);
@@ -224,7 +224,7 @@ export async function POST(
       if (v08) return errorResponse(403, { code: 'DECIDER_INVALID', message: 'You are not a signed decider for this proposal.' });
       return forbiddenResponse(`You are not a member of this attestation's group`);
     }
-    // DEC-35: after a new root DID a team member decides nothing until the team admin confirms them again.
+    // After a new root DID a team member decides nothing until the team admin confirms them again.
     if (await awaitingReconfirmation(meta.groupId, auth.userId)) {
       return errorResponse(403, { code: 'APPROVER_RECONFIRMATION_REQUIRED', message: RECONFIRMATION_MESSAGE });
     }
@@ -241,7 +241,7 @@ export async function POST(
       );
     }
 
-    // Device keys (plan 4.2): a device-signed decision, verified here and stored in
+    // Device keys: a device-signed decision, verified here and stored in
     // the same transaction as the state change; flag off or a legacy caller without one: nothing.
     let deviceDecision: VerifiedDeviceDecision | null = null;
     try {

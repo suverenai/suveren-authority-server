@@ -11,7 +11,7 @@ import { VERIFIER_DID } from '@/lib/config';
  *        verified by the AS operator → assurance `high`, method `as_vouched`.
  * DELETE /api/admin/users/:id/verify            → clear → back to `low`.
  *
- * Admin-only (the operator vouches). No IDV in Phase 1 — operator's word.
+ * Admin-only (the operator vouches). No identity verification service — operator's word.
  * Domain-scoping holds trivially: the operator may only verify its own accounts.
  */
 const AS_VERIFIER = VERIFIER_DID;

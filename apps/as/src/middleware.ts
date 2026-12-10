@@ -2,11 +2,11 @@
  * Next.js Edge Middleware — Authority Server.
  *
  * Two responsibilities:
- * 1. Dashboard auth guard (split-plan Commit C) — redirect to /login if no
+ * 1. Dashboard auth guard — redirect to /login if no
  *    hap-session cookie. The pathname-header and pricing-home rewrite logic
  *    moved to apps/web/src/middleware.ts, since both only ever served
  *    web-owned routes.
- * 2. Self-hosted noindex (doc/self-hosted-as.md §3). This is deliberately
+ * 2. Self-hosted noindex. This is deliberately
  *    NOT in next.config.mjs's headers(), even though that's where the
  *    baseline security headers live: next.config is evaluated once, at
  *    build/dev-startup time, and its return value is baked into
@@ -14,7 +14,7 @@
  *    documents. Confirmed by actually building an image without
  *    SUVEREN_EDITION and running it with `-e SUVEREN_EDITION=self-hosted`
  *    (the normal "one image, configure at `docker run`" self-host flow,
- *    item 9's Dockerfile): the header was silently absent. Middleware code
+ *    the Dockerfile in this repo): the header was silently absent. Middleware code
  *    runs per-request and reads `process.env` at that time, so it is the one
  *    place this can be a true runtime setting like everything else in
  *    lib/config.ts. The matcher is broadened from '/dashboard' to
@@ -27,7 +27,7 @@ import { middlewareRedirect } from '@/lib/relative-redirect';
 import { parseAppOrigin } from '@/lib/device-keys/app-origin';
 
 /**
- * CORS for the phone app (device-keys plan 6.2): `Authorization` may be sent across sites by the app's own
+ * CORS for the phone app: `Authorization` may be sent across sites by the app's own
  * origin only. next.config answers every other origin's preflight with `Content-Type, X-API-Key`; here the
  * app's preflight is answered whole, with that origin echoed (never `*`) and `Vary: Origin`. Nothing is
  * answered while `SUVEREN_DEVICE_KEYS` is not `on`, or `SUVEREN_APP_ORIGIN` is unset or not a bare origin. A simple request is not a preflight:

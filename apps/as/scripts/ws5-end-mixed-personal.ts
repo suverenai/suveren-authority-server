@@ -1,16 +1,16 @@
 /**
- * WS5 — end every mixed account's Personal mandates/proposals at rollout.
+ * End every mixed account's Personal mandates/proposals at rollout.
  *
  * Work-plan "Added 2026-10-11 — an account is Personal OR in one team",
  * step WS5: "for every account in an active team, revoke its Personal
  * mandates and reject its Personal pending proposals, via the same code
  * path as 3 [applyMemberSideEffects]."
  *
- * WHEN TO RUN: right after the AS deploy that carries WS0–WS2 (decisions
- * 1–7), per the brief's ordering — this closes the gap for accounts that
+ * WHEN TO RUN: right after the AS deploy that carries workspace separation
+ * (an account is Personal OR in one team) — this closes the gap for accounts that
  * were already active in a team BEFORE Personal-pause existed, so their
  * Personal mandates/proposals never got ended by the join/create routes
- * (which only apply decision 3 going forward, at the moment of joining or
+ * (which only end them going forward, at the moment of joining or
  * creating). Not run by the implementing agent — the operator runs it.
  *
  * WHAT IT REPORTS (dry run, the default): one line per mixed account —
@@ -19,7 +19,7 @@
  *
  * WHAT IT WRITES (--apply): for each mixed account, calls
  * `applyMemberSideEffects(personalGroup.id, userId, reason)` — the exact
- * mechanism decision 3 and the join/create routes already use. Idempotent:
+ * mechanism the join/create routes already use. Idempotent:
  * revocation is first-write-wins and a rejected proposal cannot be rejected
  * again, so a second run finds nothing left to do and reports zero writes.
  *
@@ -66,7 +66,7 @@ export interface MigrationOptions {
 
 /**
  * Every userId with an ACTIVE membership in a non-personal group, paired
- * with that group. Decision 1's singleton-team invariant means this is at
+ * with that group. The one-team-at-a-time rule means this is at
  * most one team per user, so no de-duplication is needed beyond "active".
  */
 async function findActiveTeamAccounts(): Promise<Array<{ userId: string; groupId: string; groupName: string }>> {

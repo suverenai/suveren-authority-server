@@ -1,5 +1,5 @@
 /**
- * The pairing mailbox (device-keys plan 4.3, 6.1, 6.2; stage D1).
+ * The pairing mailbox.
  *
  * Pairing admits a new device into a chain. The two devices share a secret the QR carries and this server never
  * sees; both derive `pairing_id` from it (the server only ever sees that) and `mac_key` (it never sees that). The
@@ -11,7 +11,7 @@
  * Who may do what: opening a mailbox needs a session of a GRANTING device (one with a check key; the admitter
  * opens it). Reading it and posting to it need nothing but the pairing id (the capability: 128 bits derived from
  * the secret), rate-limited per caller and per id. Reading returns the messages and the chain of the person
- * who opened the mailbox, so the joiner can verify it (3.3). The mailbox row never holds the secret or the code.
+ * who opened the mailbox, so the joiner can verify it. The mailbox row never holds the secret or the code.
  *
  * `storePairingPasskey` holds a new phone's passkey registration under the pairing id for the admitter's `add`
  * (chain-store.ts reads it there and verifies it in full). It is checked here as far as it can be without the

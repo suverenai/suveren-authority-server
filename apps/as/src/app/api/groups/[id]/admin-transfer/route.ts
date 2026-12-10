@@ -39,7 +39,7 @@ export async function POST(
       return forbiddenResponse('Only the current admin can transfer admin rights.');
     }
 
-    // Device keys (DEC-35, DEC-62): an admin who took a new root DID and awaits a confirmation hands over
+    // Device keys: an admin who took a new root DID and awaits a confirmation hands over
     // nothing. Only an account with a device chain can be in that state; with the flag off nothing changes.
     if (deviceKeysEnabled() && (await awaitingReconfirmation(groupId, auth.userId))) {
       return NextResponse.json({ error: RECONFIRMATION_MESSAGE, code: 'APPROVER_RECONFIRMATION_REQUIRED' }, { status: 403 });
@@ -67,7 +67,7 @@ export async function POST(
       );
     }
 
-    // Device keys (DEC-73): a team with a signed member list changes admin only with the two-signature list
+    // Device keys: a team with a signed member list changes admin only with the two-signature list
     // (the old and the new admin); the list and `created_by` change in one transaction.
     if (deviceKeysEnabled() && (await teamHasList(groupId))) {
       if (!body.list || !body.sigs) {

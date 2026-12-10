@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 type Ctx = { params: { id: string } | Promise<{ id: string }> };
 
 /**
- * POST /api/teams/:id/handover/sign — { sigs: [one] } (DEC-73, step 3 of 3): the OLD admin's device session adds her signature
+ * POST /api/teams/:id/handover/sign — { sigs: [one] } (step 3 of 3): the OLD admin's device session adds her signature
  * (the device the list names, with its check) to the list the new admin signed. hap-core verifies both; the list and
  * `groups.created_by` are stored in one transaction. 200 { version, hash } · 409 LIST_NOT_SIGNED · 404 NO_HANDOVER ·
  * 403 ADMIN_REQUIRED · 409 LIST_HEAD_MOVED (the proposal is dropped).

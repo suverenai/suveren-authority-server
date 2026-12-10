@@ -1,4 +1,4 @@
-# Data model — Redis → Postgres (work-plan, "Added 2026-09-29", step 3)
+# Data model — Postgres (migrated from Redis; the cutover is done)
 
 One connection setting: `SUVEREN_DB_URL` (a `postgres://` URL). No in-memory
 fallback anywhere in `apps/as/src/lib/*-store.ts` — every store requires a

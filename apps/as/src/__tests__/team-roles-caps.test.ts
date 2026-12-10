@@ -1,6 +1,5 @@
 /**
- * TR5/TR6 (work-plan "Added 2026-10-14 — Team: permissions, above-cap
- * approval, read limits"; direction: content/0.7/review.md "Group roles:
+ * Team permissions, above-cap approval, read limits (direction: content/0.7/review.md "Group roles:
  * who may grant, who approves above the cap" and "A group can cap reads
  * and capability switches", hap-protocol #14).
  *

@@ -6,7 +6,7 @@
  * this repo root's parent — correct for a normal sibling checkout
  * `HAP/suveren-as` + `HAP/content`; overridable when this repo is checked
  * out somewhere that default does not reach siblings from, e.g. a worktree
- * under `HAP/temp/<name>`).
+ * in another folder).
  *
  * Mirrors hap-core's own `test/vectors/_spec-dir.ts` on purpose — the vector
  * file is normative data neither package may hold a second copy of

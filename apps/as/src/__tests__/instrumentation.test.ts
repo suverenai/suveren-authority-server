@@ -1,6 +1,6 @@
 /**
  * instrumentation.ts's register() — the exit is the whole point of "refuses
- * to start" (doc/self-hosted-as.md §6). Reproduced without this fix: a
+ * to start". Reproduced without this fix: a
  * rejection from register() does NOT crash next@14.2.35's `next start` on
  * its own — it logs "Failed to prepare server Error: …" and the process
  * keeps running, serving 500 on every request. See the coordinator review

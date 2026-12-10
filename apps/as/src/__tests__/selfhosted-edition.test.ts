@@ -1,5 +1,5 @@
 /**
- * Self-hosted edition behaviour (doc/self-hosted-as.md §3): public
+ * Self-hosted edition behaviour: public
  * registration is off. The refusal case (404 when SUVEREN_EDITION=self-hosted)
  * matters more than the happy path, which every existing test already covers
  * indirectly by registering successfully on master/dev.

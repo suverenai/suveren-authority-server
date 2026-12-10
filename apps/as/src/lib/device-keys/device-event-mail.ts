@@ -1,5 +1,5 @@
 /**
- * Emails about changes to an account's device list (plan 20.17, 6.2, DEC-33). Sent after the change committed,
+ * Emails about changes to an account's device list. Sent after the change committed,
  * never inside the transaction, and never able to undo or block it: a failed send is logged, not thrown.
  *
  * - Only with the device-keys switch on (every path that calls this is behind it already; checked again here).

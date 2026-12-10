@@ -1,0 +1,13 @@
+# Your own Postgres with a company CA (install.sh includes this file when you name the CA that signed the database's
+# certificate). The server checks the database's certificate against ./secrets/db_ca.pem only.
+# To change the CA: run install.sh again with DB_CA_FILE=<new file> (it writes the file in place and restarts the server).
+services:
+  as:
+    environment:
+      SUVEREN_DB_CA_FILE: /run/secrets/db_ca
+    secrets:
+      - db_ca
+
+secrets:
+  db_ca:
+    file: ./secrets/db_ca.pem
