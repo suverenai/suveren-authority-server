@@ -1,20 +1,12 @@
 # Your own Postgres (install.sh includes this file when you choose it). Gives the Authority Server a
 # way to reach the database host, which is not part of this stack. Restrict that route to the
 # database host and port at your firewall: Compose cannot do that for you.
-# If your database needs a company CA, put it in ./secrets/db_ca.pem and set DB_TLS=verify and
-# SUVEREN_DB_CA_FILE=/run/secrets/db_ca in .env, then uncomment the lines below.
+# The connection is always TLS with a verified certificate (DB_TLS=verify). If a company CA signed the database's
+# certificate, install.sh asks for it and adds compose.db-ca.yaml.
 services:
   as:
     networks:
       - egress
-    # environment:
-    #   SUVEREN_DB_CA_FILE: /run/secrets/db_ca
-    # secrets:
-    #   - db_ca
 
 networks:
   egress: {}
-
-# secrets:
-#   db_ca:
-#     file: ./secrets/db_ca.pem
