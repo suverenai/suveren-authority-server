@@ -411,36 +411,44 @@ describe('recovery lookup: POST /api/devices/recovery/chain', () => {
     const { root } = await enrolled();
     const stranger = await newRoot(); // a key with no chain at all, validly signed
     const aud = await getPublicKeyHex();
-    const now = Math.floor(Date.now() / 1000);
-    const cases: Array<[string, unknown]> = [
-      ['unknown key, valid signature', await lookupBody(stranger)],
-      ['wrong aud', await lookupBody(root, (l) => { l.aud = '00'.repeat(32); })],
-      ['aud of another case', await lookupBody(root, (l) => { l.aud = aud.toUpperCase(); })],
-      ['stale (-301 s)', await lookupBody(root, (l) => { l.issued_at = now - 301; })],
-      ['from the future (+301 s)', await lookupBody(root, (l) => { l.issued_at = now + 301; })],
-      ['wrong typ', await lookupBody(root, (l) => { l.typ = 'suveren-device-signin'; })],
-      ['wrong version', await lookupBody(root, (l) => { l.v = 2; })],
-      ['extra member', await lookupBody(root, (l) => { l.extra = 1; })],
-      ['non-integer issued_at', await lookupBody(root, (l) => { l.issued_at = now + 0.5; })],
-      ['signed by another key', await lookupBody(root, () => {}, stranger)],
-      ['root_pub of another key, signature of this', { ...(await lookupBody(root)), lookup: (await lookupBody(stranger, (l) => { l.issued_at = now - 2; })).lookup }],
-      ['bad root_pub length', await lookupBody(root, (l) => { l.root_pub = 'AAAA'; })],
-      ['empty object', {}],
-      ['no signature', { lookup: (await lookupBody(root)).lookup }],
-    ];
-    const answers: string[] = [];
-    for (const [name, body] of cases) {
-      const res = await lookupRoute.POST(jreq('/api/devices/recovery/chain', body));
-      expect([name, res.status]).toEqual([name, 404]);
-      answers.push(JSON.stringify(await res.json()));
+    // The cases sit 301 s off the clock, one second past the 300 s the route allows. Read
+    // unpinned, the route's clock can tick a second after `now` was taken and turn +301 into
+    // an accepted 300; so the test and the route read one held clock.
+    const pin = pinClock();
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      const cases: Array<[string, unknown]> = [
+        ['unknown key, valid signature', await lookupBody(stranger)],
+        ['wrong aud', await lookupBody(root, (l) => { l.aud = '00'.repeat(32); })],
+        ['aud of another case', await lookupBody(root, (l) => { l.aud = aud.toUpperCase(); })],
+        ['stale (-301 s)', await lookupBody(root, (l) => { l.issued_at = now - 301; })],
+        ['from the future (+301 s)', await lookupBody(root, (l) => { l.issued_at = now + 301; })],
+        ['wrong typ', await lookupBody(root, (l) => { l.typ = 'suveren-device-signin'; })],
+        ['wrong version', await lookupBody(root, (l) => { l.v = 2; })],
+        ['extra member', await lookupBody(root, (l) => { l.extra = 1; })],
+        ['non-integer issued_at', await lookupBody(root, (l) => { l.issued_at = now + 0.5; })],
+        ['signed by another key', await lookupBody(root, () => {}, stranger)],
+        ['root_pub of another key, signature of this', { ...(await lookupBody(root)), lookup: (await lookupBody(stranger, (l) => { l.issued_at = now - 2; })).lookup }],
+        ['bad root_pub length', await lookupBody(root, (l) => { l.root_pub = 'AAAA'; })],
+        ['empty object', {}],
+        ['no signature', { lookup: (await lookupBody(root)).lookup }],
+      ];
+      const answers: string[] = [];
+      for (const [name, body] of cases) {
+        const res = await lookupRoute.POST(jreq('/api/devices/recovery/chain', body));
+        expect([name, res.status]).toEqual([name, 404]);
+        answers.push(JSON.stringify(await res.json()));
+      }
+      for (const raw of ['not json', '[]', 'null']) {
+        const res = await lookupRoute.POST(jreq('/api/devices/recovery/chain', raw, {}, true));
+        expect([raw, res.status]).toEqual([raw, 404]);
+        answers.push(JSON.stringify(await res.json()));
+      }
+      expect(new Set(answers).size).toBe(1);
+      expect(JSON.parse(answers[0]).errors[0].code).toBe('NO_CHAIN');
+    } finally {
+      pin.restore();
     }
-    for (const raw of ['not json', '[]', 'null']) {
-      const res = await lookupRoute.POST(jreq('/api/devices/recovery/chain', raw, {}, true));
-      expect([raw, res.status]).toEqual([raw, 404]);
-      answers.push(JSON.stringify(await res.json()));
-    }
-    expect(new Set(answers).size).toBe(1);
-    expect(JSON.parse(answers[0]).errors[0].code).toBe('NO_CHAIN');
   });
 
   it('only the root key IN FORCE: after a rotate-root the new key finds the chain and the old one finds nothing', async () => {
