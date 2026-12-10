@@ -64,6 +64,10 @@ services:
     cap_drop:
       - ALL
     # The image has its own HEALTHCHECK (/api/health). Ports 3000 and 3001 are NOT published.
+    # Only the start period is set here (the probe stays the image's): the first start applies the migrations
+    # and can take well over the old 15s on a busy machine. Same value as the image (see the Dockerfile).
+    healthcheck:
+      start_period: 120s
 
   proxy:
     # Caddy 2: TLS, the two hostnames, HSTS, size limits. For ACME DNS-01 you need your own build with a DNS
