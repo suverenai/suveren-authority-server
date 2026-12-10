@@ -1,5 +1,5 @@
 /**
- * Retention of proposal content (device-keys plan section 5 "Retention", DEC-22; build step 17).
+ * Retention of proposal content.
  *
  * Only with SUVEREN_DEVICE_KEYS=on. With the switch off every function here returns at once and
  * no row changes: today's behaviour (rows kept as they are) stays exactly as it was.

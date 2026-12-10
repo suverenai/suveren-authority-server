@@ -138,7 +138,7 @@ export async function sendWelcomeEmail(to: EmailRecipient, loginToken: string) {
 }
 
 /**
- * The Connect sign-in email (device-keys plan 20.18). The wording is a draft
+ * The Connect sign-in email. The wording is a draft
  * (CONNECT_MAIL, awaiting wording review). The link carries a one-time token in the fragment (never sent to the server, so never in a log or a Referer) and no Connect data.
  */
 export const CONNECT_SIGNIN_PAGE_PATH = '/connect/signin';

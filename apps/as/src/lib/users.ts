@@ -278,7 +278,7 @@ export async function getUserByEmail(email: string): Promise<User | undefined> {
   return rows[0] ? fromRow(rows[0]) : undefined;
 }
 
-/** The account for an address whatever the case of the stored address (Connect, DEC-57). */
+/** The account for an address whatever the case of the stored address (Connect). */
 export async function getUserByEmailCaseInsensitive(email: string, db: Executor = getDb()): Promise<User | undefined> {
   const { rows } = await sql<UserRow>`select * from users where lower(email) = ${email.toLowerCase()} order by created_at asc limit 1`.execute(db);
   return rows[0] ? fromRow(rows[0]) : undefined;
@@ -363,11 +363,11 @@ export async function deleteUser(userId: string): Promise<boolean> {
   // Passkeys (the phone's and the dashboard's) and dashboard passkeys waiting for a device's approval.
   await sql`delete from passkeys where user_id = ${userId}`.execute(getDb());
   await sql`delete from passkey_registrations where user_id = ${userId}`.execute(getDb());
-  // Notifications (step 15): subscriptions and the counters of the limits.
+  // Notifications: subscriptions and the counters of the limits.
   await sql`delete from push_subscriptions where user_id = ${userId}`.execute(getDb());
   await sql`delete from push_sends where user_id = ${userId}`.execute(getDb());
   await sql`delete from push_held where user_id = ${userId}`.execute(getDb());
-  // A computer's change request waiting for this account's phones (plan 7) dies with the account.
+  // A computer's change request waiting for this account's phones dies with the account.
   await sql`delete from change_confirmations where user_id = ${userId}`.execute(getDb());
   await sql`delete from users where id = ${userId}`.execute(getDb());
   await revokeGatewaySessions(userId);

@@ -1,5 +1,5 @@
 /**
- * Sign-in by device key (device-keys plan 4.1, 6.2; build step 4).
+ * Sign-in by device key.
  *
  * - `issueChallenge`: a single-use nonce for one key_id, valid 60 seconds.
  *   Unlike /api/as/challenge (stateless), the nonce is stored and used once.
@@ -11,7 +11,7 @@
  *   its third path (after cookie and API key, only with SUVEREN_DEVICE_KEYS=on),
  *   so the routes behind `requireAuth` accept a gateway session; a phone session
  *   is limited there to proposal reads and decisions. A phone's session limits
- *   (DEC-47) come with stage D; until then a phone cannot sign in at all.
+ * come with stage D; until then a phone cannot sign in at all.
  */
 import { randomBytes, randomUUID } from 'crypto';
 import { sql } from 'kysely';
@@ -23,13 +23,13 @@ import { getUserById, type User } from '../users';
 import { verifiedStateOf, type ChainHead } from './chain-store';
 import { DeviceRouteError, refuse } from './errors';
 
-export const DEVICE_CHALLENGE_TTL = 60; // seconds (4.1)
+export const DEVICE_CHALLENGE_TTL = 60; // seconds
 /** Challenge rate limits (6.2): per caller and per key id, per window. */
 export const CHALLENGE_LIMIT_PER_CALLER = 30;
 export const CHALLENGE_LIMIT_PER_KEY = 10;
 export const CHALLENGE_WINDOW_SECONDS = 60;
-export const GATEWAY_DEVICE_SESSION_TTL = 60 * 60; // 1 hour (6.2); the gateway signs in again by itself
-/** A phone's session (6.2, DEC-47): 12 hours after the check that opened it, an hour without a write. */
+export const GATEWAY_DEVICE_SESSION_TTL = 60 * 60; // 1 hour; the gateway signs in again by itself
+/** A phone's session: 12 hours after the check that opened it, an hour without a write. */
 export const PHONE_SESSION_TTL = 12 * 60 * 60;
 export const PHONE_IDLE_LIMIT = 60 * 60;
 

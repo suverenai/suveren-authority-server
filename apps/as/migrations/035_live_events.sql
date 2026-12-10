@@ -1,4 +1,4 @@
--- Live events (0.46.1, DEC-107): the Authority Server tells a connected gateway the moment something it cares about
+-- Live events: the Authority Server tells a connected gateway the moment something it cares about
 -- changes, instead of the gateway asking every few seconds. Standard Postgres only.
 --
 -- Every relevant write calls suveren_live_emit() in the SAME transaction (triggers below), which sends one NOTIFY on

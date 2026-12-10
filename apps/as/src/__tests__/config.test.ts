@@ -1,6 +1,6 @@
 /**
  * config.ts — validateConfig() refusal cases matter more than the happy path
- * (doc/engineering.md rule 4): a self-hosted operator who forgets a setting
+ * a self-hosted operator who forgets a setting
  * should get one clear list at boot, not a working server that silently
  * misbehaves on the first real request.
  */
@@ -87,8 +87,8 @@ describe('config.ts — validateConfig() fails closed in production', () => {
   });
 
   /**
-   * lib/db.ts has no in-memory fallback at all (work-plan step 3: Redis →
-   * Postgres) — unlike the signing key (an ephemeral keypair is a real,
+   * lib/db.ts has no in-memory fallback at all (the store moved from Redis
+   * to Postgres) — unlike the signing key (an ephemeral keypair is a real,
    * if throwaway, substitute), there is no equivalent "ephemeral store" to
    * fall back to, so SUVEREN_ALLOW_EPHEMERAL must not silence this one.
    */

@@ -1,6 +1,5 @@
 /**
- * Sealed mandate bodies (device-keys plan 4.4 "Transport", 20.19, DEC-58; build step 13,
- * AS side; the plan's `prepared_mandates` and `mandate_bodies` are one table here).
+ * Sealed mandate bodies, AS side (a prepared mandate and a mandate body are one table here).
  *
  * The AS never holds a mandate's scope or intent in the clear. The preparing gateway
  * encrypts them to every active device of the owner and sends ciphertext and one wrap
@@ -218,7 +217,7 @@ export async function bodiesOf(userId: string, keyId: string, mandateId: string)
 
 /**
  * `POST /api/mandates/:id/body`: a device of the owner adds wraps for other active devices of the SAME
- * chain (a computer or phone added later, 20.19 item 3). An existing wrap is never replaced.
+ * chain (a computer or phone added later). An existing wrap is never replaced.
  */
 export async function addBodyWraps(args: { userId: string; mandateId: string; version: number; deviceKeys: unknown }): Promise<{ added: string[] }> {
   const wraps = deviceKeysOf(args.deviceKeys);

@@ -1,5 +1,5 @@
 /**
- * /api/health and migrations (step 4): the self-hosted answer carries `migrations: {applied, expected}`; the hosted
+ * /api/health and migrations: the self-hosted answer carries `migrations: {applied, expected}`; the hosted
  * answer keeps exactly its old keys (gateways read it). Real Postgres (the suite's shared database, rows restored).
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';

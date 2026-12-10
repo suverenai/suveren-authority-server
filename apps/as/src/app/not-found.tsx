@@ -12,7 +12,7 @@ export const metadata: Metadata = {
  * it dependency-free keeps the 404 cheap.
  *
  * Plain `<a>`, not `next/link`: these links can cross the web/AS zone
- * boundary once the apps split (split-plan §3).
+ * boundary once the apps split.
  */
 export default function NotFound() {
   return (

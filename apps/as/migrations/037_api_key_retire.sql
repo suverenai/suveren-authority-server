@@ -1,4 +1,4 @@
--- 037_api_key_retire.sql — retiring the API key per account (temp/api-key-retire-plan.md, step "18a"). Additive only.
+-- 037_api_key_retire.sql — retiring the API key per account. Additive only.
 --
 -- users.api_key_retired_at: set once (epoch seconds) when an account has a device chain AND a dashboard passkey
 --   (lib/device-keys/dashboard-passkeys.ts approveRegistration). Sticky. It changes nothing by itself: the key is

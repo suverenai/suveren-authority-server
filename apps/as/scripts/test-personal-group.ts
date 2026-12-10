@@ -1,5 +1,5 @@
 /**
- * Standalone verification for the personal group refactor (Step 1).
+ * Standalone verification for the personal group refactor.
  *
  * This script exercises createPersonalWorkspace, getPersonalGroup, getGroup,
  * and getGroupMember against the in-memory store path (no Redis required).

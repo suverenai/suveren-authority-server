@@ -1,10 +1,9 @@
 /**
- * Device keys, build step 7 (AS side) and Connect (device-keys plan 6.2 "Who may
- * append which entry", 10, 20.18), against a real Postgres through the real
+ * Device keys: the recovery hand-off (AS side) and Connect, against a real Postgres through the real
  * route handlers.
  *
  * Root-signed entries (`reset`, `rotate-root`, `signer: "root"`) are stored only
- * with an email-link session of the account (DEC-15). Connect: an enrolment code
+ * with an email-link session of the account. Connect: an enrolment code
  * bound to the gateway's key, reached with PKCE (RFC 7636) through the browser.
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
@@ -599,7 +598,7 @@ describe('Connect: redeem and genesis', () => {
   it('gives the enrolment code bound to the gateway key and the account; the genesis by that key is stored', async () => {
     const gw = await newDevice();
     const { user, redeemed } = await connected(gw);
-    expect(redeemed.account).toEqual({ id: user.id, name: user.name, email: user.email }); // DEC-93: the answer names the account id
+    expect(redeemed.account).toEqual({ id: user.id, name: user.name, email: user.email }); // the answer names the account id
     const root = await newRoot();
     const res = await postEntry(await genesisEntry(root, gw), { enrolment_code: redeemed.enrolment_code });
     expect(res.status).toBe(201);

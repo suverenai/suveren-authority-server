@@ -6,7 +6,7 @@ import { continueConnectSignin, signinBody, bindCookieOf, sessionCookieOf, noSto
 
 /**
  * POST /api/connect/signin/continue — one click for a newer Connect request in a browser that is still signed
- * in for Connect (status "again", DEC-91). Re-binds this browser's sign-in to the request the page shows;
+ * in for Connect (status "again"). Re-binds this browser's sign-in to the request the page shows;
  * /api/connect/authorize then uses it once, as always. See lib/device-keys/connect-signin.ts.
  */
 export const dynamic = 'force-dynamic';

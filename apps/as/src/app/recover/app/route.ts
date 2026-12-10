@@ -7,7 +7,7 @@ import { recoveryPage } from '@/lib/device-keys/recovery-page';
 import { recoveryCookieName, requireAppRecoverySession } from '@/lib/device-keys/recovery';
 
 /**
- * GET /recover/app — the confirm page of a phone's recovery (`return: "app"`, stage D3). The mailed link's button (POST
+ * GET /recover/app — the confirm page of a phone's recovery (`return: "app"`). The mailed link's button (POST
  * /api/devices/recovery/link) sets the recovery session and sends the browser here (303), so a reload shows the page again
  * instead of posting twice. A GET only SHOWS: the effect of the staged entry, the six-digit code and the form; it is drawn only
  * for the session the mailed link minted, and that session names its one handoff. An entry already appended shows "Done".

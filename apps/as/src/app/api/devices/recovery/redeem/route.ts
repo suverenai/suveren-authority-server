@@ -7,7 +7,7 @@ import { redeemHandoff, RECOVERY_LIMIT_PER_CALLER, RECOVERY_WINDOW_SECONDS } fro
 
 /**
  * POST /api/devices/recovery/redeem — the gateway redeems the one-time code over HTTPS
- * (device-keys plan 10; gateway contract). Body `{ code, code_verifier }`; answers
+ * Body `{ code, code_verifier }`; answers
  * `{ head, entry_hash }`. No session: code and PKCE verifier are the authorisation. Single use:
  * any attempt uses the code up. Rate-limited per caller.
  *

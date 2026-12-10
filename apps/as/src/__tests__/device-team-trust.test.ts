@@ -1,5 +1,5 @@
 /**
- * Teams: who is a colleague (DEC-73, design 20.21; AS side), through the real route handlers against a real
+ * Teams: who is a colleague, through the real route handlers against a real
  * Postgres. Lists, anchors and leaves are built independently of the AS code, with real chains, real device keys and
  * real platform checks; the AS verifies them with hap-core and carries them. Flag off: every new route answers 404.
  */

@@ -1,20 +1,19 @@
 /**
- * WS0–WS2 — work-plan "Added 2026-10-11 — an account is Personal OR in one
- * team". Decisions 1–7 (ws-brief.md), store-contract style: real users,
+ * An account is Personal OR in one team. Rules 1–7, store-contract style: real users,
  * real groups, real routes.
  *
- * Decision 1: one team at a time (already covered by singleton-team.test.ts
+ * Rule 1: one team at a time (already covered by singleton-team.test.ts
  * — not re-pinned here).
- * Decision 2: join = request; the admin confirms/declines; withdraw.
- * Decision 3: confirm/create moves the account — Personal mandates revoked,
+ * Rule 2: join = request; the admin confirms/declines; withdraw.
+ * Rule 3: confirm/create moves the account — Personal mandates revoked,
  * Personal pending proposals rejected.
- * Decision 4: Personal paused while in an active team — no new Personal
+ * Rule 4: Personal paused while in an active team — no new Personal
  * mandate/proposal/ticket.
- * Decision 5: leaving resumes Personal.
- * Decision 6 (WS2): a gateway only reaches the active workspace — listing
- * routes scoped, defence-in-depth against residue decision 3 doesn't erase
+ * Rule 5: leaving resumes Personal.
+ * Rule 6: a gateway only reaches the active workspace — listing
+ * routes scoped, defence-in-depth against residue rule 3 doesn't erase
  * (a COMMITTED proposal, never auto-rejected).
- * Decision 7: an explicit group_id for another workspace is refused
+ * Rule 7: an explicit group_id for another workspace is refused
  * (PERSONAL_PAUSED is the concrete shape that refusal takes here).
  */
 import { describe, it, expect } from 'vitest';
@@ -45,7 +44,7 @@ import { getAuthzRevocation } from '../../lib/authz-store';
 import { getProposal } from '../../lib/proposal-store';
 import { getJoinRequestForUser } from '../../lib/group-join-requests-store';
 
-// ─── Decision 2: join = request, not membership ───────────────────────────────
+// ─── Rule 2: join = request, not membership ───────────────────────────────
 
 describe('decision 2 — POST /api/groups/join creates a request, never a member', () => {
   it('a valid invite code creates a 202 pending request; the caller is NOT a member', async () => {
@@ -157,7 +156,7 @@ describe('decision 2 — POST /api/groups/join creates a request, never a member
   });
 });
 
-// ─── Decision 3: confirm/create moves the account ─────────────────────────────
+// ─── Rule 3: confirm/create moves the account ─────────────────────────────
 
 describe('decision 3 — confirming a join request / creating a team moves the account', () => {
   it('confirm: joins the team, revokes the mandate owner\'s Personal mandates, rejects pending Personal proposals, and reports ended counts matching the preview', async () => {
@@ -211,11 +210,11 @@ describe('decision 3 — confirming a join request / creating a team moves the a
   });
 });
 
-// ─── Decision 4: Personal paused while active in a team ───────────────────────
+// ─── Rule 4: Personal paused while active in a team ───────────────────────
 
 describe('decision 4 — Personal is paused while the account is active in a team', () => {
   /**
-   * Builds the exact gap decision 4/WS2 defend against: an account active in
+   * Builds the exact gap rules 4 and 6 defend against: an account active in
    * a team that STILL has a live (unrevoked) Personal mandate — bypassing
    * the join/create routes' decision-3 side effects on purpose, via a direct
    * store-level `joinGroup`, so the refusal under test is PERSONAL_PAUSED
@@ -229,7 +228,7 @@ describe('decision 4 — Personal is paused while the account is active in a tea
 
     const teamAdmin = await newActor(`${name}-admin`);
     const { group: team, inviteCode } = await createGroup(`${name} Team`, teamAdmin.user.id);
-    await joinGroup(inviteCode, actor.user.id); // bypasses decision 3's side effects
+    await joinGroup(inviteCode, actor.user.id); // bypasses rule 3's side effects
 
     return { actor, profile, automaticId, reviewId, team };
   }
@@ -266,7 +265,7 @@ describe('decision 4 — Personal is paused while the account is active in a tea
   });
 });
 
-// ─── Decision 5: leaving resumes Personal ──────────────────────────────────────
+// ─── Rule 5: leaving resumes Personal ──────────────────────────────────────
 
 describe('decision 5 — leaving a team makes Personal usable again', () => {
   it('after leave, a new Personal mandate can be created again', async () => {
@@ -288,7 +287,7 @@ describe('decision 5 — leaving a team makes Personal usable again', () => {
   });
 });
 
-// ─── Decision 6 (WS2) — gateway lists are scoped to the active workspace ──────
+// ─── Rule 6 — gateway lists are scoped to the active workspace ──────
 
 describe('decision 6 (WS2) — a gateway only lists/uses the active workspace', () => {
   it('GET /api/mandates/mine drops a Personal mandate from the list once active in a team', async () => {
@@ -323,7 +322,7 @@ describe('decision 6 (WS2) — a gateway only lists/uses the active workspace', 
     await requestJoin(oscar, inviteCode);
     await decideJoinRequest(admin, group.id, oscar.user.id, 'confirm');
 
-    // Decision 3 only rejects PENDING proposals — this one is already
+    // Rule 3 only rejects PENDING proposals — this one is already
     // 'committed' and is untouched by the move. WS2's active-workspace
     // filter is the only thing keeping it off the list now.
     const stillCommitted = await getProposal(proposalId);

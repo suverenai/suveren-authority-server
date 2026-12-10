@@ -1,5 +1,5 @@
 /**
- * Connect (device-keys plan 20.18, DEC-56): a gateway gets an enrolment code
+ * Connect: a gateway gets an enrolment code
  * for its account through the system browser, never from a copied account key.
  * RFC 8252 (loopback redirect) with PKCE S256 (RFC 7636).
  *
@@ -186,7 +186,7 @@ export async function authorizeConnect(
 export interface ConnectRedeemed {
   enrolment_code: string;
   expires_at: number;
-  /** `id` is the account's user id: a gateway set up without an account key binds its vault to it (DEC-93). */
+  /** `id` is the account's user id: a gateway set up without an account key binds its vault to it. */
   account: { id: string; name: string; email: string };
 }
 

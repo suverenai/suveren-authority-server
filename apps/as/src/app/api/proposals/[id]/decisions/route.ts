@@ -12,7 +12,7 @@ import { errorResponse } from '@/lib/error-envelope';
 /**
  * GET /api/proposals/:id/decisions — the device-signed decisions on file for one proposal,
  * exactly as stored. Device session only. Visible to whoever may read `GET /api/proposals/:id`
- * (owner of the authorization, creator, or approver; the DEC-35 reconfirmation rule applies too).
+ * (owner of the authorization, creator, or approver; a member awaiting a team admin's re-confirmation reads nothing as an approver).
  * Flag off: 404. MUST be dynamic (Postgres).
  */
 export const dynamic = 'force-dynamic';

@@ -1,13 +1,13 @@
 /**
  * POST /api/proposals/[id]/approve — per-action approval for above-cap authorities.
  *
- * Phase 6: The caller must be in proposal.pendingApprovers and must not
+ * The caller must be in proposal.pendingApprovers and must not
  * already appear in proposal.approvedBy. On success:
  *   1. Issues an `action-approval` receipt signed by the SP.
  *   2. Records { receiptId, at } in proposal.approvedBy[userId].
  *   3. If every pendingApprover is now in approvedBy → flips status to 'committed'.
  *
- * AU10 phase B (doc/au10-request-context.md §8.4): optional `shown_hash`
+ * Optional `shown_hash`
  * (`sha256:<64 hex>`) — the fingerprint of what the approval card rendered,
  * recorded on the proposal (never compared to anything). Malformed →
  * 400 MALFORMED_SHOWN_HASH. Omitted → unchanged (older gateway).
@@ -44,7 +44,7 @@ export async function POST(
   try {
     const auth = await requireAuth(request);
     const proposalId = params.id;
-    // PE1: optional body — { content_hash?: string }, the same defensive
+    // Optional body — { content_hash?: string }, the same defensive
     // fingerprint check the resolve/reject routes apply. AU10 phase B:
     // optional `shown_hash` — see lib/proposal-content.ts's validateShownHash.
     const body = (await request.json().catch(() => ({}))) as { content_hash?: unknown; proposalContentHash?: unknown; shown_hash?: unknown; device_decision?: unknown };
@@ -117,12 +117,12 @@ export async function POST(
     if (v08 && (await deciderLeftGroup(meta.groupId, auth.userId))) {
       return errorResponse(403, { code: 'DECIDER_INVALID', message: 'You are no longer an active member of this group, so you can no longer decide on its proposals.' });
     }
-    // DEC-35: after a new root DID a team member decides nothing until the team admin confirms them again.
+    // After a new root DID a team member decides nothing until the team admin confirms them again.
     if (meta.groupId && (await awaitingReconfirmation(meta.groupId, auth.userId))) {
       return errorResponse(403, { code: 'APPROVER_RECONFIRMATION_REQUIRED', message: RECONFIRMATION_MESSAGE });
     }
 
-    // How many DISTINCT approvals this proposal needs (TR5) — resolved
+    // How many DISTINCT approvals this proposal needs — resolved
     // fresh from the team's current config, not frozen at proposal-creation
     // time (see ticket/route.ts's approvalsRequiredForTeam for the same
     // read, and its doc comment on why this is not yet a signed mandate
@@ -137,7 +137,7 @@ export async function POST(
     // TR5 (content/0.7/review.md "Group roles…", rule 4): the proposer of
     // an above-cap action never counts as one of its own approvers — even
     // when they are also a configured approver for this profile (the
-    // mockup's "Tom" case). `meta.createdBy` is the mandate owner, which is
+    // the "Tom" case). `meta.createdBy` is the mandate owner, which is
     // also whoever's gateway proposed this action.
     //
     // Scoped to a TEAM-governed above_cap_approvers list only. An
@@ -163,7 +163,7 @@ export async function POST(
       });
     }
 
-    // Device keys (plan 4.2): a device-signed decision, verified here and stored in
+    // Device keys: a device-signed decision, verified here and stored in
     // the same transaction as the state change; flag off or a legacy caller without one: nothing.
     let deviceDecision: VerifiedDeviceDecision | null = null;
     try {
@@ -215,7 +215,7 @@ export async function POST(
         receipt,
         status: updated.status,
         approvedBy: updated.approvedBy,
-        // TR5: how many distinct approvals this proposal needs, and how many
+        // How many distinct approvals this proposal needs, and how many
         // it has — NOT "every pendingApprover" (that is just the candidate
         // list; one or two of them suffices once requiredApprovals is met).
         requiredApprovals,

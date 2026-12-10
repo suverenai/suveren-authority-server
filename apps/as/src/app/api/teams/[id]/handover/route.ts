@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 type Ctx = { params: { id: string } | Promise<{ id: string }> };
 
 /**
- * POST /api/teams/:id/handover — { new_admin_did, handover: { key_id, chain_seq, chain_head } } (DEC-73, step 1 of 3): the
+ * POST /api/teams/:id/handover — { new_admin_did, handover: { key_id, chain_seq, chain_head } } (step 1 of 3): the
  * current admin names the new admin (an active, listed member) and one granting device of her own chain that will sign. Nothing
  * is signed. 201 { expires_at }. A new proposal replaces the old one.
  * GET — the pending proposal for the two admins: { handover: { you: old_admin|new_admin, new_admin_did, proposed_by, handover, list, sigs, expires_at } | null };

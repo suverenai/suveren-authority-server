@@ -1,5 +1,5 @@
 /**
- * The self-hosted scheduler (step 7): real Postgres (the suite's shared database), real timers, no mocks.
+ * The self-hosted scheduler: real Postgres (the suite's shared database), real timers, no mocks.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Client } from 'pg';

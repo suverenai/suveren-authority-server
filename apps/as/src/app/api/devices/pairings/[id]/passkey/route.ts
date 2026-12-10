@@ -7,7 +7,7 @@ import { PAIRING_PASSKEY_BODY_LIMIT, checkPairingId, storePairingPasskey } from 
 
 /**
  * POST /api/devices/pairings/:id/passkey — `{ cred_id, pub, rp_id, client_data_json, attestation_object }` → 201 `{}`
- * (device-keys plan 3.2 rule 2a, stage D1). The NEW phone stores its WebAuthn registration under the pairing id; the
+ * The NEW phone stores its WebAuthn registration under the pairing id; the
  * admitter's `add` of the phone (`POST /api/devices/chain` with `pairing_id`) is stored only with it. No session
  * (the joiner has none): the pairing id is the capability. Checked here for origin, relying party, flags and key;
  * the challenge (bound to the device key) is checked when the `add` arrives. The first registration wins

@@ -1,6 +1,5 @@
 /**
- * A computer's change to a connector login, confirmed on the person's phone (device-keys plan 7 phone path, 6.1, 6.2, 20.4,
- * 20.13; stage D3). Real handlers, real Postgres, real chains (hap-core), real Ed25519 device keys and a real P-256 passkey
+ * A computer's change to a connector login, confirmed on the person's phone. Real handlers, real Postgres, real chains (hap-core), real Ed25519 device keys and a real P-256 passkey
  * with WebAuthn-shaped assertions; nothing is mocked.
  *
  * The Authority Server only carries: it never reads the change. These tests check what it does refuse: unsigned or foreign

@@ -1,7 +1,7 @@
 /**
  * v0.7 hard switch — shared body for every retired internal API route.
  *
- * Decided (CLAUDE.md / phase1-brief): `/api/as/receipt` -> `/api/as/ticket`
+ * `/api/as/receipt` -> `/api/as/ticket`
  * and friends are a hard switch, no alias. An old path answers 410 Gone
  * with a clear body naming the replacement — never a silent 404 (which
  * reads as "never existed") and never a 200 with degraded behaviour.

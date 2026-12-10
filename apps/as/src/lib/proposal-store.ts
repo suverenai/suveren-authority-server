@@ -80,7 +80,7 @@ export interface ProposalRefusal {
 }
 
 /**
- * AU10 phase B (doc/au10-request-context.md §8.4): one entry per DECISION,
+ * One entry per DECISION,
  * not per proposal — a multi-party proposal (resolve's pendingDomains, or
  * review_above_cap's pendingApprovers) can have several decisions before it
  * reaches a terminal state, each read at a different time and able to show
@@ -210,7 +210,7 @@ export interface Proposal {
    * domain owner, who ended it. */
   withdrawnBy?: WithdrawalDetail;
   /**
-   * AU10 phase B (doc/au10-request-context.md §8.4): one entry per decision
+   * One entry per decision
    * — see `ShownHashes`'s doc comment for the key scheme. Never content,
    * only `sha256:<hex>` per entry — the AS stores it, never compares it to
    * anything. `undefined`/empty for an older gateway that sends none, or a
@@ -263,7 +263,7 @@ export function outcomeOf(p: Proposal): ProposalOutcome | undefined {
 }
 
 function fromRow(row: ProposalRow): Proposal {
-  // PE1: `content_hash` is set at write time for every row created since
+  // `content_hash` is set at write time for every row created since
   // this migration (encrypted or legacy — see createProposal). A row from
   // before PE1 existed has it null; compute the same fingerprint the AS
   // would have stored had this code existed then, so an old row is matched
@@ -340,7 +340,7 @@ export function createProposalId(): string {
 }
 
 /**
- * `content`/`contentHash` are OPTIONAL on the way in (PE1): a caller that
+ * `content`/`contentHash` are OPTIONAL on the way in: a caller that
  * omits both (every pre-PE1 store-level test, and any future direct store
  * caller that only deals in plaintext) gets `content: null` and a
  * `contentHash` computed here from `toolArgs` — the same fallback `fromRow`
@@ -353,7 +353,7 @@ export async function createProposal(
   data: Omit<Proposal, 'id' | 'committedBy' | 'rejectedBy' | 'status' | 'executionResult' | 'createdAt' | 'approvedBy' | 'approverRejectedBy' | 'content' | 'contentHash'> & {
     content?: ProposalContent | null;
     contentHash?: string;
-    /** Device keys, step 8: one wrap per active device of each reader, and the card context (both opaque). Null/absent for a gateway without a chain. */
+    /** Device keys: one wrap per active device of each reader, and the card context (both opaque). Null/absent for a gateway without a chain. */
     contentDeviceKeys?: Record<string, ProposalContentKeyEntry> | null;
     contentContext?: string | null;
     /** The action type the gateway sent beside the proposal; kept for device decisions (4.2), never read back into a response. */
@@ -435,7 +435,7 @@ export async function getProposal(id: string, trx: Executor = getDb()): Promise<
  * store-level tests that build fixture state directly). Route handlers that
  * face concurrent callers use the CAS functions below instead.
  *
- * Device keys step 17 (retention): it never writes the encrypted content
+ * Device keys (retention): it never writes the encrypted content
  * (`content_ciphertext`, `content_keys`, `content_unreadable`) back. Only
  * `createProposal` writes it and only the retention paths clear it, so a caller
  * holding a copy read before the content was deleted cannot restore it. When
@@ -475,7 +475,7 @@ export async function updateProposal(proposal: Proposal): Promise<void> {
  * `?domain=owner`. Same membership rule the resolve route enforces.
  */
 /**
- * `activeGroupId` (WS2, work-plan "Added 2026-10-11"): when supplied, also
+ * `activeGroupId`: when supplied, also
  * requires the proposal's authorization to belong to that group — the
  * gateway-facing caller passes its own active workspace (see
  * `lib/active-workspace.ts`), so a team member's key never lists a Personal
@@ -538,7 +538,7 @@ export async function executeProposalAtomic(
   `.execute(trx);
 
   if (rows.length > 0) {
-    // Retention (device keys step 17, DEC-22): the proposal ended here, so its content goes in the same transaction.
+    // Retention: the proposal ended here, so its content goes in the same transaction.
     await deleteEndedContent([proposalId], trx);
     return { ok: true, proposal: fromRow(rows[0]) };
   }
@@ -581,7 +581,7 @@ export async function refuseProposalAtomic(
   `.execute(trx);
 
   if (rows.length > 0) {
-    // Retention (device keys step 17, DEC-22): the proposal ended here, so its content goes in the same transaction.
+    // Retention: the proposal ended here, so its content goes in the same transaction.
     await deleteEndedContent([proposalId], trx);
     return { ok: true, proposal: fromRow(rows[0]) };
   }
@@ -618,7 +618,7 @@ export async function refusePendingProposalAtomic(
   `.execute(trx);
 
   if (rows.length > 0) {
-    // Retention (device keys step 17, DEC-22): the proposal ended here, so its content goes in the same transaction.
+    // Retention: the proposal ended here, so its content goes in the same transaction.
     await deleteEndedContent([proposalId], trx);
     return { ok: true, proposal: fromRow(rows[0]) };
   }
@@ -634,7 +634,7 @@ export async function refusePendingProposalAtomic(
  * exactly one winner. Flips to 'committed' in the SAME statement once every
  * pending domain has committed.
  *
- * `shownHash` (AU10 phase B, doc/au10-request-context.md §8.4): optional,
+ * `shownHash`: optional,
  * recorded under this DOMAIN's key in `shown_hashes` — see
  * `shownHashesMerge`'s doc comment for the first-write-wins rule.
  */
@@ -669,7 +669,7 @@ export async function casCommitDomain(
 
 /**
  * CAS: reject a proposal on a claimed domain (legacy pendingDomains flow).
- * `outcome` defaults to `rejected` (RJ1) — the resolve route is the only
+ * `outcome` defaults to `rejected` — the resolve route is the only
  * caller that passes a different one, after its own validation. `shownHash`
  * (AU10 phase B) — recorded under this DOMAIN's key; see
  * `shownHashesMerge`'s doc comment.
@@ -701,7 +701,7 @@ export async function casRejectDomain(
   `.execute(trx);
 
   if (rows.length > 0) {
-    // Retention (device keys step 17, DEC-22): the proposal ended here, so its content goes in the same transaction.
+    // Retention: the proposal ended here, so its content goes in the same transaction.
     await deleteEndedContent([proposalId], trx);
     return { ok: true, proposal: fromRow(rows[0]) };
   }
@@ -760,7 +760,7 @@ export async function casApprove(
 
 /**
  * CAS: any required approver rejects (above-cap per-action approver flow).
- * `outcome` defaults to `rejected` (RJ1): the legacy `{ reason }` body the
+ * `outcome` defaults to `rejected`: the legacy `{ reason }` body the
  * route still accepts from older gateways goes through this default, with
  * `reason` stored as before and no `note`. `shownHash` (AU10 phase B):
  * recorded under this APPROVER's key — see `casApprove`'s doc comment.
@@ -792,7 +792,7 @@ export async function casReject(
   `.execute(trx);
 
   if (rows.length > 0) {
-    // Retention (device keys step 17, DEC-22): the proposal ended here, so its content goes in the same transaction.
+    // Retention: the proposal ended here, so its content goes in the same transaction.
     await deleteEndedContent([proposalId], trx);
     return { ok: true, proposal: fromRow(rows[0]) };
   }
@@ -843,7 +843,7 @@ export async function casWithdraw(
   `.execute(trx);
 
   if (rows.length > 0) {
-    // Retention (device keys step 17, DEC-22): the proposal ended here, so its content goes in the same transaction.
+    // Retention: the proposal ended here, so its content goes in the same transaction.
     await deleteEndedContent([proposalId], trx);
     return { ok: true, proposal: fromRow(rows[0]) };
   }
@@ -851,16 +851,16 @@ export async function casWithdraw(
 }
 
 /**
- * Phase 6: Return proposals where the given userId is in pendingApprovers
+ * Return proposals where the given userId is in pendingApprovers
  * but has NOT yet approved, and status is 'pending'.
  */
 /**
- * WS2 follow-up (work-plan "Added 2026-10-11"): `activeGroupId`, when
+ * WS2 follow-up: `activeGroupId`, when
  * supplied, restricts to the caller's active workspace — someone who left
  * or was removed from a team no longer sees that team's approver entries,
  * even though `pending_approvers` still names them and membership side
  * effects never rewrite that field. Leaving/removal is what makes this
- * work: `getActiveTeamMembership` (ws-brief decision 5) already excludes a
+ * work: `getActiveTeamMembership` already excludes a
  * disabled/departed member, so their active workspace becomes Personal and
  * a team authorization's `group_id` no longer matches it.
  *
@@ -908,10 +908,10 @@ export async function getProposalsByAuthorization(authorizationId: string): Prom
   return rows.map((r) => withExpiryRollover(fromRow(r), now));
 }
 
-// ─── PE8: strip legacy plaintext from terminal proposals ──────────────────────
+// ─── Strip legacy plaintext from terminal proposals ──────────────────────
 
 /**
- * PE8 (temp/briefs/pe1-encryption-brief.md, release order step 4): once a
+ * once a
  * proposal is `executed` or `rejected`, its readable `tool_args` (and any
  * plaintext `note` inside `rejected_by`/`approver_rejected_by`) are no
  * longer operationally needed on the AS — the gateway's own local
@@ -967,7 +967,7 @@ export async function stripLegacyPlaintext(): Promise<number> {
  * deliberately the literal creator field, matching what the withdraw route
  * (`casWithdraw`) also checks.
  *
- * `activeGroupId` (WS2): same optional scoping as every other list function
+ * `activeGroupId`: same optional scoping as every other list function
  * here — a team member's key must never list a Personal pending proposal,
  * or vice versa.
  */
@@ -989,7 +989,7 @@ export async function getProposalsCreatedByCaller(callerUserId: string, activeGr
 }
 
 /**
- * Device keys (plan 5, step 8): the open proposals the caller can ALREADY read, for the gateway's re-wrap to a device
+ * Device keys: the open proposals the caller can ALREADY read, for the gateway's re-wrap to a device
  * added later. A proposal is listed when its `content_device_keys` holds a wrap for an active device of the caller.
  * That is the only rule: it covers the mandate owner whose own proposal carries no `created_by` and no pending domain
  * (review_above_cap with other approvers), an approver's devices, and anything else the caller's chain was encrypted
@@ -1043,7 +1043,7 @@ export async function resetProposalStore(): Promise<void> {
  * initiating approver) — it's never the ONLY signal, since production rows
  * mostly lack it.
  *
- * `activeGroupId` (WS2, work-plan "Added 2026-10-11"): optional additional
+ * `activeGroupId`: optional additional
  * filter to the caller's active workspace — see
  * `getProposalsByDomainForMember`'s doc comment for why it's optional and
  * what it defends against (a team member's key must never list a Personal
@@ -1068,7 +1068,7 @@ export async function getCommittedProposals(callerUserId: string, activeGroupId?
 }
 
 /** How far back `getRejectedProposalsForCaller` looks — the gateway's one-time
- * outcome notice (RJ4) only needs recent decisions; `rejectedBy.at` /
+ * outcome notice only needs recent decisions; `rejectedBy.at` /
  * `approverRejectedBy.at` are unix SECONDS. */
 export const REJECTED_PROPOSALS_WINDOW_SECONDS = 7 * 24 * 3600;
 
@@ -1081,7 +1081,7 @@ export const REJECTED_PROPOSALS_WINDOW_SECONDS = 7 * 24 * 3600;
  * 100 — this is a "what changed recently" feed, not a full history (that's
  * what GET /api/proposals/:id and the eventual export are for).
  *
- * `activeGroupId` (WS2, work-plan "Added 2026-10-11"): optional, same
+ * `activeGroupId`: optional, same
  * meaning and defence as on `getCommittedProposals` above.
  */
 export async function getRejectedProposalsForCaller(

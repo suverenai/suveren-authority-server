@@ -1,6 +1,5 @@
 /**
- * A new root DID without the recovery code (device-keys plan 10, 6.2, 20.1 item 4;
- * DEC-21, DEC-33, DEC-35, DEC-41; build step 16, AS side).
+ * A new root DID without the recovery code, AS side.
  *
  * Rules, strictest reading wherever the plan leaves a choice:
  * - Request: only an email-link session of the account (route), only while the
@@ -10,7 +9,7 @@
  *   by `verifyIdentityCancel` (identity-cancel.ts; refuses 501 until hap-core has
  *   the object). Refused once the request is overridden, once it is due, and for
  *   a request of another account.
- * - Override (DEC-41), support path for a personal account: see `overrideReset`.
+ * - Override, support path for a personal account: see `overrideReset`.
  * - Take effect after 72 hours of the APPLICATION clock (Date.now()): lazily, at
  *   the next request that touches the account's chain, and by `applyDueResets()`,
  *   which is idempotent and meant for a job. Everything happens in one
@@ -36,9 +35,9 @@ import { notifyIdentityReset, type IdentityResetNoticeKind } from './device-noti
 
 type Trx = Transaction<Database>;
 
-/** DEC-21: the delay before a request takes effect. */
+/** the delay before a request takes effect. */
 export const RESET_DELAY_SECONDS = 72 * 60 * 60;
-/** 20.1 item 4, personal account. */
+/** Support override, personal account: the earlier cancellations required. */
 export const OVERRIDE_MIN_EARLIER_CANCELLATIONS = 2;
 export const OVERRIDE_MIN_AGE_SECONDS = 7 * 24 * 60 * 60;
 const CALL_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
@@ -97,7 +96,7 @@ async function activeKeyIds(trx: Trx, userId: string): Promise<string[]> {
 
 async function notify(kind: IdentityResetNoticeKind, userId: string, email: string, r: ResetRow, recipients: string[]): Promise<void> {
   await notifyIdentityReset({ userId, kind, resetId: r.id, effectiveAt: r.effective_at, recipientKeyIds: recipients, accountEmail: email });
-  // The account's email (DEC-33: an old device can cancel, so the person must hear of the request; 20.1 item 4).
+  // The account's email (an old device can cancel, so the person must hear of the request).
   const at = Math.floor(Date.now() / 1000);
   if (kind === 'requested') await sendDeviceEventMail(userId, { type: 'new-identity-requested', at, effectiveAt: r.effective_at });
   else if (kind === 'applied') await sendDeviceEventMail(userId, { type: 'new-identity-applied', at });
@@ -110,7 +109,7 @@ export async function openResetOf(userId: string): Promise<ResetView | null> {
   return rows[0] ? view(rows[0]) : null;
 }
 
-/** Step 1 of plan 10. The caller (route) has proved an email-link session of `userId`. */
+/** Step 1: the request. The caller (route) has proved an email-link session of `userId`. */
 export async function requestReset(userId: string): Promise<ResetView> {
   if (!identityResetAvailable()) {
     refuse(501, 'RESET_NOT_AVAILABLE', 'a new root DID without the recovery code is not available yet');
@@ -148,7 +147,7 @@ export async function requestReset(userId: string): Promise<ResetView> {
 }
 
 /**
- * Cancel by a device of the old chain (DEC-33: any active device). NO session is needed:
+ * Cancel by a device of the old chain (any active device). NO session is needed:
  * the signed cancel is the authentication (a signature by an active key of THIS request's
  * account chain, bound to the request id and the head), so a phone can cancel too.
  * Replay: a request is cancelled once; a second use finds it no longer open.
@@ -171,7 +170,7 @@ export async function cancelReset(requestId: unknown, signed: unknown): Promise<
     if (!r) refuse(404, 'RESET_NOT_FOUND', 'no such request');
     if (r.state !== 'open') refuse(409, 'RESET_NOT_OPEN', `this request is already ${r.state}`);
     if (r.effective_at <= nowSec()) refuse(409, 'RESET_DUE', 'the delay has run out; this request can no longer be cancelled');
-    // DEC-41: after the override a device of the old chain cannot cancel, however well it signs.
+    // After the override a device of the old chain cannot cancel, however well it signs.
     if (r.override !== null) refuse(403, 'CANCEL_OVERRIDDEN', 'this request was overridden; a device can no longer cancel it');
     if (!user.root_did) refuse(409, 'NO_CHAIN', 'this account has no device chain');
 
@@ -232,7 +231,7 @@ interface OverrideProposal {
   at: number;
 }
 
-/** The data checks of 20.1 item 4 for a personal account. Run again at confirmation. */
+/** The data checks of the support override for a personal account. Run again at confirmation. */
 async function checkOverrideData(trx: Trx, r: ResetRow, heldAt: number): Promise<void> {
   const now = nowSec();
   if (await getActiveTeamMembership(r.user_id)) {
@@ -266,7 +265,7 @@ async function checkOverrideData(trx: Trx, r: ResetRow, heldAt: number): Promise
 
 /**
  * The override for a PERSONAL account is two steps by two different admins
- * (DEC-41, 20.1 item 4, "two Suveren staff approve").
+ * ("two Suveren staff approve").
  * Step 1, `proposeOverride`: admin 1 records the call attestation; the override is
  * only PENDING. A pending proposal changes nothing: devices can still cancel.
  * Step 2, `confirmOverride`: admin 2, in their OWN admin session and a different
@@ -389,19 +388,19 @@ async function applyOne(resetId: string): Promise<boolean> {
       update devices set removed_seq = coalesce(removed_seq, ${r.old_head_seq + 1}), retired_reset_id = ${r.id}
       where user_id = ${r.user_id} and retired_reset_id is null
     `.execute(trx);
-    // Step 15: no retired device is notified again.
+    // No retired device is notified again.
     await sql`delete from push_subscriptions where user_id = ${r.user_id}`.execute(trx);
-    // HIGH 1 (review of step 16): everything the old identity could do ends here, in this transaction.
+    // A review finding: everything the old identity could do ends here, in this transaction.
     // Mandates the account made under the old DID are revoked (a ticket against them is refused), their
     // pending proposals are rejected, every session ends (browser, gateway, email-link, device) and the
-    // account key is withdrawn: an account with a chain never uses it (DEC-52).
+    // account key is withdrawn: an account with a chain never uses it.
     await sql`
       insert into authorization_revocations (authorization_id, revoked_by, revoked_at, reason)
       select authorization_id, ${r.user_id}, ${now}, 'The owner took a new root DID'
       from authorizations where created_by = ${r.user_id}
       on conflict (authorization_id) do nothing
     `.execute(trx);
-    // The sealed bodies of the old identity's mandates are deleted with them (plan 20.19); the grants stay as history
+    // The sealed bodies of the old identity's mandates are deleted with them; the grants stay as history
     // and no longer verify (the old chain is gone).
     await sql`delete from mandate_bodies where user_id = ${r.user_id}`.execute(trx);
     const { rows: ownRejected } = await sql<{ id: string }>`
@@ -410,7 +409,7 @@ async function applyOne(resetId: string): Promise<boolean> {
       where status = 'pending' and authorization_id in (select authorization_id from authorizations where created_by = ${r.user_id})
       returning id
     `.execute(trx);
-    // Retention (step 17): the rejected proposals' content goes in this same transaction.
+    // Retention: the rejected proposals' content goes in this same transaction.
     await deleteEndedContent(ownRejected.map((x) => x.id), trx);
     await sql`delete from sessions where user_id = ${r.user_id}`.execute(trx);
     // A value no key hashes to, unique per account (users.api_key_hash is unique) and non-empty, so a new key cannot be generated either.
@@ -434,7 +433,7 @@ async function applyOne(resetId: string): Promise<boolean> {
       await deleteEndedContent((rows as Array<{ id: string }>).map((x) => x.id), trx);
     });
     // Every passkey of the old identity (the phone's and the dashboard's) was registered by an old device: it ends
-    // here (step 17, L4), with any dashboard passkey request still waiting.
+    // here, with any dashboard passkey request still waiting.
     await sql`delete from passkeys where user_id = ${r.user_id}`.execute(trx);
     await sql`delete from passkey_registrations where user_id = ${r.user_id}`.execute(trx);
     // Codes issued for the old situation do not open the new one.
@@ -444,7 +443,7 @@ async function applyOne(resetId: string): Promise<boolean> {
     await sql`
       update users set root_did = null, previous_did = did, did = ${placeholderDid} where id = ${r.user_id}
     `.execute(trx);
-    // DEC-35: no approver list until a team admin confirms the member again.
+    // No approver list until a team admin confirms the member again.
     await sql`
       update group_members set reconfirm_required = true, confirmed_root_did = null
       where user_id = ${r.user_id} and group_id in (select id from groups where is_personal = false)

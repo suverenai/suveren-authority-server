@@ -1,6 +1,6 @@
--- 009_proposal_content_encrypted.sql — PE1: proposals encrypted end to end.
+-- 009_proposal_content_encrypted.sql — proposals encrypted end to end.
 --
--- temp/briefs/pe1-encryption-brief.md (decisions 1-5): the Authority Server
+-- The Authority Server
 -- must not be able to read what an action contains. `tool_args` becomes
 -- OPTIONAL (null for an encrypted row — the content lives only in
 -- `content_ciphertext`/`content_keys`, HPKE-sealed per recipient by the

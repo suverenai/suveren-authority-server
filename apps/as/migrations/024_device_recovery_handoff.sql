@@ -1,4 +1,4 @@
--- 024_device_recovery_handoff.sql — the recovery hand-off (device-keys plan 10, DEC-15, DEC-37; build step 7).
+-- 024_device_recovery_handoff.sql — the recovery hand-off.
 --
 -- A root-signed entry (`reset`, `rotate-root`) made on a fresh gateway is STAGED here with no session
 -- (the entry carries its own proof). It is appended only when the person presses the button in their

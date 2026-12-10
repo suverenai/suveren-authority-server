@@ -114,7 +114,7 @@ function mockAsUser(userId: string) {
   });
 
   vi.spyOn(groupsModule, 'memberStatus').mockReturnValue('active');
-  // WS2 (ws-brief): GET /api/mandates/mine now scopes to the caller's active
+  // GET /api/mandates/mine now scopes to the caller's active
   // workspace (lib/active-workspace.ts) — this suite's ceremonies run under
   // a TEAM group, so the active workspace is that team, matching the
   // getGroup/getGroupMember fixtures above exactly.

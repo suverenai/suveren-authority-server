@@ -1,4 +1,4 @@
--- 031_team_handover.sql — device keys, DEC-73 step 5 (design 20.21.5, "Change of admin"). AS side.
+-- 031_team_handover.sql — device keys: change of team admin. AS side.
 --
 -- Additive. A hand-over of a team's admin needs a signature of each admin's device on the SAME list bytes, and the two
 -- admins sit on different computers. The AS carries the half-signed list between them: the old admin posts the list with
@@ -21,7 +21,7 @@ create table team_handover_proposals (
   expires_at        bigint not null
 );
 
--- A person who takes a new identity (a new root DID) is a new join (DEC-73): a NEW anchor line for the same account and team,
+-- A person who takes a new identity (a new root DID) is a new join: a NEW anchor line for the same account and team,
 -- version 1, prev null (hap-core refuses a prev of another member DID). So a line is (account, team, member DID); the newest
 -- row (`seq`) is the head. Rows of 028 are filled from their own anchor object.
 alter table team_anchors add column member_did text;

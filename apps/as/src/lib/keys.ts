@@ -4,7 +4,7 @@
  * Uses Node.js built-in crypto (Ed25519 support since Node 16).
  * GlobalThis caching so the keypair persists across hot reloads.
  *
- * Self-host (doc/self-hosted-as.md §5): the private key can come from
+ * Self-host: the private key can come from
  * `SP_PRIVATE_KEY` (a hex seed, unchanged) or from a file named by
  * `SUVEREN_SIGNING_KEY_FILE` (a secret-store mount, a Docker secret, or a
  * root-only file), holding either the same hex seed or a PKCS#8 PEM. Either

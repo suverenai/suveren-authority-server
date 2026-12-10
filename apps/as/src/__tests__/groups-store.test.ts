@@ -1,5 +1,5 @@
 /**
- * Tests for Phase 1 groups-store additions:
+ * Tests for groups-store additions:
  *   - memberStatus() helper
  *   - disableMember / reactivateMember
  *   - transferAdmin

@@ -2,8 +2,8 @@
  * NOTE: the reset stays closed in production, also because of STAFF_STEPS_STRONG_AUTH below (a browser session can be
  * minted from an API key; a reset account never gets a browser session again). See that constant.
  *
- * The signed cancel of a request for a new root DID (device-keys plan 6.2, DEC-33: any
- * active device of the old chain; DEC-47: with the device's check when it has one).
+ * The signed cancel of a request for a new root DID (any
+ * active device of the old chain; with the device's check when it has one).
  *
  * The object and its verification are hap-core's (`suveren-identity-cancel`, 0.15.0,
  * experimental): `{ cancel, sig, check? }`, bound to this Authority Server (`aud`), the
@@ -32,7 +32,7 @@ export async function verifyIdentityCancel(
 }
 
 /**
- * Is "a new root DID without the recovery code" offered at all? FAIL CLOSED (review of step 16, HIGH 2).
+ * Is "a new root DID without the recovery code" offered at all? FAIL CLOSED (a review finding).
  *
  * Without a way for the person's devices to notice a pending request and to cancel it,
  * anyone who reads the person's email could take the identity over within 72 hours, silently.
@@ -47,13 +47,13 @@ export const CANCEL_VERIFIER_WIRED = true;
 export const GATEWAY_RESET_ALARM_EXISTS = false;
 /**
  * (c) The staff steps of the reset (the override, the support confirmation) need stronger sign-in than they have.
- * Two findings of the review of step 16, NOT fixed now, so the reset must not open before they are:
+ * Two review findings, NOT fixed now, so the reset must not open before they are:
  *  1. A `browser` dashboard session can be minted from an API key alone (`POST /api/auth/session`). The
  *     "browser session only" rule of the staff routes therefore does not stop a script that holds an admin's key.
- *     Fix: dashboard passkeys with user verification (device-keys plan step 17, DEC-20).
+ *     Fix: dashboard passkeys with user verification.
  *  2. An account that took a new root DID can never get a browser session again (its API key is withdrawn and it
  *     has no passkey yet), so its team admin cannot confirm others from the dashboard. Fix: staff actions signed
- *     by a device with its check (stage B, team rules).
+ *     by a device with its check (team rules).
  * Flip to true only when both are solved.
  */
 export const STAFF_STEPS_STRONG_AUTH = false;

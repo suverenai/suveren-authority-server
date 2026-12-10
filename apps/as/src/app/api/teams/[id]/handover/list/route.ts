@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 type Ctx = { params: { id: string } | Promise<{ id: string }> };
 
 /**
- * POST /api/teams/:id/handover/list — { list, sigs: [one] } (DEC-73, step 2 of 3): the proposed NEW admin's device session posts
+ * POST /api/teams/:id/handover/list — { list, sigs: [one] } (step 2 of 3): the proposed NEW admin's device session posts
  * the list he built with the hand-over device the old admin named, signed by his own granting device with its check.
  * 200 { version, hash } · 403 NEW_ADMIN_REQUIRED · 400 HANDOVER_REQUIRED · 400 MEMBERS_CHANGED · 409 LIST_HEAD_MOVED { head }.
  */

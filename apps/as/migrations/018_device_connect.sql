@@ -1,4 +1,4 @@
--- 018_device_connect.sql — Connect (device-keys plan 20.18, DEC-56), AS side.
+-- 018_device_connect.sql — Connect, AS side.
 --
 -- A gateway learns its account through the system browser (RFC 8252 with
 -- PKCE, RFC 7636) instead of a copied account key. Additive only.

@@ -1,5 +1,5 @@
 /**
- * One config module — doc/self-hosted-as.md §2/§3/§6: a self-hosted install
+ * One config module: a self-hosted install
  * gets one place to look, and the server checks itself at start rather than
  * failing confusingly on the first request that hits a missing setting.
  *
@@ -16,7 +16,7 @@ export type Edition = 'master' | 'self-hosted';
 
 /**
  * `master` (default) is suveren.ai — nothing here may change its behaviour.
- * `self-hosted` is a customer's own install (doc/self-hosted-as.md §3): no
+ * `self-hosted` is a customer's own install: no
  * public registration/waitlist, no key registry, noindex, own issuer identity.
  */
 export const EDITION: Edition = process.env.SUVEREN_EDITION === 'self-hosted' ? 'self-hosted' : 'master';
@@ -61,8 +61,7 @@ function defaultVerifierDid(): string {
 export const VERIFIER_DID = process.env.SUVEREN_AS_VERIFIER || defaultVerifierDid();
 
 /**
- * Self-hosted implies no public registration/waitlist (doc/self-hosted-as.md
- * §3 edition table) — `ALLOW_REGISTRATION=false` still works explicitly on
+ * Self-hosted implies no public registration/waitlist — `ALLOW_REGISTRATION=false` still works explicitly on
  * master too (unchanged), self-hosted just can't turn it back on.
  */
 export const ALLOW_REGISTRATION = !isSelfHosted && process.env.ALLOW_REGISTRATION !== 'false';
@@ -188,8 +187,8 @@ export function validateConfig(): void {
 
   // Store presence mirrors lib/db.ts's own check (kept here too so it's
   // listed together with everything else, not discovered on the first
-  // request). Both editions use this store (work-plan.md, step 3 — the
-  // Redis → Postgres move — landed; self-hosted does not have its own
+  // request). Both editions use this store (the Redis → Postgres move
+  // landed; self-hosted does not have its own
   // backend beyond it). Unlike the signing key, SUVEREN_ALLOW_EPHEMERAL does
   // NOT exempt this: that flag names an EPHEMERAL KEY, and there is no
   // equivalent "ephemeral store" anymore — lib/db.ts has no in-memory

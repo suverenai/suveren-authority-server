@@ -1,8 +1,8 @@
 /**
  * Authorization identity — route-level conformance for POST /api/as/attest.
  *
- * Pins the four AS-side guarantees from doc/authorization-identity-design.md:
- *   1. TWINS: two ceremonies with identical bounds are distinct grants (F1).
+ * Pins the four AS-side guarantees of the authorization-identity design:
+ *   1. TWINS: two ceremonies with identical bounds are distinct grants.
  *   2. Idempotent retry: same id + same content = same grant, no duplicate.
  *   3. AUTHZ_MISMATCH: same id + different content is rejected (never grafts).
  *   4. Foreign group: an id can never be attached from another group (403).
@@ -93,7 +93,7 @@ function mockInfra(userId = 'alice', groupId = 'grp-1') {
     status: 'active',
   });
   vi.spyOn(groupsModule, 'memberStatus').mockReturnValue('active');
-  // WS2 (ws-brief): GET /api/mandates/mine now scopes to the caller's active
+  // GET /api/mandates/mine now scopes to the caller's active
   // workspace (lib/active-workspace.ts), which falls back to getPersonalGroup
   // when there's no active team. This suite's ceremonies run under a Personal
   // group (isPersonal: true above), so mock both calls that decide that,

@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 type Ctx = { params: { id: string } | Promise<{ id: string }> };
 
 /**
- * POST /api/teams/:id/members/resign — { list, sigs } (DEC-73, re-sign rule 20.21.3): the admin's device session posts the
+ * POST /api/teams/:id/members/resign — { list, sigs } (the re-sign rule): the admin's device session posts the
  * SAME members again as head + 1, signed by a device that stays, after the device that signed the head list was removed.
  * 201 { version, hash } · 409 RESIGN_NOT_NEEDED · 400 MEMBERS_CHANGED · 409 LIST_HEAD_MOVED { head }.
  */

@@ -19,7 +19,7 @@ import { getDb } from '@/lib/db';
 export const dynamic = 'force-dynamic';
 
 /**
- * GET /api/groups/:id/requests — WS0 (work-plan "Added 2026-10-11"). Admin
+ * GET /api/groups/:id/requests — WS0. Admin
  * only: the Members page's "Requests to join" queue, oldest first.
  *
  * 200 { requests: [{ userId, name, email, requestedAt }] }
@@ -47,7 +47,7 @@ export async function GET(
     const withIdentity = await Promise.all(
       requests.map(async (r) => {
         const user = await getUserById(r.userId);
-        // Device keys (DEC-73): the root DID and name the request carries, for the admin's screen. Flag on only.
+        // Device keys: the root DID and name the request carries, for the admin's screen. Flag on only.
         const extra = deviceKeysEnabled()
           ? await sql<{ member_did: string | null; member_name: string | null }>`select member_did, member_name from group_join_requests where user_id = ${r.userId}`
               .execute(getDb()).then(({ rows }) => ({ memberDid: rows[0]?.member_did ?? null, memberName: rows[0]?.member_name ?? null }))

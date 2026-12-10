@@ -1,5 +1,5 @@
 /**
- * Tests for Phase 5 — E2EE intent fields on the attest endpoint.
+ * Tests for E2EE intent fields on the attest endpoint.
  *
  * Covers:
  *   - Attest with valid intent fields stores them on FrameMetadata

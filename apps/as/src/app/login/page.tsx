@@ -15,7 +15,7 @@ import { LoginForm } from './LoginForm';
 import { PasskeySignIn } from './PasskeySignIn';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
 
-// Read per request: the passkey sign-in shows only with SUVEREN_DEVICE_KEYS=on (step 17).
+// Read per request: the passkey sign-in shows only with SUVEREN_DEVICE_KEYS=on.
 export const dynamic = 'force-dynamic';
 
 // A one-time welcome link opened a second time lands here (api/auth/welcome → ?error=link-expired).

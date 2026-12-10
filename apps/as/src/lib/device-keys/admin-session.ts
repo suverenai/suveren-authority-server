@@ -1,5 +1,5 @@
 /**
- * The admin of the override routes (review of step 16, MEDIUM 3): a `browser` dashboard
+ * The admin of the override routes (a review finding): a `browser` dashboard
  * session (cookie kind 'browser') of a user in ADMIN_USER_IDS, nothing else. An
  * email-link session (anyone who reads the admin's mail), an account key (a script) and a
  * device session are all refused. lib/auth.ts is left as it is.

@@ -1,5 +1,5 @@
 /**
- * Tests for Phase 7 — Team governance endpoints.
+ * Tests for Team governance endpoints.
  *
  * P7.1 covers:
  *   - GET /api/groups/:id/mandates — admin gets team-wide attestations

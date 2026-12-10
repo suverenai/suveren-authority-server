@@ -25,7 +25,7 @@ export function RegisterForm({
   /**
    * Prefix for the register POST URL. Empty (same-origin) while web and AS
    * are one app; once split, the web app sets this to the AS origin so the
-   * form still posts to `/api/auth/register` on the AS (split-plan §3/§4).
+   * form still posts to `/api/auth/register` on the AS.
    */
   apiBase?: string;
 }) {

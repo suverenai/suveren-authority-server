@@ -1,9 +1,8 @@
 /**
- * The seam for "the AS notifies every device" after a root-signed entry
- * (device-keys plan 6.2, "Who may append which entry"; 3.3 rule 5).
+ * The seam for "the AS notifies every device" after a root-signed entry.
  *
- * OPEN: no notification channel exists yet (push comes with step 15, the
- * email notices with 20.1). This module deliberately does nothing but offer
+ * OPEN: no notification channel exists yet (push and email notices come
+ * later). This module deliberately does nothing but offer
  * the one place where it will be wired. `appendEntry` calls it once per
  * stored root-signed entry, after the transaction has committed.
  *
@@ -27,7 +26,7 @@ export interface RootSignedNotice {
 type Sink = (notice: RootSignedNotice) => void | Promise<void>;
 let sink: Sink | null = null;
 
-/** Wire the real channel here (step 15 / 20.1). Tests use it to observe calls. */
+/** Wire the real channel here. Tests use it to observe calls. */
 export function setRootSignedNoticeSink(next: Sink | null): void {
   sink = next;
 }
@@ -71,10 +70,10 @@ export async function notifyDevicesOfStagedRecovery(notice: StagedRecoveryNotice
 }
 
 /**
- * The same seam for a request for a new root DID (plan 10, 20.1 item 4). Every
+ * The same seam for a request for a new root DID. Every
  * device of the old chain is told when a request is made, cancelled, overridden
  * and when it takes effect; the account's email is told too. OPEN: no channel
- * exists yet (push is step 15, email notices 20.1), so with no sink nobody is told.
+ * exists yet (push and email notices come later), so with no sink nobody is told.
  */
 export type IdentityResetNoticeKind = 'requested' | 'cancelled' | 'overridden' | 'applied';
 

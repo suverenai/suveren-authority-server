@@ -14,9 +14,9 @@ import { summarizePersonalEnding } from '@/lib/active-workspace';
 export const dynamic = 'force-dynamic';
 
 /**
- * GET /api/groups/create/preview — WS0 (work-plan "Added 2026-10-11"). What
+ * GET /api/groups/create/preview — WS0. What
  * the create-team screen shows: the caller's own Personal mandates and
- * pending proposals that creating a team would end (decision 3). No state
+ * pending proposals that creating a team would end. No state
  * change.
  *
  * 200 { personalMandates: [...], pendingPersonalProposals: n }

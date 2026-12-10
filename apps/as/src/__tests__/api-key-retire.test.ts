@@ -1,5 +1,5 @@
 /**
- * API key retirement per account (temp/api-key-retire-plan.md; switch SUVEREN_API_KEY_RETIRE, only with
+ * API key retirement per account (switch SUVEREN_API_KEY_RETIRE, only with
  * SUVEREN_DEVICE_KEYS=on). Real routes, real Postgres, real chains and a real passkey; nothing mocked.
  *
  * On: approving the first dashboard passkey marks the account (sticky) and ends the browser and gateway sessions the
