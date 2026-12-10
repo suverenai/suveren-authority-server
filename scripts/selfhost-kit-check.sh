@@ -107,9 +107,9 @@ if(h.status!=='ok'||!m||m.applied!==m.expected||m.expected!==Number(process.argv
 console.log('ok: status ok, migrations '+m.applied+' of '+m.expected)" "$EXPECTED_MIGRATIONS" || fail "health is not ok"
 
 step "the phone app answers on its own name, with the company's address filled in"
-curl_as "https://$APPH:$PORT/" | grep -q "name=\"suveren-as-url\" content=\"https://$ASH:$PORT\"" || fail "the phone app page does not carry https://$ASH:$PORT in the suveren-as-url tag"
+curl_as "https://$APPH:$PORT/" | grep "name=\"suveren-as-url\" content=\"https://$ASH:$PORT\"" >/dev/null || fail "the phone app page does not carry https://$ASH:$PORT in the suveren-as-url tag"
 ok "tag filled with https://$ASH:$PORT"
-curl_as -D - -o /dev/null "https://$APPH:$PORT/" | grep -qi "^content-security-policy: .*connect-src 'self' https://$ASH:$PORT" || fail "the phone app's CSP does not name https://$ASH:$PORT"
+curl_as -D - -o /dev/null "https://$APPH:$PORT/" | grep -i "^content-security-policy: .*connect-src 'self' https://$ASH:$PORT" >/dev/null || fail "the phone app's CSP does not name https://$ASH:$PORT"
 [ "$(curl_as -o /dev/null -w '%{http_code}' -X POST "https://$APPH:$PORT/")" = 405 ] || fail "POST to the phone app is not refused with 405"
 curl_as --path-as-is "https://$APPH:$PORT/../../package.json" | grep -q '"name"' && fail "path traversal returned a file"
 ok "CSP names the company address, POST is 405, no traversal"

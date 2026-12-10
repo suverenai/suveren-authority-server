@@ -171,23 +171,43 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Rootless Docker for the runner user (dockerd-rootless-setuptool.sh)
+        # The runner's Docker comes from a repository without docker-ce-rootless-extras, so the daemon and the rootless
+        # tools come from Docker's static release, pinned by version and sha256.
+        env:
+          DOCKER_STATIC: https://download.docker.com/linux/static/stable/x86_64
+          DOCKER_VERSION: 29.8.0
+          DOCKER_SHA256: cc21815cf1e2efed867dc9c8b96b46ffed8ea176ffab32b0aacb54726ded8f25
+          ROOTLESS_SHA256: 146bce153a403e2e52587c6c50faf1f608b72dc5cbb7e8c000924c84626137ce
         run: |
           set -eux
           sudo apt-get update -q
-          sudo apt-get install -y -q uidmap docker-ce-rootless-extras
-          # Ubuntu 24.04 keeps unprivileged user namespaces behind AppArmor; rootless Docker needs them.
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get install -y -q uidmap dbus-user-session
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 5 --retry-connrefused -o docker.tgz "$DOCKER_STATIC/docker-$DOCKER_VERSION.tgz"
+          curl -fsSL --retry 5 --retry-connrefused -o rootless.tgz "$DOCKER_STATIC/docker-rootless-extras-$DOCKER_VERSION.tgz"
+          echo "$DOCKER_SHA256  docker.tgz" | sha256sum -c
+          echo "$ROOTLESS_SHA256  rootless.tgz" | sha256sum -c
+          mkdir -p "$HOME/rootless-bin"
+          tar -xzf docker.tgz --strip-components=1 -C "$HOME/rootless-bin"
+          tar -xzf rootless.tgz --strip-components=1 -C "$HOME/rootless-bin"
+          export PATH="$HOME/rootless-bin:$PATH"
+          grep -q "^$(id -un):" /etc/subuid || sudo usermod --add-subuids 200000-265535 --add-subgids 200000-265535 "$(id -un)"
+          # Ubuntu keeps unprivileged user namespaces behind AppArmor; rootless Docker needs them.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           # A systemd user manager for the runner user, so the setup tool can install its user service.
           sudo loginctl enable-linger "$(id -un)"
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"
           for i in $(seq 1 30); do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 1; done
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
           dockerd-rootless-setuptool.sh install --force
+          echo "$HOME/rootless-bin" >> "$GITHUB_PATH"
           echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
           echo "DOCKER_HOST=unix://$XDG_RUNTIME_DIR/docker.sock" >> "$GITHUB_ENV"
 
       - name: The daemon in use is rootless
         run: |
-          docker info --format '{{.SecurityOptions}}'
+          docker info --format '{{.ServerVersion}} {{.SecurityOptions}}'
+          docker compose version
           docker info --format '{{.SecurityOptions}}' | grep -q rootless
 
       - name: Install kit check on rootless Docker

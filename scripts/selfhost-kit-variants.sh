@@ -371,7 +371,7 @@ variant_push() {
   [ -n "$served" ] && [ "$served" = "$mine" ] || fail "the server serves push key '$served', the key file gives '$mine'"
   ok "VAPID key made by install.sh (mode 444); the server serves its public half"
   [ "$(dc exec -T as printenv HTTPS_PROXY)" = http://corp-proxy:3128 ] || fail "the server does not get HTTPS_PROXY"
-  docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(dc ps -q as)" | grep -q "${P}_egress" || fail "the server is not on the egress network"
+  docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(dc ps -q as)" | grep "${P}_egress" >/dev/null || fail "the server is not on the egress network"
   ok "the server has HTTPS_PROXY and the egress network"
 
   step "the company proxy: Squid ($P-squid), reachable from the egress network as corp-proxy"
