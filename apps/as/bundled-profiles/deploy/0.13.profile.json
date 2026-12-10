@@ -3,7 +3,7 @@
   "name": "Deployments",
   "version": "0.13",
   "description": "Authority to make an already-built version live. Successor to deploy@0.6, which gated 'build and deploy this commit'; this gates the act of putting something in front of real users, because building is not consequential and going live is. The action is a RELEASE: it activates bytes that already exist, so the human can look at the artifact before approving and no rebuild can diverge from what was approved. Host-agnostic — the artifact identifier is a Vercel deployment id, a container image digest, an Azure slot — named by the connector manifest, never here.",
-  "whatsNew": "The \"May put a previous version back live\" setting is gone. It was never enforced: a rollback arrives as a release of older bytes and counts against the daily release limit. Everything else is unchanged, so a mandate under 0.12 keeps exactly its terms.",
+  "whatsNew": "The setting \"May put a previous version back live\" is removed. A rollback is a normal release and counts toward the daily release limit. Nothing else changed.",
   "boundsSchema": {
     "actionTypes": [
       "release"
