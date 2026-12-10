@@ -14,6 +14,9 @@
 - `POST /api/connect/signin/continue` — Connect (device keys, DEC-91; flag on, else 404): one click for a newer Connect request in a browser still signed in for Connect (status `again`); re-binds this browser's sign-in to the request the page shows, which `/api/connect/authorize` then uses once. See `lib/device-keys/connect-signin.ts`
 - Every dashboard write (anything but GET/HEAD through `requireAuth`, plus `POST /api/profiles` and `POST /api/auth/generate-key`) from an email-link session of an account with a device chain: `403 EMAIL_LINK_READ_ONLY` (flag on; plan 6.4 point 4, DEC-15). Gateways never hold an email-link session. The DEC-33 exceptions (enrolment code, identity reset, recovery) are unchanged
 
+## Health (unauthenticated)
+- `GET /api/health` — `{ status: "ok" | "error", version, checks, timestamp }` (200, or 503 when a check fails). `version` is the AS version from `apps/as/package.json`. The self-hosted edition also reports `migrations: { applied, expected }`; `approve_app: { ref, sha }` (the gateway source the image's phone app was built from) appears only in the self-hosted image.
+
 ## Trust bootstrap (unauthenticated)
 - `POST /api/as/challenge` — **G2.** Proof of key possession, before a caller
   hands this AS anything. Body: `{ "nonce": "<base64url, 32 bytes>" }` —

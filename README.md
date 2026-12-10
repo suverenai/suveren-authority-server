@@ -19,16 +19,16 @@ Part of [suveren.ai](https://www.suveren.ai).
 
 ## Repository layout
 
-An npm-workspaces monorepo (split-plan, 2026-09): the Authority Server and the
-marketing site are two Next.js apps sharing one repo and one deploy host,
-suveren.ai — the AS's `next.config.mjs` forwards anything it doesn't own to
-the web app (`WEB_ORIGIN`, build-time) so both are one site in production.
+An npm-workspaces repo with one app, `apps/as`. The marketing site is the
+separate `suveren-website` repo. On suveren.ai, the AS's `next.config.mjs`
+forwards anything it doesn't own to that site (`WEB_ORIGIN`, build-time);
+without `WEB_ORIGIN` (self-hosted) unmatched paths return 404.
 
 | Path | What |
 |---|---|
 | `apps/as/` | This app — the Authority Server: signing, mandates, teams, tickets, the dashboard/admin UI, `/api/**`. Needs Postgres (`SUVEREN_DB_URL`) and the signing key. |
-| `docs/` | Internal engineering docs — architecture map, conformance detail, release train, work plan. |
-| `scripts/` | `check-boundaries.mjs` (workspace import rules) and `url-parity.mjs` + `urls.txt` (production URL snapshot diff) at the repo root; `apps/as/scripts/` has the AS's own one-off maintenance scripts (below). |
+| `docs/` | Internal engineering docs — `api.md`, `architecture.md` (+ its checker `check-architecture.mjs`), `data-model.md`. |
+| `scripts/` | `check-boundaries.mjs` (workspace import rules), `personal-name-scan.mjs`, `selfhost-image-check.sh` and `selfhost-kit-check.sh` at the repo root; `apps/as/scripts/` has the AS's own one-off maintenance scripts (below). |
 
 ---
 
@@ -55,7 +55,7 @@ The Authority Server manages authorization and accountability. It tracks who can
 ## Relationship to the Gateway
 
 ```
-Authority Server (cloud)              Agent Gateway (local)
+Authority Server                      Suveren Gateway (local)
 ┌───────────────────────┐             ┌───────────────────────┐
 │  Accounts & teams     │             │  Vault (credentials)  │
 │  Domain authority     │◄───────────►│  Gate content (local) │
@@ -92,7 +92,8 @@ So: anything shipped here that changes whether a normative requirement is met
 updates **`suveren-gateway/docs/CONFORMANCE.md` in the same change**, in the specification's
 own terms and without naming internals a reader cannot inspect. File-level
 detail, and anything not yet safe to publish, goes to
-`docs/conformance-detail.md`. Neither goes into
+`doc/internal/conformance-detail.md` on the maintainer's machine (not in
+this repo). Neither goes into
 `hap-protocol/content/`.
 
 ---
@@ -106,7 +107,7 @@ Run from this directory with credentials pulled into `.env.local`
 | Script | When to run |
 |---|---|
 | `apps/as/scripts/migrate-team-approvers.ts` | **Before deploying the AS build that carries the team approver gate.** The gate refuses a team ceremony unless the caller is a configured approver for that profile, and teams created earlier have no approver config — deploying first locks them out. Dry run reports every (group, profile) pair that has authorizations plus who would be refused; `--apply` backfills `approvers` with the group admin only (never removes anyone, idempotent). Non-admins who granted before stay refused by design and are listed so the admin can re-add them. |
-| `apps/as/scripts/migrate-upstash-to-postgres.ts` | **Once, at the Redis → Postgres cutover (work-plan step 4).** Reads every key from the source Redis (read-only token) and writes it into Postgres; `--dry-run` reports counts per key kind, `--apply` writes (idempotent — safe to re-run), `--verify` re-checks counts and samples records after. See docs/data-model.md for the key → table mapping. |
+| `apps/as/scripts/migrate-upstash-to-postgres.ts` | **Ran once, at the Redis → Postgres cutover (done).** Reads every key from the source Redis (read-only token) and writes it into Postgres; `--dry-run` reports counts per key kind, `--apply` writes (idempotent — safe to re-run), `--verify` re-checks counts and samples records after. See docs/data-model.md for the key → table mapping. |
 
 `apps/as/scripts/purge-legacy-identity.ts` purged a Redis keyspace (pre-v0.6
 fingerprint identity) that never existed in Postgres — retired, refuses to
