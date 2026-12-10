@@ -1422,11 +1422,10 @@ export async function POST(request: NextRequest) {
           v08,
         });
         if (result) {
-          // Existing team-ceiling mechanism (group_profile_configs' caps +
-          // approvers) -- predates v0.7 and is NOT yet promoted into a
-          // signed review_above_cap mandate (see Phase 1 report: that
-          // formalization needs owner-DID resolution for approvers and is
-          // left for a follow-up). Above-cap authority + approvers
+          // Team-ceiling mechanism (group_profile_configs' caps +
+          // approvers), older than v0.7. Planned: carry it in a signed
+          // review_above_cap mandate (needs owner-DID resolution for
+          // approvers). Above-cap authority + approvers
           // configured -> canonical APPROVAL_REQUIRED instead of the
           // hard-rejection response. No approvers -> fall through to the
           // original error response (hard ceiling).
