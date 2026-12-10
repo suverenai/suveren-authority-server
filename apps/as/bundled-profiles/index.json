@@ -45,6 +45,27 @@
     "github.com/humanagencyprotocol/hap-profiles/reporting@0.3": "reporting/0.3.profile.json",
     "github.com/humanagencyprotocol/hap-profiles/sales@0.4": "sales/0.4.profile.json",
     "github.com/humanagencyprotocol/hap-profiles/customers@0.10": "customers/0.10.profile.json",
-    "github.com/humanagencyprotocol/hap-profiles/delegation@0.4": "delegation/0.4.profile.json"
+    "github.com/humanagencyprotocol/hap-profiles/delegation@0.4": "delegation/0.4.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/customers@0.11": "customers/0.11.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/publish@0.7": "publish/0.7.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/publish@0.8": "publish/0.8.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/deploy@0.12": "deploy/0.12.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/purchase@0.8": "purchase/0.8.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/reporting@0.4": "reporting/0.4.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/delegation@0.5": "delegation/0.5.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/invoicing@0.1": "invoicing/0.1.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/charge@0.7": "charge/0.7.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/email@0.9": "email/0.9.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/delegation@0.6": "delegation/0.6.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/master-data@0.1": "master-data/0.1.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/files@0.1": "files/0.1.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/email@0.10": "email/0.10.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/publish@0.9": "publish/0.9.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/email@0.11": "email/0.11.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/customers@0.12": "customers/0.12.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/calendar@0.7": "calendar/0.7.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/publish@0.10": "publish/0.10.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/email@0.12": "email/0.12.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/deploy@0.13": "deploy/0.13.profile.json"
   }
 }
