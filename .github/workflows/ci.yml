@@ -140,3 +140,55 @@ jobs:
 
       - name: Install kit check (build, install.sh --yes, assertions, teardown)
         run: scripts/selfhost-kit-check.sh
+
+  # The install choices selfhost-kit does not run, one job each, each against real servers (no mocks):
+  # external-db (Postgres 16 with TLS and a company CA: refused without it and with a wrong one), smtp (Mailpit
+  # receives the login email), push (VAPID key, push-check through a Squid proxy, fails with the proxy stopped),
+  # backup-restore (volume deleted, dump restored), rerun (install.sh over a running install, then an image change),
+  # acme-dns-config (TLS mode 1 renders and the example Caddy DNS build accepts it; no domain, no certificate asked for).
+  # The logic is in scripts/selfhost-kit-variants.sh (also runnable locally). A delivery to a real phone is not part of it.
+  selfhost-kit-variant:
+    name: selfhost-kit-variant (${{ matrix.variant }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [external-db, smtp, push, backup-restore, rerun, acme-dns-config]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install kit variant ${{ matrix.variant }}
+        run: scripts/selfhost-kit-variants.sh "${{ matrix.variant }}"
+
+  # The default kit check again, on rootless Docker (the daemon runs as the runner user, not root).
+  selfhost-kit-rootless:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Rootless Docker for the runner user (dockerd-rootless-setuptool.sh)
+        run: |
+          set -eux
+          sudo apt-get update -q
+          sudo apt-get install -y -q uidmap docker-ce-rootless-extras
+          # Ubuntu 24.04 keeps unprivileged user namespaces behind AppArmor; rootless Docker needs them.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          # A systemd user manager for the runner user, so the setup tool can install its user service.
+          sudo loginctl enable-linger "$(id -un)"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          for i in $(seq 1 30); do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 1; done
+          dockerd-rootless-setuptool.sh install --force
+          echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
+          echo "DOCKER_HOST=unix://$XDG_RUNTIME_DIR/docker.sock" >> "$GITHUB_ENV"
+
+      - name: The daemon in use is rootless
+        run: |
+          docker info --format '{{.SecurityOptions}}'
+          docker info --format '{{.SecurityOptions}}' | grep -q rootless
+
+      - name: Install kit check on rootless Docker
+        run: scripts/selfhost-kit-check.sh
