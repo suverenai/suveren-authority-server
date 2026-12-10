@@ -121,7 +121,12 @@ USER suveren
 WORKDIR /app/apps/as
 EXPOSE 3000 3001
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+# start-period 120s: the first start applies every migration before the server listens. Measured on this image
+# against a fresh database: healthy after ~1s on an idle machine, ~24s when the container gets a tenth of a CPU,
+# and at a twentieth of a CPU the first probe that passed came ~85s after start. 15s was too short under load:
+# Compose's `depends_on: service_healthy` then aborted the install. A long period costs nothing on a normal start:
+# during it Docker probes every 5s (its default start interval) and the first success marks the container healthy.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 CMD ["node", "start.js"]
