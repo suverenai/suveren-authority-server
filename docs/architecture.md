@@ -1,15 +1,8 @@
 # Architecture — the map
 
-> **Internal.** Lives in the private `suveren-authority-server` repo because it names
-> Authority Server internals. Its companions are `essence.md` (what this
-> is) and `engineering.md` (how we verify) in `hap-protocol/doc/` — a gitignored folder on the maintainer's machine, not public.
->
-> **Conformance lives in two files, neither of them the specification.**
-> `suveren-gateway/docs/CONFORMANCE.md` is the public, requirement-level report of where this
-> implementation stands (it replaced the status registers that used to sit in the
-> spec's `review.md`, removed 2026-09-03). `doc/internal/conformance-detail.md`
-> (on the maintainer's machine, not in this repo) is the private file-level record — including findings whose fixes
-> have not shipped. The conformance suite lives in `suverenai/suveren-e2e` (moved 2026-11-02).
+> **Conformance is reported elsewhere.** `suveren-gateway/docs/CONFORMANCE.md` is the
+> public, requirement-level report of where this implementation stands against the
+> specification. The conformance suite lives in `suverenai/suveren-e2e`.
 
 **Purpose:** let anyone (human or agent) navigate to the *actual* code for a
 question instead of reasoning from memory. Every claim here names a file and a
@@ -34,7 +27,7 @@ Follow the reference before you answer.
 | `content/` | The normative spec (v0.5: `protocol.md`, `governance.md`, `review.md`) | Implementation |
 | `suveren-gateway/` | Gatekeeper + Executor. Local enforcement, credential vault, MCP proxy, the human UI | Signing, cumulative limits |
 | `suveren-authority-server/` | Authority Server (`apps/as`): signing, cumulative limits, approval, revocation — **plus** the whole product surface (accounts, teams, admin, onboarding). `apps/as` is self-contained (its own copy of formerly shared code is in `apps/as/src/shared/`, enforced by `scripts/check-boundaries.mjs`) — see `apps/as`'s own module map below. | Credentials, tool execution |
-| `hap-e2e/` | Real-stack tests: spawns a real AS, a real gateway, real MCP connectors | — |
+| `suveren-e2e/` | Real-stack tests: spawns a real AS, a real gateway, real MCP connectors | — |
 | `hap-*-mcp/` | Reference connectors (CRM, records, LinkedIn, calendar) | Authorization decisions |
 
 **The asymmetry matters:** the protocol is ~2k lines; the Authority Server is
@@ -99,7 +92,7 @@ Follow the reference before you answer.
 | `src/lib/hap-version.ts` | HAP v0.8 wire: the switch `SUVEREN_HAP_V08_ONLY` (`v08Only`), which versions are issued and advertised, whether a mandate version is still exercised, the owner-facing "grant again" text, and reading a live mandate's signed payload (version, deciders, `above_cap_approvals`) for the proposal and decision routes. Every v0.8-only rule in the routes is gated on the mandate's version, so a 0.7 mandate keeps 0.7 behaviour while the switch is off |
 | `src/lib/proposal-content.ts` | PE1's shape/size validation for the encrypted `content` envelope and `note_encrypted`, and the legacy fingerprint `computeToolArgsContentHash` (sha256 over hap-core's JCS) — the Authority Server never reads plaintext here, only validates envelopes and hashes what a legacy caller still sends readable |
 | `src/lib/receipts-store.ts` | `getWindowedConsumption` — rolling daily/weekly, **calendar** monthly |
-| `src/lib/keys.ts` | Ed25519 signing key. Env-provided or ephemeral (see the hazard in §6) |
+| `src/lib/keys.ts` | Ed25519 signing key. From `SP_PRIVATE_KEY` or `SUVEREN_SIGNING_KEY_FILE`; in production nothing else is accepted (§6). Dev and tests may use an ephemeral key |
 | `src/lib/active-workspace.ts` | WS0–WS2 (work-plan "Added 2026-10-11 — an account is Personal OR in one team"). `getActiveWorkspace` — an account's active team if any, else Personal; `personalPausedError` — the PERSONAL_PAUSED refusal for a new mandate/proposal/ticket against the caller's OWN Personal group while they're active in a team; `summarizePersonalEnding` — what decision 3 would end, read-only (backs the join/create preview routes) |
 | `src/lib/group-join-requests-store.ts` | WS0. `group_join_requests` — one pending row per user (PK `user_id`); entering an invite code creates a row here, not a `group_members` row — the admin's confirm/decline on the Members page is what actually joins or discards it |
 | `src/lib/device-keys/chain-store.ts` | Device keys, build step 3 (device-keys dev plan 3.3, 6.1, 6.2; not yet in this repo). `appendGenesis` (one-time enrolment code; sets `users.root_did`, and `users.did = root_did` with the old DID in `previous_did`), `appendDeviceEntry` (device-signed `add`/`remove`/`set` under a device session). Both run hap-core's `verifyChain` over stored entries plus the new one with the account row locked, then derive the `devices` rows. `appendEntry` (step 7) also stores root-signed entries (`reset`, `rotate-root`, `signer: "root"`) with an email-link session of the account instead of a device session (DEC-15; no email link → EMAIL_LINK_REQUIRED); a `reset` ends every old device's sessions in the same transaction. `appendGenesis` refuses a Connect-bound enrolment code whose genesis admits another key (ENROLMENT_KEY_MISMATCH). A phone (`approve-app`) is stored only with its passkey registration made at the app address (stage D1, 3.2 rule 2a): stored under a pairing id by the new phone and named by the admitter's `add` (`pairing_id`); otherwise PASSKEY_REQUIRED. A `genesis` on a phone is refused `409 PHONE_GENESIS_OFF` (DEC-83, constant `PHONE_GENESIS_ENABLED`); its verification code stays for later. The registration goes into `passkeys` in the same transaction, and a `set` may not give a phone another check key |
@@ -482,7 +475,7 @@ component is wrong.
 | Gateway ↔ hap-core | `GatekeeperRequest` shape | A path read from the frame — which no profile declares — silently disabled every local cumulative check |
 | Gateway ↔ Authority Server | Which bounds govern which action | The AS matched by parsing field *names*; a bound named for its domain was never enforced |
 | Manifest ↔ profile | Bound names in `boundField` must exist in the profile | Gating on a bound the profile lacks → correct fail-closed, but silent to the user |
-| Spec ↔ implementation | Normative requirements (count unknown) | No mapping exists, and no clause identifiers to map to (§6) |
+| Spec ↔ implementation | Normative requirements | Only part of the MUSTs is mapped to tests, and there are no clause identifiers to cite (§6) |
 | Build dir ↔ published tarball | `files` whitelist | A release shipped unable to start |
 | Gateway ↔ OS service manager | Environment (PATH), process ownership | Autostart started the gateway where it could spawn nothing |
 
@@ -512,43 +505,55 @@ change. Anything requiring new code per bound has broken the model.
 
 ---
 
-## 6. What is not known
+## 6. Limits of this map, and rules pinned by tests
 
-Honest gaps. Do not infer these from the map — verify them.
+### What the map does not settle
 
-- **The conformance mapping is partial.** `hap-e2e/conformance/core-musts.ts`
-  now maps 31 MUSTs from Ticket Issuance, Gatekeeper & Executor and Read
-  Authorization to the tests that prove them, or to where the gap is recorded —
-  out of roughly 201 in the specification. There are still no clause
-  identifiers to cite: the spec's sections are named, not numbered, and MUST
-  counts are `grep` artefacts (many sit inside `MUST NOT`, and one rule is often
-  stated twice). Three enforcement mechanisms have been found that existed in
-  code and enforced nothing, which is what the map exists to prevent.
-- **`hap-e2e` cannot validate a third-party implementation** — its live half
-  spawns Suveren's own components, and HAP defines no endpoints for an adapter
-  to target. Its offline half (published vectors, profile contract, the MUST
-  map) runs anywhere; see that repo's README for the three layers.
-- **Unread by any recent session:** the gate-wizard UX, `ai-client`.
-  (`groups-store` was read for the approver backfill: it has no
-  group→authorization index, so anything asking "what does this group hold"
-  is a full `authz:authz_*` scan. `proposal-store` internals WERE read and
-  changed 2026-10-11 — RJ1's outcome/note fields, then the committed/rejected
-  list scoping fix in §3.4 — so this is no longer an honest gap for that
-  file; it is for the two still-unread ones.)
-- **`read_daily_max` is enforced nowhere** and marked `enforced: false`.
-- **Signing key required in production:** `next start` refuses to start or
-  sign without `SP_PRIVATE_KEY` / `SUVEREN_SIGNING_KEY_FILE`
-  (`lib/keys.ts`, `lib/config.ts`); `SUVEREN_ALLOW_EPHEMERAL` is not
-  accepted there. Test harnesses that run a production build pass a
-  generated key.
-- **Windows and Linux autostart have never been executed.**
+- **The conformance mapping is partial.** `conformance/core-musts.ts` in
+  `suverenai/suveren-e2e` maps normative MUSTs from Ticket Issuance,
+  Gatekeeper & Executor, Read Authorization, Mandate Issuance and Proposals to
+  the tests that exercise them, or to the ledger entry that records an open
+  requirement. Not every MUST in the specification is mapped. The
+  specification's sections are named, not numbered, so there are no clause
+  identifiers to cite. Per-requirement status: `suveren-gateway/docs/CONFORMANCE.md`.
+- **The live suite runs only against this Authority Server.** HAP defines no
+  endpoints, so `suveren-e2e` speaks this server's HTTP API. Its offline half
+  (published vectors, profile contract, the MUST map) runs against any
+  implementation; see that repo's README.
+
+### Rules that close earlier gaps
+
+Each rule below once failed in code. Each is now enforced and covered by tests.
+
+- **A configured signing key is required in production.** With
+  `NODE_ENV=production`, the server refuses to start or sign without
+  `SP_PRIVATE_KEY` or `SUVEREN_SIGNING_KEY_FILE` (`lib/keys.ts`,
+  `lib/config.ts`). `SUVEREN_ALLOW_EPHEMERAL` is not accepted there. Dev,
+  unit tests and `next build` still use an ephemeral key.
+- **Bound selection never reads a field name.** A cumulative bound with
+  `appliesTo` governs exactly the action types it names. A cumulative bound
+  without `appliesTo` governs every action type (`selectBound`,
+  `lib/bound-selection.ts`). Before, a count bound whose name did not match the
+  action type was skipped; calendar's `booking_daily_max` enforced nothing
+  for `write`.
+- **New mandates only on profile versions whose limits can be enforced.**
+  The mandate route runs hap-core's `validateProfile` and answers
+  `422 PROFILE_INVALID` when a count bound does not declare `appliesTo`. Old
+  profile versions with such bounds keep their existing mandates but get no
+  new ones. This includes email@0.4–0.7, which declare `read_daily_max` as
+  `enforced: false`; email@0.8 and later do not declare it.
+- **A personal workspace cannot be joined.** Its invite code resolves to
+  nothing (`resolveInviteCode` in `lib/groups-store.ts`): join and preview
+  answer as for an unknown code, a leftover join request can only be declined,
+  and the store refuses to add a member.
 
 ---
 
 ## 7. Keeping this true
 
-Run `node suveren-authority-server/docs/check-architecture.mjs` — it fails if a referenced file or symbol
-is gone. Wire it into CI when this document is being relied on.
+`node docs/check-architecture.mjs` fails if a referenced file or symbol is
+gone. CI runs it on every push and pull request (`.github/workflows/ci.yml`,
+step "docs/architecture.md matches reality").
 
 Update the map when a **responsibility moves or a flow changes**, not when a
 line moves. If it needs frequent updating it has drifted into describing code
