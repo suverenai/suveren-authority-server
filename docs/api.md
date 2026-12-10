@@ -510,14 +510,14 @@ group's creator (`isAdmin`). Lists are limited to the caller's active workspace.
 | `POST /api/groups` | authenticated, not in a team | `{ name }` → `201 { group, inviteCode, ended: { mandates, proposals } }`. Creating a team ends the creator's Personal mandates and pending proposals. In a team already: `409`. |
 | `GET /api/groups/me` | authenticated | `{ group, membership, pendingRequest }`; `group: null` in Personal mode. The gateway's source for its mode. |
 | `GET /api/groups/create/preview` | authenticated | `{ personalMandates, pendingPersonalProposals }` — what creating a team would end |
-| `GET /api/groups/join/preview?inviteCode=…` | authenticated | `{ groupId, groupName, admin: { name }, personalMandates, pendingPersonalProposals }`; bad code `404` |
-| `POST /api/groups/join` | authenticated | `{ inviteCode }` → `202 { request: { groupId, groupName, status: "pending", requestedAt } }`. Joining is a request the admin confirms. `404` bad code; `409` already in a team or a request pending (`REQUEST_PENDING`); `403` previously disabled there |
+| `GET /api/groups/join/preview?inviteCode=…` | authenticated | `{ groupId, groupName, admin: { name }, personalMandates, pendingPersonalProposals }`; bad code `404`; a personal workspace's code is answered like a bad code |
+| `POST /api/groups/join` | authenticated | `{ inviteCode }` → `202 { request: { groupId, groupName, status: "pending", requestedAt } }`. Joining is a request the admin confirms. `404` bad code, and for a personal workspace's code (a personal workspace has exactly one member); `409` already in a team or a request pending (`REQUEST_PENDING`); `403` previously disabled there |
 | `DELETE /api/groups/join` | authenticated | withdraws the caller's request: `{ withdrawn: true }`, none `404` |
 | `GET /api/groups/:id` | member | `{ group, members: [… , name, email], isAdmin }` |
 | `DELETE /api/groups/:id` | admin | `{ confirmation: "Delete team <name>" }` → `{ deleted, groupId }`. Personal groups cannot be deleted. |
 | `GET /api/groups/:id/requests` | admin | `{ requests: [{ userId, name, email, requestedAt, … }] }` |
 | `POST /api/groups/:id/requests/:userId` | admin | `{ action: "confirm" \| "decline" }` → `{ member, ended }` or `{ declined: true }` |
-| `POST /api/groups/:id/invite` | admin | `{ expiresIn? }` → a new invite code |
+| `POST /api/groups/:id/invite` | admin | `{ expiresIn? }` → a new invite code. Teams only: `400` for a personal workspace |
 | `PUT /api/groups/:id/members/:userId` | admin | `{ domains: string[] }` → `{ member }` |
 | `DELETE /api/groups/:id/members/:userId` | admin | removes the member, revokes their mandates in the group, rejects their proposals → `{ ok: true }` |
 | `POST /api/groups/:id/members/:userId/disable` · `/reactivate` | admin | `{ member }` |

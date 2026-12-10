@@ -49,7 +49,6 @@ jobs:
 
     env:
       SUVEREN_TEST_DB_ADMIN_URL: postgres://postgres:ci_test@localhost:5432/postgres
-      SUVEREN_ALLOW_EPHEMERAL: '1'
       HAP_SPEC_DIR: ${{ github.workspace }}/.hap-protocol/content
 
     steps:
@@ -102,6 +101,11 @@ jobs:
       # No personal names anywhere in the repository.
       - name: No personal names
         run: node scripts/personal-name-scan.mjs
+
+      # This repository is Apache-2.0: no dependency in package-lock.json may be
+      # under GPL, LGPL, AGPL, SSPL or EUPL (MPL-2.0 and CC-BY-4.0 pass with a note).
+      - name: Dependency licences
+        run: node scripts/check-dependency-licences.mjs
 
       - name: docs/architecture.md matches reality
         run: node docs/check-architecture.mjs

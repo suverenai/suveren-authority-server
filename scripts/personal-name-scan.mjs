@@ -6,8 +6,8 @@
  * here. This scans every git-tracked file for the names below and fails on any hit. Fix the hit (drop the
  * attribution, use example data); never add an exception to get a build through.
  *
- * Not scanned: this file (it has to name what it looks for) and LICENSE (the copyright holder is named there on
- * purpose).
+ * Not scanned: this file (it has to name what it looks for), LICENSE and NOTICE (the copyright holder is named there
+ * on purpose).
  *
  *   node scripts/personal-name-scan.mjs
  */
@@ -22,7 +22,7 @@ const SELF = relative(ROOT, fileURLToPath(import.meta.url));
 /** Case-insensitive; a name anywhere in a word counts (it also catches e-mail addresses). */
 const NAMES = ['andreas', 'schadauer', 'sublin'];
 
-const EXCLUDED = new Set([SELF, 'LICENSE']);
+const EXCLUDED = new Set([SELF, 'LICENSE', 'NOTICE']);
 
 const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' })
   .split('\0')
