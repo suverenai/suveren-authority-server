@@ -21,6 +21,7 @@
 import { generateKeyPairSync, createPrivateKey, createPublicKey, sign, verify } from 'crypto';
 import { readFileSync } from 'fs';
 import { canonicalize, toBase64Url, fromBase64Url, encodeDidKey } from '@humanagencyp/hap-core';
+import { missingSigningKeyMessage } from './signing-key-message';
 
 const globalKey = Symbol.for('suveren-as-keypair');
 
@@ -136,18 +137,16 @@ export async function getKeyPair(): Promise<KeyPairObj> {
     }
   } else {
     // Fail closed in production: an ephemeral key makes every previously issued
-    // attestation unverifiable and signs new ones with a throwaway key nobody
-    // can anchor trust to. Allowed only with an explicit dev/test override.
-    const allowEphemeral = process.env.SUVEREN_ALLOW_EPHEMERAL === '1';
+    // mandate and ticket unverifiable and signs new ones with a throwaway key
+    // nobody can anchor trust to. There is no override in production: a
+    // production build that only needs some key (a test run, a CI check) is
+    // given a generated one, like any real install. Dev (`next dev`) and unit
+    // tests (NODE_ENV=test) still get an ephemeral key; so does `next build`,
+    // which serves no request.
     const isProd = process.env.NODE_ENV === 'production';
     const isBuild = process.env.NEXT_PHASE === 'phase-production-build';
-    if (isProd && !isBuild && !allowEphemeral) {
-      throw new Error(
-        '[AS] No SP_PRIVATE_KEY/SUVEREN_SIGNING_KEY_FILE in production. Refusing to sign with ' +
-        'an ephemeral key — all prior attestations would become unverifiable and ' +
-        'new ones would be signed by a throwaway key. Provision a persistent ' +
-        'keypair, or set SUVEREN_ALLOW_EPHEMERAL=1 (dev/test only).'
-      );
+    if (isProd && !isBuild) {
+      throw new Error(missingSigningKeyMessage());
     }
     console.warn('[SP] No SP_PRIVATE_KEY/SUVEREN_SIGNING_KEY_FILE set, generating ephemeral keypair (dev/test only)');
     const { publicKey, privateKey } = generateKeyPairSync('ed25519');
