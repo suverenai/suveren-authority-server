@@ -5,7 +5,8 @@
 #   compose.yaml               always: as, proxy, and (profile bundled-db) db + backup
 #   compose.push.yaml          push notifications on: gives `as` a way out + the VAPID key
 #   compose.external-db.yaml   your own Postgres: gives `as` a way to reach it
-#   compose.smtp.yaml          email through SMTP: the SMTP URL as a secret file
+#   compose.db-ca.yaml         your own Postgres with a company CA: the CA file for `as`
+#   compose.smtp.yaml          email through SMTP: the SMTP URL as a secret file, and a way to reach the mail server
 #   compose.byo-cert.yaml      TLS mode 2 (your own certificate files): the two files for the proxy
 #   compose.acme-dns.yaml      TLS mode 1 (ACME DNS-01): the DNS API token for the proxy
 #
@@ -13,8 +14,8 @@
 #   public    proxy only. The only network with a way out and the only one with a published port.
 #   frontend  proxy <-> as. Internal: no route to the internet.
 #   backend   as <-> db <-> backup. Internal: the database has no route to the internet.
-#   egress    added to `as` by compose.push.yaml / compose.external-db.yaml ONLY. Without those, `as` can
-#             reach nobody but db and proxy.
+#   egress    added to `as` by compose.push.yaml / compose.external-db.yaml / compose.smtp.yaml ONLY. Without
+#             those, `as` can reach nobody but db and proxy.
 #
 # Secrets (signing key, VAPID key, database password / URL, SMTP URL) are files in ./secrets, mounted as Docker
 # secrets under /run/secrets. They are never in this file, in .env, or in `docker inspect`.

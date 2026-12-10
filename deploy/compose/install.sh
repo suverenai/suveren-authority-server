@@ -140,6 +140,7 @@ ask HTTPS_PORT "HTTPS port to publish on this machine" 443
 case "$HTTPS_PORT" in ''|*[!0-9]*) die "HTTPS_PORT must be a number.";; esac
 if [ "$HTTPS_PORT" = 443 ]; then PUBLIC_PORT_SUFFIX=; else PUBLIC_PORT_SUFFIX=":$HTTPS_PORT"; fi
 
+DB_CA=none
 choose DB_MODE "Database: bundled Postgres or your own" "bundled/external" "$(envget DB_MODE)" bundled
 case "$DB_MODE" in
   bundled) COMPOSE_PROFILES=bundled-db; DB_TLS=off;;
@@ -148,7 +149,22 @@ case "$DB_MODE" in
     [ -n "${EXTERNAL_DB_URL:-}" ] || { [ -s secrets/db_url ] && EXTERNAL_DB_URL=$(cat secrets/db_url); } || true
     ask EXTERNAL_DB_URL "Postgres connection URL (postgres://user:password@host:5432/dbname)" "" secret
     case "$EXTERNAL_DB_URL" in postgres://*|postgresql://*) ;; *) die "the database URL must start with postgres://";; esac
-    DB_TLS=verify;;
+    DB_TLS=verify
+    # The CA that signed the database's certificate. A company CA is copied to secrets/db_ca.pem and the server checks
+    # the certificate against it (compose.db-ca.yaml). "none": the certificate is checked against the public CAs.
+    # A run that does not name one keeps the copy it made before.
+    if [ -s secrets/db_ca.pem ] && [ -z "${DB_CA_FILE:-}" ]; then
+      DB_CA=keep
+    else
+      ask DB_CA_FILE "Company CA that signed your database's certificate (path to a PEM file), or none if a public CA signed it" none
+      if [ "$DB_CA_FILE" = none ]; then
+        DB_CA=none
+      else
+        [ -f "$DB_CA_FILE" ] || die "the CA file $DB_CA_FILE was not found."
+        grep -q -- '-----BEGIN CERTIFICATE-----' "$DB_CA_FILE" || die "$DB_CA_FILE holds no PEM certificate."
+        DB_CA=new
+      fi
+    fi;;
 esac
 
 choose EMAIL_TRANSPORT "Email" "none/smtp" "$(envget EMAIL_TRANSPORT)" none
@@ -179,6 +195,18 @@ mkdir -p certs secrets caddy "$BACKUP_DIR"
 # secrets and certs: closed to everybody but the person who installed (or root). The files the containers mount
 # are mode 444: they are reached as single files, without going through the folder.
 chmod 700 secrets certs
+# The database CA: written in place (same file), so a running server that has it mounted sees the new one at restart.
+DB_CA_CHANGED=0
+if [ "$DB_MODE" = external ] && [ "$DB_CA" = new ]; then
+  if [ -f secrets/db_ca.pem ]; then
+    cmp -s "$DB_CA_FILE" secrets/db_ca.pem || DB_CA_CHANGED=1
+    chmod 600 secrets/db_ca.pem
+  fi
+  cat "$DB_CA_FILE" > secrets/db_ca.pem
+  chmod 444 secrets/db_ca.pem
+elif [ "$DB_MODE" = external ] && [ "$DB_CA" = none ] && [ -f secrets/db_ca.pem ]; then
+  rm -f secrets/db_ca.pem; DB_CA_CHANGED=1
+fi
 # caddy/ is mounted as a folder and holds no secret: the proxy (it has no root powers) must be able to read it.
 chmod 755 caddy; chmod 644 caddy/* 2>/dev/null || true
 if [ "$TLS_MODE" = 2 ]; then
@@ -207,6 +235,7 @@ fi
 COMPOSE_FILE=compose.yaml
 [ "$PUSH" = on ] && COMPOSE_FILE="$COMPOSE_FILE:compose.push.yaml"
 [ "$DB_MODE" = external ] && COMPOSE_FILE="$COMPOSE_FILE:compose.external-db.yaml"
+[ "$DB_MODE" = external ] && [ -s secrets/db_ca.pem ] && COMPOSE_FILE="$COMPOSE_FILE:compose.db-ca.yaml"
 [ "$EMAIL_TRANSPORT" = smtp ] && COMPOSE_FILE="$COMPOSE_FILE:compose.smtp.yaml"
 [ "$TLS_MODE" = 1 ] && COMPOSE_FILE="$COMPOSE_FILE:compose.acme-dns.yaml"
 [ "$TLS_MODE" = 2 ] && COMPOSE_FILE="$COMPOSE_FILE:compose.byo-cert.yaml"
@@ -214,7 +243,13 @@ COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-$(envget COMPOSE_PROJECT_NAME)}; [ 
 BIND_ADDR=${BIND_ADDR:-$(envget BIND_ADDR)}; [ -n "$BIND_ADDR" ] || BIND_ADDR=0.0.0.0
 POSTGRES_DB=${POSTGRES_DB:-$(envget POSTGRES_DB)}; [ -n "$POSTGRES_DB" ] || POSTGRES_DB=suveren_as
 POSTGRES_USER=${POSTGRES_USER:-$(envget POSTGRES_USER)}; [ -n "$POSTGRES_USER" ] || POSTGRES_USER=suveren
-BACKUP_OWNER=${BACKUP_OWNER:-$(envget BACKUP_OWNER)}; [ -n "$BACKUP_OWNER" ] || BACKUP_OWNER="$(id -u):$(id -g)"
+# Rootless Docker: root in a container IS the person who installed (any other id there is a sub-id nobody on this
+# machine owns), so the dumps belong to 0:0 inside.
+case "$(docker info --format '{{range .SecurityOptions}}{{.}} {{end}}' 2>/dev/null)" in
+  *name=rootless*) OWNER_DEFAULT=0:0;;
+  *) OWNER_DEFAULT="$(id -u):$(id -g)";;
+esac
+BACKUP_OWNER=${BACKUP_OWNER:-$(envget BACKUP_OWNER)}; [ -n "$BACKUP_OWNER" ] || BACKUP_OWNER=$OWNER_DEFAULT
 BACKUP_HOUR=${BACKUP_HOUR:-$(envget BACKUP_HOUR)}; [ -n "$BACKUP_HOUR" ] || BACKUP_HOUR=2
 case "$BACKUP_HOUR" in [0-9]|0[0-9]|1[0-9]|2[0-3]) ;; *) die "BACKUP_HOUR must be a number from 0 to 23 (got $BACKUP_HOUR).";; esac
 BACKUP_KEEP_DAYS=${BACKUP_KEEP_DAYS:-$(envget BACKUP_KEEP_DAYS)}; [ -n "$BACKUP_KEEP_DAYS" ] || BACKUP_KEEP_DAYS=14
@@ -234,7 +269,12 @@ if [ "$DB_MODE" = bundled ] && pgdata_exists; then
 fi
 if [ "$DB_MODE" = external ] && [ ! -s secrets/signing_key ] && [ "$NEW_KEY" != 1 ]; then
   # Ask the database itself (read-only command in the image) whether it already has this server's tables.
-  _st=$(SUVEREN_DB_URL="$EXTERNAL_DB_URL" SUVEREN_DB_TLS="$DB_TLS" docker run --rm -e SUVEREN_DB_URL -e SUVEREN_DB_TLS --entrypoint suveren-as "$AS_IMAGE" schema-status 2>&1) || {
+  # With a company CA the check uses it, exactly as the server will (the file is mounted as the server gets it).
+  if [ -s secrets/db_ca.pem ]; then
+    _st=$(SUVEREN_DB_URL="$EXTERNAL_DB_URL" SUVEREN_DB_TLS="$DB_TLS" docker run --rm -e SUVEREN_DB_URL -e SUVEREN_DB_TLS -e SUVEREN_DB_CA_FILE=/run/secrets/db_ca -v "$(pwd)/secrets/db_ca.pem:/run/secrets/db_ca:ro" --entrypoint suveren-as "$AS_IMAGE" schema-status 2>&1)
+  else
+    _st=$(SUVEREN_DB_URL="$EXTERNAL_DB_URL" SUVEREN_DB_TLS="$DB_TLS" docker run --rm -e SUVEREN_DB_URL -e SUVEREN_DB_TLS --entrypoint suveren-as "$AS_IMAGE" schema-status 2>&1)
+  fi || {
     printf '%s\n' "$_st" | tail -3 >&2
     die "could not read your database to see whether it already belongs to a running server (message above). Without that check no new signing key is made. Fix the connection and run again; if you are certain the database is new and the check cannot work from here, run: ./install.sh --new-signing-key"
   }
@@ -322,7 +362,7 @@ else
 fi
 # write_secret <file> <text>: leaves the file alone when it already holds exactly this. A changed file is written IN
 # PLACE (same inode): the running container has the file mounted, and a replaced file would stay invisible to it.
-SECRETS_CHANGED=0
+SECRETS_CHANGED=$DB_CA_CHANGED
 write_secret() {
   if [ -f "$1" ]; then
     [ "$(cat "$1")" = "$2" ] && return 0

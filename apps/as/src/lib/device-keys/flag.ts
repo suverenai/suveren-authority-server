@@ -30,10 +30,11 @@ export function apiKeyRetireEnabled(): boolean {
 }
 
 /**
- * C6 (security plan): a change to a team's caps or approvers needs the admin's own device signature, through the
- * change-confirmation channel. Effective only with SUVEREN_DEVICE_KEYS=on AND SUVEREN_TEAM_CONFIG_SIGNED=on.
- * Off: the routes behave exactly as before. Off by default because no client builds the confirmation request for
- * a team change yet — switching it on before one exists locks every team's settings. Read per request.
+ * A change to a team's caps or approvers needs the admin's own device signature, through the change-confirmation
+ * channel. Effective only with SUVEREN_DEVICE_KEYS=on AND SUVEREN_TEAM_CONFIG_SIGNED=on. Off: the routes behave
+ * exactly as before. Read per request.
+ * Planned: the gateway builds the confirmation request for a team change; the switch goes on once it ships (on before
+ * that, no team's settings could be changed).
  */
 export function teamConfigSignedEnabled(): boolean {
   return deviceKeysEnabled() && process.env.SUVEREN_TEAM_CONFIG_SIGNED === 'on';

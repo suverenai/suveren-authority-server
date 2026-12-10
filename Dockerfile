@@ -107,6 +107,8 @@ COPY --from=builder --chown=suveren:suveren /repo/apps/as/migrations ./apps/as/m
 # The phone approval app (built above) and the entry point that serves it next to Next.
 COPY --from=approve --chown=suveren:suveren /gateway/apps/approve/dist /app/approve-dist
 COPY --chown=suveren:suveren apps/as/start.js apps/as/app-server.js ./apps/as/
+# Apache-2.0 §4: every copy of the software carries the licence and the NOTICE file.
+COPY --chown=suveren:suveren LICENSE NOTICE ./
 # start.js and the `suveren-as` command (docker exec <container> suveren-as <command>) both use this bundle.
 COPY --from=builder --chown=suveren:suveren /repo/apps/as/dist-runtime ./apps/as/dist-runtime
 RUN printf '#!/bin/sh\ncd /app/apps/as && exec node dist-runtime/cli.js "$@"\n' > /usr/local/bin/suveren-as \
