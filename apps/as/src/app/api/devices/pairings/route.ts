@@ -7,7 +7,7 @@ import { touchPhoneSession } from '@/lib/device-keys/device-session';
 import { PAIRING_OPEN_BODY_LIMIT, createMailbox } from '@/lib/device-keys/pairing';
 
 /**
- * POST /api/devices/pairings — `{ pairing_id, expires_at }` → 201 `{ expires_at }` (device-keys plan 4.3, 6.2).
+ * POST /api/devices/pairings — `{ pairing_id, expires_at }` → 201 `{ expires_at }`.
  * A session of a granting device (a computer with its check key, or a phone) opens the mailbox; it is deleted
  * after 10 minutes. Flag off: 404. MUST be dynamic (Postgres).
  */

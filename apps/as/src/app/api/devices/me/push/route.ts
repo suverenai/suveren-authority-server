@@ -7,8 +7,8 @@ import { deleteSubscription, storeSubscription } from '@/lib/device-keys/push';
 
 /**
  * PUT /api/devices/me/push — the calling phone's Web Push subscription, `{ endpoint, keys: { p256dh, auth } }`
- * (the browser's PushSubscription JSON) → 200 `{}`. DELETE removes it → 200 `{}`. A phone session only (plan 6.2,
- * step 15); the endpoint must be a known push service (`PUSH_ENDPOINT_NOT_ALLOWED`); without a VAPID key on this AS
+ * (the browser's PushSubscription JSON) → 200 `{}`. DELETE removes it → 200 `{}`. A phone session only;
+ * the endpoint must be a known push service (`PUSH_ENDPOINT_NOT_ALLOWED`); without a VAPID key on this AS
  * `503 PUSH_NOT_CONFIGURED`. Flag off: 404. MUST be dynamic (Postgres).
  */
 export const dynamic = 'force-dynamic';

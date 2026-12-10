@@ -6,8 +6,8 @@ import { requireDeviceCaller } from '@/lib/device-keys/device-route';
 import { POST_BODY_LIMIT, listForPhone, postRequest } from '@/lib/device-keys/change-confirmations';
 
 /**
- * POST /api/devices/confirmations — a computer's sealed change request for the person's phones (device-keys plan 7, 6.2,
- * 20.4): `{ request_id, envelope, sender_sig, ciphertext, device_keys }` → 201 `{ request_id, expires_at }`. Gateway session only.
+ * POST /api/devices/confirmations — a computer's sealed change request for the person's phones:
+ * `{ request_id, envelope, sender_sig, ciphertext, device_keys }` → 201 `{ request_id, expires_at }`. Gateway session only.
  * GET /api/devices/confirmations — the open requests this phone holds a wrap for, its own wrap only. Phone session only.
  * Flag off: 404. MUST be dynamic (Postgres).
  */

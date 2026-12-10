@@ -177,7 +177,7 @@ export async function lockBudget(trx: Executor, groupId: string, profileId: stri
   await sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`.execute(trx);
 }
 
-// ─── Cumulative windows (M4) ────────────────────────────────────────────────
+// ─── Cumulative windows ────────────────────────────────────────────────
 //
 // Cumulative consumption is computed from receipt history, never from a
 // destructive counter — so it is recomputable and auditable. Window semantics:
@@ -600,8 +600,7 @@ export async function getAttestationReceipts(frameHash: string): Promise<Executi
 }
 
 /**
- * Receipts that bind exactly this content, newest first. See
- * doc/receipt-lookup-by-content.md. Unlike the Redis-era index, this needs no
+ * Receipts that bind exactly this content, newest first. Unlike the Redis-era index, this needs no
  * separate structure or backfill — content_hash is a plain indexed column,
  * queryable from the receipt's very first day.
  */

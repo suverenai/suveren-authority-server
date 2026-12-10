@@ -1,5 +1,5 @@
 /**
- * Live events (0.46.1, DEC-107): writes announce themselves (migrations 035/036) and GET /api/events carries the
+ * Live events: writes announce themselves (migrations 035/036) and GET /api/events carries the
  * announcements to the right caller only — in both modes: Postgres LISTEN/NOTIFY, and the log a server reads when its
  * connection cannot LISTEN. While the switch is off the triggers do nothing. Standard Postgres only (local test DB).
  */

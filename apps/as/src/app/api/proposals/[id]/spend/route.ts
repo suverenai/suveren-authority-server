@@ -7,7 +7,7 @@ import { mandateIdIsValid } from '@/lib/device-keys/mandate-bodies';
 import { claimSpend, finishSpend } from '@/lib/device-keys/approval-spends';
 
 /**
- * POST /api/proposals/:id/spend — one approved proposal, one mandate creation (design 20.21.6).
+ * POST /api/proposals/:id/spend — one approved proposal, one mandate creation.
  * Gateway device session of the proposal's owner.
  *   { phase?: "claim" (default), mandate_id }  claim (mandate_id REQUIRED, 400 otherwise; the same computer claiming again with the same mandate_id while live gets 200 again) for 10 minutes, atomically; 200
  *        { claimed: true, claimed_at, expires_at }; a second claim: 409 SPEND_CLAIMED / SPEND_DONE.

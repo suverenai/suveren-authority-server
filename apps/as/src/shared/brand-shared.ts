@@ -13,7 +13,7 @@ export function brandLabel(_host: string | null): string {
 /**
  * Replace `{brand}` placeholder tokens in a string with the resolved
  * brand label. Historically used by homepage slide content
- * (`data/slideContent.ts`, deleted as an orphan — split-plan §3) to keep
+ * (`data/slideContent.ts`, deleted as an orphan) to keep
  * copy host-agnostic; kept for backward-compat with existing call sites.
  */
 export function withBrand(text: string, brand: string): string {

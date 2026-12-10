@@ -7,7 +7,7 @@ import { receiptsVisibleTo, storeReceipt } from '@/lib/device-keys/mandate-recei
 import { mandateIdIsValid } from '@/lib/device-keys/mandate-bodies';
 
 /**
- * POST /api/mandates/:id/receipts — `{ receipt, sig }` (device-keys plan 4.4, DEC-23): the
+ * POST /api/mandates/:id/receipts — `{ receipt, sig }`: the
  *      gateway that received a grant stores its signed `suveren-mandate-receipt`. The AS
  *      checks it is the session's own, verifies against the owner's chain and names the
  *      stored grant, and carries it.

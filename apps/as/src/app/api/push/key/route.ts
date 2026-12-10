@@ -5,7 +5,7 @@ import { vapidKeys } from '@/lib/device-keys/web-push';
 
 /**
  * GET /api/push/key — `{ key }`, the AS's VAPID public key (uncompressed P-256, base64url), which the phone passes
- * to `pushManager.subscribe` as `applicationServerKey` (plan 6.2, step 15). No session. Without a key configured:
+ * to `pushManager.subscribe` as `applicationServerKey`. No session. Without a key configured:
  * `503 PUSH_NOT_CONFIGURED`. Flag off: 404.
  */
 export const dynamic = 'force-dynamic';

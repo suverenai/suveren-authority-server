@@ -6,7 +6,7 @@ import { deviceErrorResponse, refuse } from '@/lib/device-keys/errors';
 import { checkPairingId, readMailbox } from '@/lib/device-keys/pairing';
 
 /**
- * GET /api/devices/pairings/:id — `{ messages, chain }` (device-keys plan 4.3, 6.2). No session: the pairing id is
+ * GET /api/devices/pairings/:id — `{ messages, chain }`. No session: the pairing id is
  * the capability (derived from the QR's secret). Rate-limited per caller and per id. 404 NO_PAIRING until the
  * mailbox exists and after it expired. Flag off: 404. MUST be dynamic (Postgres).
  */

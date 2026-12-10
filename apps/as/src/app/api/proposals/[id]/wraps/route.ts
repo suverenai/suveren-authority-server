@@ -8,7 +8,7 @@ import { getProposal } from '@/lib/proposal-store';
 import { getAuthorization } from '@/lib/authz-store';
 
 /**
- * POST /api/proposals/:id/wraps — re-wrap for a device added later (device-keys plan 5, build step 8).
+ * POST /api/proposals/:id/wraps — re-wrap for a device added later.
  *   { device_keys: { "<key_id>": { ct, enc } } }
  * A device session (gateway or phone) that holds a wrap of this proposal adds wraps for other ACTIVE devices
  * of its OWN person. A wrap for another person's device is refused (409 WRAP_NOT_YOURS); a wrap already stored

@@ -1,14 +1,14 @@
 /**
- * Mandate grants (device-keys plan 4.4, 6.2, 20.3, 20.20; build step 13, AS side).
+ * Mandate grants.
  *
- * A grant is a device's signature on a mandate, with the device's check (DEC-47).
+ * A grant is a device's signature on a mandate, with the device's check.
  * For an account with a device chain it is the authority: the Authority Server
  * stores it, serves it, and issues a mandate or a ticket only under a stored grant
  * that verifies against the owner's chain NOW. Everything is behind
  * SUVEREN_DEVICE_KEYS=on and bites only for an account with a chain
  * (`users.root_did`); any other account is handled exactly as before.
  *
- * Reading of 4.4 (strictest where the plan leaves a choice):
+ * Rules (strictest where the design leaves a choice):
  * - The grant names the mandate by an id the DEVICE chose (`mandate_id`), not one the
  *   AS mints: an AS-minted id would let the AS issue what the owner never signed.
  * - The grant's members besides the fixed ones are, generically, the members of v0.8's
@@ -117,7 +117,7 @@ export const GRANT_MAX_FUTURE_SKEW = 300;
 /**
  * True for an account that has a device chain, or HAD one (a request for a new root DID took effect: its
  * root DID is empty until a new set-up, and a mandate made for it by an email-link session alone would be
- * the server-made mandate that 4.4 forbids). Independent of the flag: in production no such row exists.
+ * a server-made mandate, which is forbidden). Independent of the flag: in production no such row exists.
  */
 export async function accountHasChain(userId: string, db: Executor = getDb()): Promise<boolean> {
   const { rows } = await sql<{ chain: boolean }>`
@@ -325,7 +325,7 @@ export async function storeGrant(userId: string, mandateId: string, env: { grant
       checkMemberSet(mandateFields);
     }
 
-    // ── versions (4.4): never an older one, a revoke is final
+    // ── versions: never an older one, a revoke is final
     if (revoked) {
       if (op === 'revoke' && version === revoked.mandateVersion) return { status: 200 as const, stored: revoked };
       refuse(409, 'MANDATE_REVOKED', 'this mandate was revoked; a revocation is final');

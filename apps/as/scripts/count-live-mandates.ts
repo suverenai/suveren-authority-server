@@ -1,6 +1,5 @@
 /**
- * Live-mandate census — read-only reporting (v0.7 wire-switch Phase 1, brief
- * item 8).
+ * Live-mandate census — read-only reporting (for the v0.7 wire switch).
  *
  * Prints, per user (createdBy) and profile, how many mandates in this AS's
  * store are currently LIVE: not revoked, and carrying at least one

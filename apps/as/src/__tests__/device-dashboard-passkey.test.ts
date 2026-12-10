@@ -1,5 +1,5 @@
 /**
- * Dashboard sign-in by passkey (device-keys plan 6.4, DEC-20; build step 17). Real routes, real Postgres, real
+ * Dashboard sign-in by passkey. Real routes, real Postgres, real
  * chains, a real P-256 passkey (helpers/phone.ts) and real platform checks; nothing mocked.
  *
  * Registration: a `browser` session starts it and sends the browser's passkey; a granting device approves it with
@@ -266,7 +266,7 @@ describe('dashboard passkey: register with a granting device, then sign in', () 
     const after = await signInWith(pk, credId, p.actor.user.id);
     expect(after.res.status).toBe(401);
     expect(await errCode(after.res)).toBe('PASSKEY_SIGNIN_REFUSED');
-    // The passkey row went in the remove's transaction (L4) ...
+    // The passkey row went in the remove's transaction ...
     const left = await sql<{ n: string }>`select count(*)::text as n from passkeys where credential_id = ${credId}`.execute(getDb());
     expect(left.rows[0].n).toBe('0');
     // ... and adding the same device key again is refused, so nothing comes back.

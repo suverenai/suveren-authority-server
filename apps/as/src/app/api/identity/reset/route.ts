@@ -8,7 +8,7 @@ import { openResetOf, requestReset } from '@/lib/device-keys/identity-reset';
 
 /**
  * POST /api/identity/reset — ask for a new root DID without the recovery code
- *      (device-keys plan 10, DEC-21, DEC-33). An email-link session ALONE may do
+ * An email-link session ALONE may do
  *      this; it takes effect after 72 hours. One open request per account.
  * GET  /api/identity/reset — the account's open request, or `{ request: null }`.
  *      Email-link or device session; the session's own account only.

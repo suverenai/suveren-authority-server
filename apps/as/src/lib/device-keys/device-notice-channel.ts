@@ -1,6 +1,6 @@
 /**
- * The production channel behind the device-notice seams (device-notices.ts; plan 6.2 "a root-signed entry: the AS then
- * notifies every device", 20.1, DEC-33). Installed once, at module load, by the modules that raise the notices
+ * The production channel behind the device-notice seams (device-notices.ts; "a root-signed entry: the AS then
+ * notifies every device"). Installed once, at module load, by the modules that raise the notices
  * (chain-store.ts, recovery.ts, identity-reset.ts): a test that sets its own sink afterwards replaces it.
  *
  * What it does: a push to the person's PHONES (push.ts, the kind only, no label and no id). The computers learn of an

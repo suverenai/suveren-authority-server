@@ -1,5 +1,5 @@
 /**
- * Support confirms a team admin's new root DID (DEC-62, C): the safety net behind
+ * Support confirms a team admin's new root DID: the safety net behind
  * confirmMemberRootDid (approver-confirmation.ts), for the case that the admin who replaced their
  * own root DID cannot be confirmed by a new admin. Two steps by two different staff admins,
  * as for the override of a new root DID (identity-reset.ts):

@@ -1,10 +1,10 @@
 /**
- * Device keys, build steps 3 and 4 (device-keys plan 6.1, 6.2, 3.2, 3.3, 4.1),
+ * Device keys,
  * against a real Postgres through the real route handlers.
  *
- * Step 3: genesis with an enrolment code; the refusals of 3.3; add with a
+ * Genesis with an enrolment code; the chain's refusals; add with a
  * computer's check; 409 on a second append at the same seq.
- * Step 4: sign-in by device key and its refusals; a device session is never
+ * Sign-in by device key and its refusals; a device session is never
  * accepted by an existing route.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';

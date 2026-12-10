@@ -1,5 +1,5 @@
 /**
- * Proposal content encrypted to every device, AS side (device-keys plan 5, build step 8).
+ * Proposal content encrypted to every device, AS side.
  * Real handlers, real Postgres, real chains (hap-core 0.15.0); nothing mocked. The AS never reads a wrap, so the
  * wraps here are random base64url strings: what is tested is WHO may hold one and who may add one.
  */

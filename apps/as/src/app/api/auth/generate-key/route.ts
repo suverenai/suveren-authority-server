@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    // Device keys step 17 (DEC-15): an email-link session of a chain account only reads.
+    // Device keys: an email-link session of a chain account only reads.
     await refuseEmailLinkWrite({ authMode: 'session', sessionKind: session.kind, userId: session.userId }, 'POST');
     const plainApiKey = await generateApiKey(session.userId);
     return NextResponse.json({ apiKey: plainApiKey });

@@ -1,7 +1,7 @@
 /**
- * PE8 — strip legacy plaintext from terminal proposals.
+ * Strip legacy plaintext from terminal proposals.
  *
- * temp/briefs/pe1-encryption-brief.md, decision 9 (release order): AS accepts
+ * Release order: AS accepts
  * both forms -> gateway encrypts -> AS requires encryption
  * (`SUVEREN_PROPOSALS_REQUIRE_ENCRYPTED=1`) -> **this script**. Run it last,
  * once production has been on the encrypted flow for a while: everything

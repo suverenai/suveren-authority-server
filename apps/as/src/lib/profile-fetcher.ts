@@ -1,6 +1,6 @@
 /**
  * Profile Fetcher — loads profiles from git-hosted profile repositories, or
- * from a bundled local copy (doc/self-hosted-as.md §7 — offline installs).
+ * from a bundled local copy (offline installs).
  *
  * Remote (default, unchanged): fetches index.json manifests and individual
  * .profile.json files via the GitHub raw content API, cached with a 5-minute

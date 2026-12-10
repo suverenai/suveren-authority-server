@@ -1,6 +1,6 @@
 /**
  * Postgres connection — single source of truth for the Authority Server's
- * storage (work-plan, "Added 2026-09-29", step 3: Redis → Postgres).
+ * storage (it moved from Redis to Postgres).
  *
  * One setting: SUVEREN_DB_URL (a postgres:// connection string). There is no
  * in-memory fallback — the AS requires a real Postgres to run, in dev, in

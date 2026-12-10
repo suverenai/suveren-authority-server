@@ -1,6 +1,5 @@
 /**
- * The seam for "the AS notifies every device" after a root-signed entry
- * (device-keys plan 6.2, "Who may append which entry"; 3.3 rule 5).
+ * The seam for "the AS notifies every device" after a root-signed entry.
  *
  * This module only offers the seam; the channel is installed at module load by
  * chain-store.ts, recovery.ts and identity-reset.ts (device-notice-channel.ts). `appendEntry`
@@ -70,7 +69,7 @@ export async function notifyDevicesOfStagedRecovery(notice: StagedRecoveryNotice
 }
 
 /**
- * The same seam for a request for a new root DID (plan 10, 20.1 item 4). Every
+ * The same seam for a request for a new root DID. Every
  * device of the old chain is told when a request is made, cancelled, overridden
  * and when it takes effect (a push to its phones, device-notice-channel.ts); the
  * account's email is told too (identity-reset.ts).

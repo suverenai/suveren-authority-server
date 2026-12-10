@@ -5,7 +5,7 @@
  * cannot carry: a released build was built before its receipt existed, a
  * content-addressed artifact would change identity if the id were added, and a
  * forwarded email has usually lost the footer. This index is what makes those
- * receipts reachable at all. See doc/receipt-lookup-by-content.md.
+ * receipts reachable at all.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { signPayload } from '../lib/keys';

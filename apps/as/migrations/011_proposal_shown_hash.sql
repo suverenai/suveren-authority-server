@@ -1,7 +1,6 @@
--- 011_proposal_shown_hash.sql — AU10 phase B (doc/au10-request-context.md
--- §8.4): "a decision can bind what was shown".
+-- 011_proposal_shown_hash.sql — "a decision can bind what was shown".
 --
--- The gateway's approval card (AU8 preview + AU10 request/history reads) is
+-- The gateway's approval card (the preview plus the request and history reads) is
 -- hashed locally (JSON -> JCS -> sha256) and the snapshot kept only on the
 -- gateway; the decision sent to the AS may carry that fingerprint. A
 -- multi-party proposal (team domains via resolve, or review_above_cap's

@@ -1,5 +1,5 @@
 /**
- * /api/health — item 7. The 503 case matters more than the 200 case: a
+ * /api/health. The 503 case matters more than the 200 case: a
  * container orchestrator only needs one signal to act on (restart / stop
  * routing traffic), and this route is the one place that signal is decided.
  */

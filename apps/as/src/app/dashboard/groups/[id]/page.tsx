@@ -36,7 +36,7 @@ export default async function GroupDetailPage({
   const isAdmin = group.createdBy === user.id;
   const activeTab = searchParams.tab || 'members';
 
-  // Personal is paused while the account is active in a team (WS1): show why,
+  // Personal is paused while the account is active in a team: show why,
   // right where the person would otherwise expect to use/create personal mandates.
   const activeTeamElsewhere = group.isPersonal ? await getActiveTeamMembership(user.id) : null;
 
@@ -67,7 +67,7 @@ export default async function GroupDetailPage({
         </p>
       </div>
 
-      {/* Personal-paused notice (WS1): no new personal mandates/proposals/tickets while in a team */}
+      {/* Personal-paused notice: no new personal mandates/proposals/tickets while in a team */}
       {activeTeamElsewhere && (
         <div className="alert alert-warning" style={{ marginBottom: '1rem' }}>
           Personal is paused while you&apos;re in{' '}

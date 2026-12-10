@@ -1,5 +1,5 @@
 /**
- * DEC-35 (device-keys plan 10 step 6, 20.20 item 4): after a new root DID a team
+ * After a new root DID a team
  * member enters no approver list until a team admin confirms them again.
  *
  * `group_members.reconfirm_required` is set when a request for a new root DID takes
@@ -47,7 +47,7 @@ export async function applyConfirmation(trx: import('kysely').Transaction<import
  * Record that the team admin confirmed the member's current root DID. Strict:
  * the caller is the group's admin, not the member, and the member has a root DID.
  * `identityCodeSeen`, when given, is the identity code the admin compared out of band: it must be the
- * member's (24 digits, spaces ignored). The route always gives it; the signed confirmation of plan 20.20
+ * member's (24 digits, spaces ignored). The route always gives it; a signed confirmation
  * will replace it.
  */
 export async function confirmMemberRootDid(groupId: string, memberUserId: string, adminUserId: string, identityCodeSeen?: string): Promise<void> {
@@ -55,7 +55,7 @@ export async function confirmMemberRootDid(groupId: string, memberUserId: string
   if (!group || group.isPersonal) refuse(404, 'NOT_FOUND', 'no such team');
   if (group.createdBy !== adminUserId) refuse(403, 'ADMIN_REQUIRED', 'only the team admin can confirm a member');
   if (adminUserId === memberUserId) refuse(403, 'ADMIN_IS_MEMBER', 'an admin cannot confirm themselves');
-  // An admin who took a new root DID and awaits a confirmation themselves confirms nobody (DEC-35).
+  // An admin who took a new root DID and awaits a confirmation themselves confirms nobody.
   if (await awaitingReconfirmation(groupId, adminUserId)) refuse(403, 'APPROVER_RECONFIRMATION_REQUIRED', RECONFIRMATION_MESSAGE);
   await getDb().transaction().execute(async (trx) => {
     if (identityCodeSeen !== undefined) {
@@ -68,7 +68,7 @@ export async function confirmMemberRootDid(groupId: string, memberUserId: string
   });
 }
 
-/** True while the member is awaiting a team admin's confirmation (DEC-35): they may not decide or be an approver. */
+/** True while the member is awaiting a team admin's confirmation: they may not decide or be an approver. */
 export async function awaitingReconfirmation(groupId: string, userId: string): Promise<boolean> {
   return (await eligibleApproverIds(groupId, [userId])).length === 0;
 }

@@ -1,4 +1,4 @@
--- 021_connect_signins.sql — email sign-in for Connect (device-keys plan 20.18, DEC-56, DEC-57).
+-- 021_connect_signins.sql — email sign-in for Connect.
 --
 -- One row per sign-in request: made by a browser (bound by a cookie whose
 -- SHA-256 is cookie_hash), emailed a link (link_hash = SHA-256 of the link
@@ -6,7 +6,7 @@
 --
 -- The Connect parameters (loopback port, state, PKCE challenge) wait here, tied
 -- to the cookie, so the emailed link carries no Connect data.
--- No account is looked up or created at start (DEC-57): `email` is just what
+-- No account is looked up or created at start: `email` is just what
 -- the person typed. user_id is set when the sign-in completes.
 -- `code` is kept readable: the page opened in another browser shows it
 -- (20.18). It lives at most 10 minutes and is refused after 5 wrong tries.

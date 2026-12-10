@@ -1,19 +1,19 @@
--- 012_team_cap_roles.sql — TR5/TR6 (work-plan "Added 2026-10-14 — Team:
--- permissions, above-cap approval, read limits"; direction:
+-- 012_team_cap_roles.sql — team permissions, above-cap approval, read
+-- limits (direction:
 -- content/0.7/review.md "Group roles: who may grant, who approves above the
 -- cap" and "A group can cap reads and capability switches", hap-protocol #14).
 --
 -- Splits the single `approvers` role (grant permission + above-cap control
 -- conflated) into `grantors` (who may sign) and `approvers` (who may clear
 -- an above-cap proposal), adds `approvals` (how many distinct approvers are
--- needed — default 1, "one approval is enough", decided 2026-10-14), and
+-- needed — default 1, "one approval is enough"), and
 -- reshapes `caps` from a bare number per field to `{value, kind}` so an
 -- admin can mark each cap hard or needs-approval.
 --
--- Backfill, decided (task brief):
+-- Backfill:
 --   grantors  = the existing approvers              (nobody loses grant permission)
 --   approvers = the existing approvers               (unchanged)
---   approvals = 1                                    (decided default, see above)
+--   approvals = 1                                    (the default, see above)
 --   caps[*]   = { value: <old number>, kind: 'approval' }
 --
 -- Why every existing cap backfills to kind='approval', not 'hard': a cap on

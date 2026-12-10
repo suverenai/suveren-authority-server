@@ -1,5 +1,5 @@
 /**
- * start.js as a real process (step 4 and 7): the self-hosted start applies migrations and checks the schema BEFORE
+ * start.js as a real process: the self-hosted start applies migrations and checks the schema BEFORE
  * the server is loaded; hosted behaviour (no SUVEREN_EDITION) is untouched. Real Postgres, real node processes, the
  * real bundle built by scripts/build-runtime.mjs. Only Next's `server.js` is a stand-in here (the Docker image
  * check, scripts/selfhost-image-check.sh, runs the real one): it reports what the database looked like at the

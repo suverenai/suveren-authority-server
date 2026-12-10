@@ -1,6 +1,5 @@
 /**
- * Email sign-in for Connect (device-keys plan 20.18 "Email sign-in for Connect",
- * DEC-56, DEC-57). The only code that creates a session of kind
+ * Email sign-in for Connect. The only code that creates a session of kind
  * CONNECT_SESSION_KIND (connect.ts).
  *
  * Why it is built like this. The email link must work only in the browser that
@@ -43,7 +42,7 @@
  *    in   { token }  or  { code: "123456" }, plus optional { name, invite_code } used only when this
  *         creates a new account (name: 1 to 80 characters, REQUIRED for a new account: without it NAME_REQUIRED 400, nothing used up, send again with it;
  *         invite_code: an unknown address with no valid invite code goes on the waitlist and gets
- *         APPROVAL_REQUIRED 403 (today's registration rules, DEC-67); a known address needs neither)
+ *         APPROVAL_REQUIRED 403 (today's registration rules); a known address needs neither)
  *    out  200 { signed_in: true, csrf, port, state, code_challenge, account: { name, email } }
  *         + Set-Cookie hap-connect-session (connect-signin session, 15 min; NOT hap-session: it
  *         is no dashboard session and never replaces the person's own cookie). Over HTTPS both Connect
@@ -74,7 +73,7 @@
  *         200 { stage: "again", csrf, account, request_expires_at }
  *                                                                 the browser is still signed in for Connect, but the
  *                                                                 page shows a NEWER request than the sign-in's: one
- *                                                                 click (DEC-91) — the page first POSTs /continue
+ *                                                                 click — the page first POSTs /continue
  *                                                                 (below), then the authorize form
  *         200 { stage: "waiting", email, link_expires_at, request_expires_at, attempts_left }
  *         200 { stage: "waitlisted", email, active }                this browser proved the address (code or link) and
@@ -259,7 +258,7 @@ async function clearCodeFails(address: string): Promise<void> {
 /**
  * Make the request, send the email. Returns the cookie secret the route sets.
  * Does the same work whether or not the address has an account: it never looks
- * the address up (DEC-57: nothing is created, nothing is revealed).
+ * the address up (nothing is created, nothing is revealed).
  */
 export async function startConnectSignin(
   input: { email: unknown; port: unknown; state: unknown; code_challenge: unknown },
@@ -351,8 +350,8 @@ export interface ConnectSignedIn {
 }
 
 /**
- * DECIDED (DEC-67): true. Connect follows today's registration and waitlist rules.
- * (DEC-57 versus today's registration gate; false is kept for tests via `opts`.)
+ * True: Connect follows today's registration and waitlist rules.
+ * (False — no account is created before the link is used, and no registration gate — is kept for tests via `opts`.)
  *
  * false (the first build of Connect): an unknown address gets its account when the link is
  *   used, unless ALLOW_REGISTRATION is off (REGISTRATION_CLOSED) or the address is on the
@@ -412,7 +411,7 @@ async function accountIn(
   } else if (waitlisted?.status === 'rejected') {
     refuse(403, 'REGISTRATION_DECLINED', 'this address was declined');
   }
-  // DEC-68: the name of a new account is asked once, after the click. Nothing is used up: the page
+  // The name of a new account is asked once, after the click. Nothing is used up: the page
   // asks and sends the same request again with `name`.
   if (!name) refuse(400, 'NAME_REQUIRED', 'tell us your name to create the account');
   if (followGate && !invite) return { waitlist: true };
@@ -667,7 +666,7 @@ async function liveSignedIn(bind: string | undefined, sessionToken: string | und
  * Why `current`: the bind cookie and the session outlive one Connect (15 minutes). A second Connect from a
  * gateway in the same browser carries a NEW state and challenge; answering from the stored row alone said
  * "done" for the earlier request and never offered the new one, so the gateway waited for good. Now "done"
- * is only ever about the request the page shows; a newer one gets "again" (one click, DEC-91).
+ * is only ever about the request the page shows; a newer one gets "again" (one click).
  */
 export async function connectSigninStatus(
   bind: string | undefined,
@@ -722,7 +721,7 @@ export async function connectSigninStatus(
 }
 
 /**
- * One click for a newer Connect request (status "again", DEC-91): the browser is still signed in for Connect
+ * One click for a newer Connect request (status "again"): the browser is still signed in for Connect
  * (same bind cookie, same live session) and its gateway started a new request. The sign-in row is re-bound to
  * THAT request (its port, state and challenge, validated as at start) with authorized_at cleared, so
  * /api/connect/authorize keeps every rule it had: it uses only what the row stores, and only once.
