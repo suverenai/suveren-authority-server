@@ -1,6 +1,6 @@
 /**
  * Member Side Effects — actions taken when a group member is disabled,
- * leaves, or (WS1, work-plan "Added 2026-10-11") the account's OWN Personal
+ * leaves, or the account's OWN Personal
  * workspace is paused because it moved into an active team.
  *
  * Called by:
@@ -11,7 +11,7 @@
  *   - POST /api/groups (create) — applied to the creator's own Personal
  *     group
  *
- * Side effects (Phase 1, extended WS1):
+ * Side effects (also applied to the account's own Personal workspace when it joins a team):
  *   1. Revoke all active authorities created by this member in this group context.
  *   2. Auto-reject any pending action proposals they authored in this group.
  *   (Their E2EE reader key stays: leaving a team or being removed from one leaves the account in its
@@ -42,7 +42,7 @@ const DEFAULT_REASON = (groupId: string) => `Member left or was disabled from gr
 
 /**
  * Apply all side effects for a member who has been disabled, has left a
- * group, or (WS1) whose Personal workspace is paused because the account
+ * group, or whose Personal workspace is paused because the account
  * just moved into an active team.
  *
  * @param groupId   The group the authorities/proposals belong to (the

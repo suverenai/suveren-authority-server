@@ -7,7 +7,7 @@ import { redeemConnectCode } from '@/lib/device-keys/connect';
 
 /**
  * POST /api/connect/token — the gateway redeems the authorisation code over
- * HTTPS (device-keys plan 20.18 point 4). Body `{ code, code_verifier,
+ * HTTPS. Body `{ code, code_verifier,
  * gateway_key }`; answers `{ enrolment_code, expires_at, account: { id, name, email } }` with the
  * enrolment code bound to `gateway_key`. No session: code and PKCE verifier
  * are the authorisation. Rate-limited per caller.

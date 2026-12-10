@@ -1,5 +1,5 @@
 /**
- * Mandate receipts (device-keys plan 4.4, DEC-23; build step 13, AS side).
+ * Mandate receipts.
  *
  * A gateway that received a grant answers with `{ receipt, sig }`
  * (`suveren-mandate-receipt`, signed by its device key). The AS only carries it: it

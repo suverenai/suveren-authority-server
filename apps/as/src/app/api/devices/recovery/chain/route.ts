@@ -7,7 +7,7 @@ import { lookupRecoveryChain, RECOVERY_LIMIT_PER_CALLER, RECOVERY_WINDOW_SECONDS
 
 /**
  * POST /api/devices/recovery/chain — a fresh gateway reads the chain it must extend
- * (device-keys plan 10; the contract in the gateway's device-recovery-contract.ts).
+ * (the contract is in the gateway's device-recovery-contract.ts).
  * No session: the body `{ lookup, sig }` is signed by the root key IN FORCE. EVERY failure is the
  * same `404 NO_CHAIN` (malformed, stale, another Authority Server, unknown or replaced key), so the
  * route is no oracle for which keys or accounts have a chain. Rate-limited per caller.

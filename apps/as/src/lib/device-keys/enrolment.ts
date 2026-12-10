@@ -1,5 +1,5 @@
 /**
- * One-time enrolment codes for `genesis` (device-keys plan 6.1, 6.2).
+ * One-time enrolment codes for `genesis`.
  *
  * 128 random bits, 10 minutes, one use; only the SHA-256 is stored.
  *
@@ -7,8 +7,8 @@
  * (sessions.kind = 'email-link', set by /api/auth/welcome and
  * /api/auth/verify-email). Not to a gateway session, and not to a session
  * opened with the account key: whoever holds the account key must not be able
- * to give the account a new root DID. Connect (DEC-56), which binds the code to
- * the gateway's key, comes with step 6.
+ * to give the account a new root DID. Connect, which binds the code to
+ * the gateway's key, is in connect.ts.
  */
 import { randomBytes } from 'crypto';
 import { sql } from 'kysely';

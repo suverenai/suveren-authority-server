@@ -5,7 +5,7 @@ import { isSelfHosted } from '@/lib/config';
 import { PASSKEY_TEXTS as T } from '@/lib/device-keys/passkey-texts';
 import { PasskeyRegister } from './PasskeyRegister';
 
-/** Dashboard passkey (device-keys plan 6.4; step 17). Only with SUVEREN_DEVICE_KEYS=on; 404 otherwise. Texts: DRAFT. */
+/** Dashboard passkey. Only with SUVEREN_DEVICE_KEYS=on; 404 otherwise. Texts: DRAFT. */
 export const dynamic = 'force-dynamic';
 
 export default async function PasskeysPage() {

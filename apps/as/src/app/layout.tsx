@@ -5,7 +5,7 @@ import { SITE_URL } from '@/shared/config';
 import { isSelfHosted } from '@/lib/config';
 import '@/shared/globals.css';
 
-// This app is now dashboard/admin/API only (split-plan Commit C) — English
+// This app is now dashboard/admin/API only — English
 // only, no locale detection needed, so <html lang> is a constant rather than
 // something read from a request header.
 const TITLE = 'Suveren - Let your people delegate their routine to AI';

@@ -1,5 +1,5 @@
 /**
- * The session of the mandate-grant routes (device-keys plan 6.2): a device session,
+ * The session of the mandate-grant routes: a device session,
  * nothing else. A cookie or API key never stores a grant, a body or a receipt; a
  * phone session (`approve-app`) is limited to the routes that name it.
  */

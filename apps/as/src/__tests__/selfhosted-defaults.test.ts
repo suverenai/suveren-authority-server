@@ -1,5 +1,5 @@
 /**
- * Self-hosted step 2: a self-hosted install never contacts suveren.ai or GitHub and never presents
+ * Self-hosted: a self-hosted install never contacts suveren.ai or GitHub and never presents
  * itself as suveren.ai. The hosted edition (SUVEREN_EDITION unset) must behave exactly as before:
  * every self-hosted case below has a hosted twin that pins the old value.
  */

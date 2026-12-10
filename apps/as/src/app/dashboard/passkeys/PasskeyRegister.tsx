@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * Create a dashboard passkey (device-keys plan 6.4; step 17): steps 1 and 2 here, step 3 on a granting device.
- * Functional only; texts DRAFT. The device lists the waiting request itself and shows the same six-digit code (no QR: no QR library on the AS, DEC-30); the values
+ * Create a dashboard passkey: steps 1 and 2 here, step 3 on a granting device.
+ * Functional only; texts DRAFT. The device lists the waiting request itself and shows the same six-digit code (no QR: no QR library on the AS); the values
  * are shown as text for now.
  */
 import { useState } from 'react';

@@ -1,6 +1,6 @@
 /**
  * Golden signature — proves the Signer/SUVEREN_SIGNING_KEY_FILE refactor
- * (doc/self-hosted-as.md §5) did not change what signPayload produces for a
+ * did not change what signPayload produces for a
  * given key. The expected signature below was computed from the *pre-refactor*
  * keys.ts (git history: this file's introducing commit has the exact script
  * and its output in the commit message) — a fixed 32-byte hex seed, its

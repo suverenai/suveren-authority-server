@@ -4,7 +4,7 @@
  *
  *   1. GET /api/proposals?creator=me — the caller's own still-pending
  *      proposals ("what did I propose that is still waiting"), scoped to
- *      the active workspace exactly like every other list mode (WS2).
+ *      the active workspace exactly like every other list mode.
  *   2. POST /api/proposals/:id/withdraw — the proposal's own creator ends
  *      their own still-pending proposal even when they are NOT in
  *      pendingApprovers — the gap TR5 opened: a team-governed above-cap

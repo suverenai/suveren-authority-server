@@ -6,7 +6,7 @@
  * detector, and it must fail with a re-approve-shaped message rather than a
  * confusing MALFORMED_MANDATE about some unrelated missing field.
  *
- * This AS issues and verifies v0.7 only (CLAUDE.md "Decided by the owner") —
+ * This AS issues and verifies v0.7 only —
  * there is no accepted overlap to negotiate down to.
  */
 import { describe, it, expect } from 'vitest';

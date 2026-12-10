@@ -7,7 +7,7 @@ import { committedFor } from '@/lib/device-keys/approval-spends';
 
 /**
  * GET /api/proposals/committed?content_hash=sha256:…[&tool=…] — approval from any own device
- * (design 20.21.6). A gateway device session reads the caller's OWN committed proposals with this
+ * A gateway device session reads the caller's OWN committed proposals with this
  * content hash: the proposal as `GET /api/proposals/:id` shows it (sealed `content` with the wraps
  * of every device), the person's stored commit decision exactly as stored (`{ decision, sig }`,
  * never vouched for: the gateway verifies it against its own chain), and the spend state.

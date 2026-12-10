@@ -6,7 +6,7 @@ import { deviceErrorResponse, jsonBody, refuse } from '@/lib/device-keys/errors'
 import { PAIRING_BODY_LIMIT, checkPairingId, postMessage } from '@/lib/device-keys/pairing';
 
 /**
- * POST /api/devices/pairings/:id/messages — `{ kind, body, mac }` → 201 `{}` (device-keys plan 4.3, 6.2).
+ * POST /api/devices/pairings/:id/messages — `{ kind, body, mac }` → 201 `{}`.
  * No session: the pairing id is the capability. Each kind once, the first one wins (409 KIND_EXISTS); at most 5
  * messages of 8 KB. The server cannot check the MAC (it never holds the key); the receiving device does.
  * Flag off: 404. MUST be dynamic (Postgres).

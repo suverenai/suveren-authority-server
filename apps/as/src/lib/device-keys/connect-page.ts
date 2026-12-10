@@ -1,5 +1,5 @@
 /**
- * The pages of Connect (device-keys plan 20.18, DEC-56/57/67/68/69): GET /connect (the page the gateway
+ * The pages of Connect: GET /connect (the page the gateway
  * opens in the person's browser) and GET /connect/signin (the page the emailed link opens, the token in
  * the #fragment). Both are the same static document and ONE inline script; `data-mode` says which page.
  *

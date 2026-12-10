@@ -21,7 +21,7 @@ export default function RegisterPage({
 }: {
   searchParams: { invite?: string; error?: string };
 }) {
-  // Self-hosted (doc/self-hosted-as.md §3): no public registration — users
+  // Self-hosted: no public registration — users
   // are admin-created (create-admin.ts, or the admin UI's send-login link).
   // This page has no other purpose, so redirect rather than render a form
   // that would only 409 on submit.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Validate doc/architecture.md against reality.
+ * Validate docs/architecture.md against reality.
  *
  * An architecture document that drifts is worse than none: it becomes a
  * confident source of wrong assumptions, which is exactly what it exists to
@@ -10,7 +10,7 @@
  * Symbols, not line numbers — ordinary edits must not invalidate the map, only
  * a moved responsibility should.
  *
- *   node doc/check-architecture.mjs
+ *   node docs/check-architecture.mjs
  *
  * Path resolution (independent of the checkout folder name — a git worktree
  * is not necessarily named `suveren-authority-server`, and this script must not assume it
@@ -26,7 +26,7 @@
  *     defaulting to REPO_ROOT's own parent — correct for a normal sibling
  *     checkout (`HAP/suveren-authority-server` + `HAP/hap-core`), and overridable when this
  *     repo is checked out somewhere that default does not reach siblings
- *     from (e.g. a worktree under `HAP/temp/<name>`), so sibling symbol
+ *     from (e.g. a worktree in another folder), so sibling symbol
  *     checks still run rather than silently skipping everywhere non-default.
  */
 import { readFileSync, existsSync } from 'node:fs';

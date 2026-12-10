@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 type Ctx = { params: { id: string } | Promise<{ id: string }> };
 
 /**
- * POST /api/teams/:id/members/replace — { list, sigs } (DEC-73, a member's new identity is a new join): the admin's device
+ * POST /api/teams/:id/members/replace — { list, sigs } (a member's new identity is a new join): the admin's device
  * session posts list head + 1 that replaces the old DID of each person by the new one. The new DID needs an anchor naming
  * this admin and team (made after the new identity) and an existing membership; the old DID must be one the same account
  * gave up. Nothing else changes in this version.

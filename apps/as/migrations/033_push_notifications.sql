@@ -1,9 +1,9 @@
--- 033_push_notifications.sql — device keys, step 15 / stage D4 (AS side): notifications to phones.
+-- 033_push_notifications.sql — device keys: notifications to phones.
 --
 -- Additive. Every route that reads or writes these answers 404 unless SUVEREN_DEVICE_KEYS=on, and nothing is sent
 -- unless SUVEREN_VAPID_PRIVATE_KEY is set. (032 is the retention step, 17.)
 
--- One Web Push subscription per phone (plan 6.1). Deleted in the same transaction as the device's removal, with its
+-- One Web Push subscription per phone. Deleted in the same transaction as the device's removal, with its
 -- sessions; also when the push service answers 404 or 410 (the subscription is gone).
 create table push_subscriptions (
   key_id      text   primary key,
@@ -15,7 +15,7 @@ create table push_subscriptions (
 );
 create index push_subscriptions_user_idx on push_subscriptions (user_id);
 
--- What was sent to a person, for the limits (DEC-28: 50 per person and hour; DEC-40: grouped after the third in ten
+-- What was sent to a person, for the limits (50 per person and hour; grouped after the third in ten
 -- minutes). One row per notification to a person, however many phones it reached. Rows older than a day are deleted.
 create table push_sends (
   user_id  text   not null,

@@ -156,7 +156,7 @@ function findProposalMismatch(
       actual: request.action,
     };
   }
-  // executionContext is readable to the AS (PE1 decision 1: it is the
+  // executionContext is readable to the AS (it is the
   // bound-enforced values, never the action's content), so a mismatch here
   // may still echo expected/actual.
   if (!deepEqual(proposal.executionContext, request.executionContext)) {
@@ -172,7 +172,7 @@ function findProposalMismatch(
 }
 
 /**
- * PE1 (temp/briefs/pe1-encryption-brief.md, decision 5): the content match
+ * the content match
  * check, by FINGERPRINT only — the AS never sees `toolArgs` for an encrypted
  * proposal, so it cannot deep-equal them the way `findProposalMismatch` used
  * to. A new gateway sends `proposal_content_hash` (what it decrypted and is
@@ -250,7 +250,7 @@ async function refuseTicket(
   return errorResponse(failure.status, failure.error);
 }
 
-// ── TR5/TR6: approvals count + "impossible approver set" ───────────────────
+// ── Approvals count + "impossible approver set" ───────────────────
 
 /**
  * How many DISTINCT approvals an above-cap proposal under (groupId,
@@ -284,7 +284,7 @@ async function approvalsRequiredForTeam(
  * set that cannot reach `approvals` without them makes the cap hard for
  * that proposer. Rather than create a proposal nobody (other than the
  * proposer) could ever clear, refuse the ticket outright — "no dead
- * proposal" (task brief). Returns the refusal response, or null when the
+ * proposal". Returns the refusal response, or null when the
  * remaining approver set is large enough.
  */
 async function refuseIfApprovalImpossible(
@@ -326,7 +326,7 @@ async function departedApproverDids(groupId: string, approverDids: readonly stri
   for (const did of approverDids) {
     const user = await getUserByDid(did);
     const member = user ? await getGroupMember(groupId, user.id) : undefined;
-    // DEC-35: a member awaiting a team admin's re-confirmation (a new root DID) does not decide either.
+    // A member awaiting a team admin's re-confirmation (a new root DID) does not decide either.
     if (!member || memberStatus(member) === 'disabled' || (user && (await awaitingReconfirmation(groupId, user.id)))) out.push(did);
   }
   return out;
@@ -499,7 +499,7 @@ export async function POST(request: NextRequest) {
     const proposalContentHash: unknown = body.proposalContentHash ?? body.proposal_content_hash;
 
     // Wire contract: the ticket references the AUTHORIZATION by its
-    // per-ceremony id (see doc/authorization-identity-design.md) — a content
+    // per-ceremony id — a content
     // fingerprint is ambiguous between same-bounds grants and is no longer an
     // accepted reference. Retired identifiers (protocol.md -> Ticket Request
     // Schema, rule 5; required-refusals "retired-identifier") MUST be rejected.
@@ -670,7 +670,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // ── Authorize the caller against THIS authorization (H2) ──────────────
+    // ── Authorize the caller against THIS authorization ──────────────
     // requireAuth proves identity; this proves the caller created the
     // authorization or is an active member of its group. Without it, any
     // authenticated key could post receipts against any authorizationId,
@@ -691,7 +691,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // ── Idempotency / replay protection (M3) ──────────────────────────────
+    // ── Idempotency / replay protection ──────────────────────────────
     // Automatic mode issues a receipt and increments cumulative state at call
     // time, so a re-POST of the same logical execution would double-count.
     // (Review mode is already replay-safe via the proposal's commit→executed
@@ -739,13 +739,13 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // ── Personal paused (ws-brief decision 4, WS1/WS2) ────────────────────
+    // ── Personal paused ────────────────────
     // No NEW ticket on a Personal mandate while the mandate owner is active
     // in a team. Placed AFTER the idempotency replay above (a retry of an
     // already-issued ticket must still return it unchanged — that execution
     // already happened) but before every other check, so this never counts
     // consumption or claims an idempotency key for a call that should never
-    // have been admitted. Defence-in-depth: decision 3 already revokes a
+    // have been admitted. Defence-in-depth: joining a team already revokes a
     // Personal mandate the moment its owner moves into a team, so the
     // MANDATE_REVOKED check below would normally catch this first — this
     // closes the gap for the window before that revocation lands, or a
@@ -830,7 +830,7 @@ export async function POST(request: NextRequest) {
       return errorResponse(409, { code: 'VERSION_UNSUPPORTED', message: GRANT_AGAIN_MESSAGE });
     }
     if (loaded.status === 'pre-v07') {
-      // Decided (CLAUDE.md / phase1-brief): v0.7 only, no verification path
+      // Decided: v0.7 only, no verification path
       // for 0.5/0.6 mandates. A stored pre-0.7 mandate is refused with
       // VERSION_UNSUPPORTED and a message telling the owner to re-approve it
       // — never silently treated as merely "unreadable".
@@ -856,7 +856,7 @@ export async function POST(request: NextRequest) {
       });
     }
     const verified = loaded.verified;
-    // Defence in depth for a new root DID (device-keys step 16): a mandate that names a DID the owner
+    // Defence in depth for a new root DID: a mandate that names a DID the owner
     // gave up when a new root DID took effect is refused, even if its revocation row were missing.
     if (await mandateOwnerIdentityEnded(record.createdBy, verified.mandate.payload.mandate_owners[0]?.did, verified.mandate.payload.issued_at)) {
       return errorResponse(403, {
@@ -864,7 +864,7 @@ export async function POST(request: NextRequest) {
         message: 'The owner took a new identity since this mandate was granted. Grant it again.',
       });
     }
-    // Device keys (plan 4.4): the owner of this mandate has a device chain, so the mandate stands on a
+    // Device keys: the owner of this mandate has a device chain, so the mandate stands on a
     // stored grant that verifies against that chain now and matches every field of the mandate as signed.
     // No grant, a grant that no longer verifies, or one for another mandate: no ticket.
     await guardMandateGrant({ ownerUserId: record.createdBy, payload: verified.mandate.payload, authorizationId, groupId: record.groupId, replaces: record.replaces });
@@ -1051,7 +1051,7 @@ export async function POST(request: NextRequest) {
           proposalContentHash: typeof proposalContentHash === 'string' ? proposalContentHash : undefined,
           toolArgs: toolArgs as Record<string, unknown> | undefined,
         }, v08);
-      // A proposal submitted with an action type (device keys 4.2: a decision
+      // A proposal submitted with an action type (device keys: a decision
       // signs it) is ticketed for that action type only. Proposals without one
       // (older gateways, older rows) are not constrained here, as before.
       const storedActionType = mismatch ? null : await getProposalActionType(proposal.id);
@@ -1252,7 +1252,7 @@ export async function POST(request: NextRequest) {
     const authBounds = (hasCleartextBounds ? record.bounds : {}) as Record<string, string | number>;
     const execCtx = (executionContext ?? {}) as Record<string, string | number>;
 
-    // ── Bind cleartext bounds to the SIGNED bounds_hash (H1) ──────────────
+    // ── Bind cleartext bounds to the SIGNED bounds_hash ──────────────
     // The signature was already verified in loadVerifiedMandate, whose
     // return is now always a real verified blob (no cached-record fallback).
     // Here we prove the cached record bounds we are about to enforce are the
@@ -1326,27 +1326,10 @@ export async function POST(request: NextRequest) {
       for (const [fieldName, fieldDef] of Object.entries(boundsFields)) {
         if (fieldName === 'profile' || fieldName === 'path') continue;
 
-        // Which action types does this bound govern?
-        //
-        // Preferred: the profile SAYS SO via `appliesTo`. Fallback: infer it from
-        // the field name (`write_daily_max` → `write`). The fallback is a naming
-        // convention, not a contract — a bound named after the domain concept
-        // rather than the action type (calendar's `booking_daily_max` against an
-        // action type of `write`) matches nothing and is skipped, so a limit the
-        // user configured is never enforced and nothing reports it. Every use of
-        // the fallback is logged for exactly that reason.
-
-        // See lib/bound-selection.ts — prefers the profile's declared appliesTo,
-        // falls back to the field-name convention and warns whenever that
-        // fallback SKIPS a bound.
-        const selection = selectBound(
-          fieldName,
-          fieldDef as ProfileBoundsField,
-          actionType,
-          profileId,
-        );
-        if (selection.warning) console.warn(selection.warning);
-        if (!selection.applies) continue;
+        // Which action types does this bound govern? Only the profile says:
+        // its `appliesTo`, or every action type when it declares none
+        // (lib/bound-selection.ts). The field name is never read.
+        if (!selectBound(fieldDef as ProfileBoundsField, actionType).applies) continue;
 
         const authValue = authBounds[fieldName];
         const groupCeiling = groupProfileLimitsSnapshot[fieldName];
@@ -1382,11 +1365,11 @@ export async function POST(request: NextRequest) {
         if (carriesAboveCap && !aboveCapAlreadyCleared) {
           const cap = verified.mandate.payload.above_cap_caps?.[fieldName];
           if (typeof cap === 'number') {
-            // TR5/TR6: dispatch via checkBound itself, against the CAP (not
+            // Dispatch via checkBound itself, against the CAP (not
             // effectiveLimit) — covers per_transaction, cumulative_sum AND
             // cumulative_count uniformly. This used to check per_transaction
             // ONLY (the `of`/raw/actual dance above), so a CUMULATIVE team
-            // cap — "emails per day", the task brief's own leading example —
+            // cap — "emails per day", the most common example —
             // never actually worked. Enum bounds never reach here: an enum
             // cap is always 'hard' (effectiveCapKind in profile-config-store
             // .ts) and is refused at mandate-signing time, never promoted
@@ -1400,7 +1383,7 @@ export async function POST(request: NextRequest) {
             });
             if (capFailure) {
               const signedApprovers = verified.mandate.payload.above_cap_approvers ?? [];
-              // 0.7 names approvers by account id: DEC-35 leaves out members awaiting a team admin's re-confirmation
+              // 0.7 names approvers by account id: leave out members awaiting a team admin's re-confirmation
               // (v0.8 does the same below, through their DIDs in departedApproverDids).
               const approvers = v08 ? signedApprovers : await eligibleApproverIds(groupId, signedApprovers);
               // v0.8: the count is SIGNED (above_cap_approvals); 0.7 reads the team config.
@@ -1439,11 +1422,10 @@ export async function POST(request: NextRequest) {
           v08,
         });
         if (result) {
-          // Existing team-ceiling mechanism (group_profile_configs' caps +
-          // approvers) -- predates v0.7 and is NOT yet promoted into a
-          // signed review_above_cap mandate (see Phase 1 report: that
-          // formalization needs owner-DID resolution for approvers and is
-          // left for a follow-up). Above-cap authority + approvers
+          // Team-ceiling mechanism (group_profile_configs' caps +
+          // approvers), older than v0.7. Planned: carry it in a signed
+          // review_above_cap mandate (needs owner-DID resolution for
+          // approvers). Above-cap authority + approvers
           // configured -> canonical APPROVAL_REQUIRED instead of the
           // hard-rejection response. No approvers -> fall through to the
           // original error response (hard ceiling).
@@ -1452,7 +1434,7 @@ export async function POST(request: NextRequest) {
             profileConfigForAboveCap !== null &&
             (profileConfigForAboveCap?.approvers?.length ?? 0) > 0
           ) {
-            // DEC-35: members awaiting re-confirmation are no approvers, in the count and in the answer.
+            // Members awaiting re-confirmation are no approvers, in the count and in the answer.
             const approvers = await eligibleApproverIds(groupId, profileConfigForAboveCap.approvers);
             const approvalsNeeded = profileConfigForAboveCap.approvals ?? 1;
             const impossible = await refuseIfApprovalImpossible(
@@ -1543,7 +1525,7 @@ export async function POST(request: NextRequest) {
       // ── Compute the post-execution cumulative state for the receipt ──────
       // Bounds passed, so this call is admitted. The new totals = prior windowed
       // consumption + this call's contribution. There is no separate counter to
-      // increment (M4): the receipt we store below IS the record future windows
+      // increment: the receipt we store below IS the record future windows
       // are computed from. Derive the sum field from the profile's single
       // cumulative_sum bound (if any) — its `of` names the execution field that
       // carries the summed value (e.g. "amount" for charge, "spend" for purchase).
@@ -1566,7 +1548,7 @@ export async function POST(request: NextRequest) {
       // v0.7 Ticket Payload Schema -> `limits`: "the mandate's plaintext
       // bounds object ... exactly as the AS enforced them for this ticket"
       // -- the mandate's OWN bounds, not the group's ceiling config (that
-      // was the pre-v0.7 meaning of this field; see Phase 1 report).
+      // was the pre-v0.7 meaning of this field).
       const ticketLimits = hasCleartextBounds ? record.bounds : groupProfileLimitsSnapshot;
 
       // ── Build the exact v0.7 TicketPayload shape to sign ────────────────
@@ -1668,8 +1650,8 @@ export async function POST(request: NextRequest) {
       // from the (signature-verified) mandate into the receipt row, so the
       // verify page can self-disclose who authorized the action. Only when
       // `high`. AS-internal display field (`identity`), not the signed
-      // `subjects` ticket field -- see Phase 1 report: ticket.subjects is
-      // not populated this phase, `identity` continues to serve this case.
+      // `subjects` ticket field -- ticket.subjects is
+      // not populated yet, `identity` continues to serve this case.
       const subj = verified.mandate.payload.subjects?.[0];
       if (subj && subj.assurance === 'high' && subj.disclose?.name && subj.method !== 'self_declared') {
         receiptData.identity = {

@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 type Ctx = { params: { id: string } | Promise<{ id: string }> };
 
 /**
- * POST /api/teams/:id/anchor — { anchor, sig, check } (DEC-73): the member's own "I trust this admin for this team".
+ * POST /api/teams/:id/anchor — { anchor, sig, check }: the member's own "I trust this admin for this team".
  * A device session of a member or of a requester with a pending request. Verified with hap-core against the
  * caller's own chain, naming this team and this team's admin (a clearing anchor, admin_did null, needs no check).
  * 201 { stored, version, hash } · 200 same anchor again · 409 ANCHOR_HEAD_MOVED { head } · 409 TEAM_STAGE_MISMATCH.

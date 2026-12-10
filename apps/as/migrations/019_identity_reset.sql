@@ -1,5 +1,4 @@
--- 019_identity_reset.sql — a new root DID without the recovery code (device-keys
--- plan 10, 6.2, 20.1 item 4; DEC-21, DEC-33, DEC-35, DEC-41), AS side. Additive.
+-- 019_identity_reset.sql — a new root DID without the recovery code, AS side. Additive.
 --
 -- identity_resets: one row per request for a new root DID.
 --   state 'open'      — waiting out the 72 hours (effective_at).
@@ -19,7 +18,7 @@ create table identity_resets (
   old_head_hash         text not null,
   cancelled_at          bigint,
   cancelled_by_key_id   text,
-  -- The support override (20.1 item 4): who approved, the call attestation, when.
+  -- The support override: who approved, the call attestation, when.
   -- Once set, a device of the old chain can no longer cancel. The delay still runs.
   override              jsonb,
   override_at           bigint,
@@ -49,7 +48,7 @@ create index device_chain_history_user_idx on device_chain_history (user_id);
 -- genesis needs fresh keys). A retired row can never be revived.
 alter table devices add column retired_reset_id text;
 
--- DEC-35: after a new root DID a team member enters no approver list until a
+-- After a new root DID a team member enters no approver list until a
 -- team admin confirms them again. Set by the reset taking effect; cleared only by
 -- confirmMemberRootDid (lib/device-keys/approver-confirmation.ts).
 alter table group_members add column reconfirm_required boolean not null default false;

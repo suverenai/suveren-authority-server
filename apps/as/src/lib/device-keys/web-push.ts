@@ -1,6 +1,6 @@
 /**
- * Web Push on Node crypto only (device-keys plan 8 "Notifications", step 15). No push library is a dependency
- * (DEC-30 asks for each package to be named first; this needs none).
+ * Web Push on Node crypto only. No push library is a dependency
+ * (each new package is named and approved first; this needs none).
  *
  * - Message encryption: RFC 8291 (Message Encryption for Web Push) in the `aes128gcm` content coding of RFC 8188,
  *   one record, record size 4096. Test vector: RFC 8291 appendix A (src/__tests__/web-push.test.ts).

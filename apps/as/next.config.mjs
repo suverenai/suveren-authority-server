@@ -1,5 +1,5 @@
 /**
- * Authority Server next.config — split-plan Commit C (§4).
+ * Authority Server next.config.
  *
  * This app now serves only its own routes (dashboard, admin, login,
  * register, get-started, setup, api-docs, profiles, r/[id], verify,
@@ -43,7 +43,7 @@ const nextConfig = {
   outputFileTracingRoot: WORKSPACE_ROOT,
 
   // src/instrumentation.ts's register() — config validation at process start
-  // (doc/self-hosted-as.md §6). Off by default in Next 14.2 (verified:
+  // Off by default in Next 14.2 (verified:
   // node_modules/next/dist/server/config-shared.js sets `instrumentationHook:
   // false`), so it must be turned on explicitly.
   experimental: {

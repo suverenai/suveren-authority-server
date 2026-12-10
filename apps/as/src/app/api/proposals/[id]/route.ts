@@ -34,7 +34,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   await ensureInit();
-  // Retention (device keys step 17): the lazy sweep; a no-op with the switch off, at most once a minute.
+  // Retention: the lazy sweep; a no-op with the switch off, at most once a minute.
   await maybeApplyProposalRetention();
 
   try {
@@ -54,13 +54,13 @@ export async function GET(
     if (!isOwner && !isCreator && !isApprover) {
       return forbiddenResponse('You do not have access to this proposal');
     }
-    // DEC-35: an approver awaiting a team admin's re-confirmation (a new root DID) reads nothing as an approver.
+    // An approver awaiting a team admin's re-confirmation (a new root DID) reads nothing as an approver.
     if (isApprover && !isOwner && !isCreator && record?.groupId && (await awaitingReconfirmation(record.groupId, auth.userId))) {
       return errorResponse(403, { code: 'APPROVER_RECONFIRMATION_REQUIRED', message: RECONFIRMATION_MESSAGE });
     }
 
     const [withState] = await withMandateEnded([proposal]);
-    // A device session also gets the device decisions on file (plan 6.3); a
+    // A device session also gets the device decisions on file; a
     // cookie or API-key caller gets today's body exactly.
     const [shown] = await withDeviceDecisions(auth, [withState]);
     return NextResponse.json({ proposal: shown });

@@ -67,12 +67,9 @@ export function hashApiKey(apiKey: string): string {
 //
 // `local-admin` / api key `local-dev-key` is a well-known dev credential —
 // seeding it unconditionally would be a hardcoded backdoor in a real
-// deployment. Deliberately its OWN flag, SUVEREN_SEED_DEV_USERS, not
-// SUVEREN_ALLOW_EPHEMERAL: that flag means "ephemeral SIGNING KEY", nothing
-// more, and Postgres is durable — a customer who sets ALLOW_EPHEMERAL during
-// setup (to skip generating a real key) and unsets it later would otherwise
-// find this row still sitting in their database, keys.ts's guard notwith-
-// standing. config.ts's validateConfig() refuses to start with
+// deployment. Deliberately its OWN flag, SUVEREN_SEED_DEV_USERS, tied to
+// nothing else: Postgres is durable, so a seeded row would outlive whatever
+// setting allowed it. config.ts's validateConfig() refuses to start with
 // SUVEREN_SEED_DEV_USERS=1 under SUVEREN_EDITION=self-hosted — master/prod
 // never sets this var. hap-e2e's ProcessManager sets it when spawning the
 // AS, and its authority-hardening.test.ts / identity-assurance.test.ts
@@ -278,7 +275,7 @@ export async function getUserByEmail(email: string): Promise<User | undefined> {
   return rows[0] ? fromRow(rows[0]) : undefined;
 }
 
-/** The account for an address whatever the case of the stored address (Connect, DEC-57). */
+/** The account for an address whatever the case of the stored address (Connect). */
 export async function getUserByEmailCaseInsensitive(email: string, db: Executor = getDb()): Promise<User | undefined> {
   const { rows } = await sql<UserRow>`select * from users where lower(email) = ${email.toLowerCase()} order by created_at asc limit 1`.execute(db);
   return rows[0] ? fromRow(rows[0]) : undefined;
@@ -363,11 +360,11 @@ export async function deleteUser(userId: string): Promise<boolean> {
   // Passkeys (the phone's and the dashboard's) and dashboard passkeys waiting for a device's approval.
   await sql`delete from passkeys where user_id = ${userId}`.execute(getDb());
   await sql`delete from passkey_registrations where user_id = ${userId}`.execute(getDb());
-  // Notifications (step 15): subscriptions and the counters of the limits.
+  // Notifications: subscriptions and the counters of the limits.
   await sql`delete from push_subscriptions where user_id = ${userId}`.execute(getDb());
   await sql`delete from push_sends where user_id = ${userId}`.execute(getDb());
   await sql`delete from push_held where user_id = ${userId}`.execute(getDb());
-  // A computer's change request waiting for this account's phones (plan 7) dies with the account.
+  // A computer's change request waiting for this account's phones dies with the account.
   await sql`delete from change_confirmations where user_id = ${userId}`.execute(getDb());
   await sql`delete from users where id = ${userId}`.execute(getDb());
   await revokeGatewaySessions(userId);

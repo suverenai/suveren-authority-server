@@ -1,5 +1,5 @@
 /**
- * Approval from any own device, AS side (design 20.21.6, build step 6).
+ * Approval from any own device, AS side.
  *
  * The AS stores and carries; it never vouches. Decisions are returned exactly as stored
  * (device-signed) and the gateway verifies them against the person's own chain.

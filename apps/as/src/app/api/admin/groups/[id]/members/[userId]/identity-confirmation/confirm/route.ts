@@ -9,7 +9,7 @@ import { confirmSupportConfirmation } from '@/lib/device-keys/member-confirmatio
 /**
  * POST /api/admin/groups/:id/members/:userId/identity-confirmation/confirm — the SECOND staff admin,
  * in their own `browser` dashboard session, confirms the pending proposal. Only this lifts the
- * member's re-confirmation (DEC-62 C). See ../route.ts.
+ * member's re-confirmation. See ../route.ts.
  *
  * MUST be dynamic: it touches Postgres (see api/as/pubkey/route.ts).
  */

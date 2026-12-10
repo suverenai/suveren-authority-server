@@ -1,5 +1,5 @@
 /**
- * A phone's passkey registration, verified (device-keys plan 3.2 rule 2a, 6.1 `passkeys`; stage D1).
+ * A phone's passkey registration, verified (table `passkeys`).
  *
  * The phone app makes a WebAuthn credential with attestation "none" and sends what the browser made:
  * `{ cred_id, pub, rp_id, client_data_json, attestation_object }` (all base64url). The Authority Server
@@ -18,11 +18,11 @@
  * What it does NOT do, and why: attestation "none" carries no signature, so a registration does not prove
  * the sender holds the private key; the first sign-in check (assertion) does. The `origin` is a field the
  * client writes, so this guards against a look-alike page in an honest browser, not against a program
- * (plan 3.2 rule 2a says the same). No WebAuthn library is in the dependencies; this is a ~120-line check on
+ * No WebAuthn library is in the dependencies; this is a ~120-line check on
  * Node crypto with a definite-length CBOR reader, because only registration needs it (assertions are
  * verified by hap-core `verifyCheck`).
  *
- * "Phone" is NOT a security class, and nothing may rely on it for a phone-only rule (plan 20.17): `device.kind` is the
+ * "Phone" is NOT a security class, and nothing may rely on it for a phone-only rule: `device.kind` is the
  * entry's own claim; a passkey that syncs through the platform's keychain is accepted (a check proves the person's account
  * passkey, not this phone); `sign_count` is stored but never checked; the origin is checked at registration only, not at
  * sign-in (hap-core `verifyCheck` binds the relying-party id, not the origin).

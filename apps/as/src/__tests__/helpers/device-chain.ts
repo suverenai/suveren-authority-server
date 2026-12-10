@@ -125,7 +125,7 @@ export async function signInAs(
 /**
  * Run `fn` as if the account had no chain yet (its root DID emptied for the duration, then restored). For tests of
  * other behaviour that start from a mandate made the way a released gateway makes one, before the chain existed:
- * since step 13 the guards bite for every account that has a chain, flag or no flag, so a legacy mandate cannot be
+ * since mandate grants exist the guards bite for every account that has a chain, flag or no flag, so a legacy mandate cannot be
  * made or filed for it any other way.
  */
 export async function asBeforeTheChain<T>(userId: string, fn: () => Promise<T>): Promise<T> {

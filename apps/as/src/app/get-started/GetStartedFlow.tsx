@@ -76,7 +76,7 @@ interface Props {
   isLoggedIn: boolean;
   allowRegistration: boolean;
   /**
-   * Self-hosted (doc/self-hosted-as.md §3): this component is only ever
+   * Self-hosted: this component is only ever
    * reached logged-in in that edition (the page-level redirect handles
    * logged-out visitors) — default false keeps every existing caller
    * (master) byte-identical. It changes: the Step 1 heading, which
@@ -87,7 +87,7 @@ interface Props {
    */
   isSelfHosted?: boolean;
   /**
-   * Device keys on (decided 2026-11-27): no API key is shown or created; the gateway connects with the person's email
+   * Device keys on: no API key is shown or created; the gateway connects with the person's email
    * (Connect). Default false keeps every existing caller byte-identical.
    */
   connectFlow?: boolean;

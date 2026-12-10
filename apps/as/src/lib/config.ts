@@ -1,5 +1,5 @@
 /**
- * One config module — doc/self-hosted-as.md §2/§3/§6: a self-hosted install
+ * One config module: a self-hosted install
  * gets one place to look, and the server checks itself at start rather than
  * failing confusingly on the first request that hits a missing setting.
  *
@@ -11,12 +11,13 @@ import { SITE_URL } from '@/shared/config';
 import { getEmailTransportName } from './email';
 import { validateDbTlsSettings } from './db';
 import { profileSourceProblems } from './profile-fetcher';
+import { missingSigningKeyMessage } from './signing-key-message';
 
 export type Edition = 'master' | 'self-hosted';
 
 /**
  * `master` (default) is suveren.ai — nothing here may change its behaviour.
- * `self-hosted` is a customer's own install (doc/self-hosted-as.md §3): no
+ * `self-hosted` is a customer's own install: no
  * public registration/waitlist, no key registry, noindex, own issuer identity.
  */
 export const EDITION: Edition = process.env.SUVEREN_EDITION === 'self-hosted' ? 'self-hosted' : 'master';
@@ -61,8 +62,7 @@ function defaultVerifierDid(): string {
 export const VERIFIER_DID = process.env.SUVEREN_AS_VERIFIER || defaultVerifierDid();
 
 /**
- * Self-hosted implies no public registration/waitlist (doc/self-hosted-as.md
- * §3 edition table) — `ALLOW_REGISTRATION=false` still works explicitly on
+ * Self-hosted implies no public registration/waitlist — `ALLOW_REGISTRATION=false` still works explicitly on
  * master too (unchanged), self-hosted just can't turn it back on.
  */
 export const ALLOW_REGISTRATION = !isSelfHosted && process.env.ALLOW_REGISTRATION !== 'false';
@@ -167,8 +167,6 @@ export function validateConfig(): void {
   }
 
   const problems: string[] = [];
-  const allowEphemeral = process.env.SUVEREN_ALLOW_EPHEMERAL === '1';
-
   const rawEdition = process.env.SUVEREN_EDITION;
   if (rawEdition && rawEdition !== 'master' && rawEdition !== 'self-hosted') {
     problems.push(`SUVEREN_EDITION must be "master" or "self-hosted" (got "${rawEdition}").`);
@@ -179,22 +177,18 @@ export function validateConfig(): void {
     problems.push(`SUVEREN_API_KEY_RETIRE must be "on" or "off" (got "${rawRetire}").`);
   }
 
-  if (!allowEphemeral && !process.env.SP_PRIVATE_KEY && !process.env.SUVEREN_SIGNING_KEY_FILE) {
-    problems.push(
-      'No signing key: set SP_PRIVATE_KEY or SUVEREN_SIGNING_KEY_FILE ' +
-      '(or SUVEREN_ALLOW_EPHEMERAL=1 for dev/test only, never in a real deployment).'
-    );
+  // No override: in production the server never signs with a throwaway key
+  // (keys.ts refuses the same way, on first use).
+  if (!process.env.SP_PRIVATE_KEY && !process.env.SUVEREN_SIGNING_KEY_FILE) {
+    problems.push(missingSigningKeyMessage().replace(/^\[AS\] /, ''));
   }
 
   // Store presence mirrors lib/db.ts's own check (kept here too so it's
   // listed together with everything else, not discovered on the first
-  // request). Both editions use this store (work-plan.md, step 3 — the
-  // Redis → Postgres move — landed; self-hosted does not have its own
-  // backend beyond it). Unlike the signing key, SUVEREN_ALLOW_EPHEMERAL does
-  // NOT exempt this: that flag names an EPHEMERAL KEY, and there is no
-  // equivalent "ephemeral store" anymore — lib/db.ts has no in-memory
-  // fallback at all, so a missing SUVEREN_DB_URL is refused unconditionally
-  // in production, dev/test escape hatch or not.
+  // request). Both editions use this store (the Redis → Postgres
+  // move landed; self-hosted does not have its own
+  // backend beyond it). lib/db.ts has no in-memory fallback at all, so a
+  // missing SUVEREN_DB_URL is refused unconditionally in production.
   if (!process.env.SUVEREN_DB_URL) {
     problems.push('No durable store: set SUVEREN_DB_URL to a postgres:// connection string.');
   }
