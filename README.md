@@ -175,10 +175,9 @@ Together they ensure your AI agents act within the bounds you set — high auton
 ### Where conformance status lives — and where it must not
 
 Implementation status is **not** part of the protocol specification. It left
-`hap-protocol/content/` on 2026-09-03, because a specification has to be
-checkable by readers who cannot see the implementation — and this one is
-not public, so status written into the spec was an unverifiable claim that
-also published internals of a private system.
+`hap-protocol/content/` on 2026-09-03, because a specification has to
+hold for every implementation, so the status of one implementation does
+not belong in it.
 
 So: anything shipped here that changes whether a normative requirement is met
 updates **`suveren-gateway/docs/CONFORMANCE.md` in the same change**, in the specification's
@@ -216,6 +215,10 @@ cd apps/as
 npx tsx scripts/migrate-team-approvers.ts            # dry run
 npx tsx scripts/migrate-team-approvers.ts --apply    # write
 ```
+
+## Licence
+
+Apache-2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE). The licence does not cover the Suveren name and logo: see [TRADEMARKS.md](TRADEMARKS.md).
 
 ---
 
