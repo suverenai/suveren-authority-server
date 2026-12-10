@@ -1,5 +1,5 @@
 /**
- * Connect (device-keys plan 20.18, DEC-56): a gateway gets an enrolment code
+ * Connect: a gateway gets an enrolment code
  * for its account through the system browser, never from a copied account key.
  * RFC 8252 (loopback redirect) with PKCE S256 (RFC 7636).
  *
@@ -59,14 +59,25 @@ export const CONNECT_BIND_COOKIE = 'hap-connect-bind';
  * Over HTTPS both cookies carry the `__Host-` prefix: the browser then stores them only with
  * Secure, Path=/ and no Domain, so a sibling subdomain cannot plant or overwrite them. Over plain
  * http (localhost in development and tests) a prefixed cookie cannot be stored, so the bare name
- * is used there, and ONLY there: on an HTTPS request the bare name is ignored.
+ * is used there, and ONLY there: on an HTTPS server the bare name is ignored.
+ *
+ * HTTPS is decided by the server's own configuration, never by a request header:
+ *   1. SUVEREN_PUBLIC_URL set (every self-hosted server, validateConfig requires it): its scheme.
+ *      An address that does not parse counts as HTTPS (the prefixed name).
+ *   2. Hosted on Vercel (VERCEL set): always HTTPS.
+ *   3. Otherwise (local development and tests): the scheme of the request's own URL.
  */
 export function isSecureRequest(request: NextRequest): boolean {
-  // NOTE: `x-forwarded-proto` is trusted. The __Host- guarantee therefore needs a proxy in front that
-  // OVERWRITES this header (Vercel does; not verified here). A client that could set it itself would only
-  // choose the cookie NAME for its own requests; it cannot make another browser's cookie insecure.
-  const proto = request.headers.get('x-forwarded-proto')?.split(',')[0].trim();
-  return (proto ?? request.nextUrl.protocol.replace(':', '')) === 'https';
+  const publicUrl = process.env.SUVEREN_PUBLIC_URL;
+  if (publicUrl) {
+    try {
+      return new URL(publicUrl).protocol !== 'http:';
+    } catch {
+      return true;
+    }
+  }
+  if (process.env.VERCEL) return true;
+  return request.nextUrl.protocol === 'https:';
 }
 
 export function connectCookieName(base: string, request: NextRequest): string {
@@ -186,7 +197,7 @@ export async function authorizeConnect(
 export interface ConnectRedeemed {
   enrolment_code: string;
   expires_at: number;
-  /** `id` is the account's user id: a gateway set up without an account key binds its vault to it (DEC-93). */
+  /** `id` is the account's user id: a gateway set up without an account key binds its vault to it. */
   account: { id: string; name: string; email: string };
 }
 

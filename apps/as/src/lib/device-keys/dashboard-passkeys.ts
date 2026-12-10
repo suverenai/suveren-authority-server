@@ -1,11 +1,11 @@
 /**
- * Dashboard sign-in by passkey (device-keys plan 6.4, DEC-20; build step 17). Only with SUVEREN_DEVICE_KEYS=on
+ * Dashboard sign-in by passkey. Only with SUVEREN_DEVICE_KEYS=on
  * (the routes answer 404 otherwise).
  *
  * The dashboard's passkey is a credential of the dashboard's own address (`SUVEREN_DASHBOARD_ORIGIN`), separate
  * from the phone app's (`SUVEREN_APP_ORIGIN`), so a script flaw on one address does not reach the other.
  *
- * Registration needs a granting device (6.4 point 3). Three steps:
+ * Registration needs a granting device. Three steps:
  *   1. `startRegistration`: a `browser` dashboard session (never an email-link session, an account key or a
  *      device session) of an account WITH a device chain asks for a request. The AS stores a request id and a
  *      random challenge (10 minutes) and answers the WebAuthn creation options.
@@ -14,7 +14,7 @@
  *      origin, not cross-origin, relying party, UP+UV+AT, credential id and ES256 key) and its challenge must be
  *      the stored one. It is kept on the request. Nothing can sign in with it yet.
  *   3. `approveRegistration`: a granting device of the same account (a computer with its Touch ID or Windows
- *      Hello check, or a phone with its passkey, DEC-47) signs `suveren-passkey-register` naming the request
+ *      Hello check, or a phone with its passkey) signs `suveren-passkey-register` naming the request
  *      id, the credential id, the relying party and its chain head, with its check over exactly that object.
  *      The unlock password is never accepted. Only then is the passkey stored (`passkeys`, kind 'dashboard').
  *
@@ -26,7 +26,7 @@
  *
  * The device side: a device lists the waiting requests (`pendingRegistrations`, GET /api/passkeys/register/pending)
  * and shows each with the short code the dashboard shows (`registrationCode`); the person compares the code and
- * approves with the device's check. "Sign in with another device" beyond what the browser offers: none in v1 (6.4 point 2).
+ * approves with the device's check. "Sign in with another device" beyond what the browser offers: none in v1.
  * `sign_count` is stored and not checked: synced passkeys report 0.
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -65,7 +65,7 @@ export function dashboardAddress(): AppAddress | null {
 function requireDashboardAddress(): AppAddress {
   const a = dashboardAddress();
   if (!a) refuse(503, 'DASHBOARD_ORIGIN_NOT_CONFIGURED', 'this Authority Server was not told the dashboard address, so it offers no dashboard passkey');
-  // DEC-20: two passkeys on two addresses. The same origin for both would make them one.
+  // Two passkeys on two addresses. The same origin for both would make them one.
   const app = parseAppOrigin(process.env.SUVEREN_APP_ORIGIN);
   if (app && app.origin === a.origin) refuse(503, 'DASHBOARD_ORIGIN_NOT_CONFIGURED', 'the dashboard address must differ from the phone app address');
   return a;
@@ -291,7 +291,7 @@ export async function approveRegistration(caller: { userId: string; keyId: strin
       if ((e as { code?: string }).code === '23505') refuse(409, 'PASSKEY_TAKEN', 'this passkey is registered already');
       throw e;
     }
-    // API key retirement (switch on; plan 2a/2c): the account now has a chain AND a dashboard passkey. Mark it once
+    // API key retirement (switch on): the account now has a chain AND a dashboard passkey. Mark it once
     // (sticky), and end the browser and gateway sessions the key opened, in this same transaction.
     if (apiKeyRetireEnabled()) {
       await sql`update users set api_key_retired_at = ${now} where id = ${caller.userId} and api_key_retired_at is null`.execute(trx);

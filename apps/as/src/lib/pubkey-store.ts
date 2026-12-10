@@ -1,7 +1,7 @@
 /**
  * Pubkey Store — Postgres (`user_pubkeys` table). See docs/data-model.md.
  *
- * X25519 public key directory for E2EE intent encryption (Phase 5). Just
+ * X25519 public key directory for E2EE intent encryption. Just
  * stores and retrieves opaque public-key strings (base64 or hex).
  */
 

@@ -1,5 +1,5 @@
 /**
- * PE1 — proposals encrypted end to end (temp/briefs/pe1-encryption-brief.md).
+ * Proposals encrypted end to end.
  *
  * The AS must not be able to read what an action contains: `toolArgs`
  * (including `_imagePreview`) and the change-needed note are encrypted by
@@ -425,7 +425,7 @@ describe('G5 — a change_needed note may be note_encrypted instead of note', ()
   });
 });
 
-// ─── PE8 — strip legacy plaintext from terminal proposals ─────────────────────
+// ─── Strip legacy plaintext from terminal proposals ─────────────────────
 
 describe('PE8 cleanup script: strips legacy plaintext only from terminal proposals, counts only, idempotent', () => {
   async function terminalLegacyProposal(finalStatus: 'executed' | 'rejected'): Promise<Proposal> {

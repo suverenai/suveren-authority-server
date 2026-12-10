@@ -395,9 +395,9 @@ describe('POST /api/as/mandate — P8.1 commitment_mode not coerced above cap', 
   }
 
   /**
-   * BEHAVIOUR CHANGE (TR5/TR6, content/0.7/review.md "Group roles…"). This
-   * test used to assert commitment_mode stayed 'automatic' ("Phase 6
-   * coercion is removed"). TR5 is precisely a NEW, controlled promotion: an
+   * BEHAVIOUR CHANGE (team roles, content/0.7/review.md "Group roles…"). This
+   * test used to assert commitment_mode stayed 'automatic' (the old
+   * coercion was removed). Team roles are precisely a NEW, controlled promotion: an
    * 'automatic' request that exceeds an approval-kind team cap is now
    * signed as 'review_above_cap' (reusing hap-core's existing
    * above_cap_caps/above_cap_approvers fields — no hap-core change), so a

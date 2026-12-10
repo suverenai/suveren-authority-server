@@ -1,5 +1,5 @@
 /**
- * GET /api/events — the gateway's live connection (0.46.1, DEC-107). Server-Sent Events, plain HTTP.
+ * GET /api/events — the gateway's live connection. Server-Sent Events, plain HTTP.
  *
  * The gateway opens it with its ordinary session and keeps it open; the server sends an event the moment something
  * the caller can see changes (a proposal, a mandate, a device, a team), and the gateway then fetches that item the

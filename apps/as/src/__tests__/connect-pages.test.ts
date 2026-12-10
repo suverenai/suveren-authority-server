@@ -1,5 +1,5 @@
 /**
- * The Connect pages (GET /connect, GET /connect/signin), device-keys plan 20.18.
+ * The Connect pages (GET /connect, GET /connect/signin).
  *
  * The page is a static document with ONE inline script. The tests run that exact script
  * (CONNECT_SCRIPT, the string the route sends) against a small fake DOM whose HTML setters THROW, and

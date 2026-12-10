@@ -9,7 +9,7 @@ import { CONNECT_SESSION_COOKIE, authorizeConnect, connectCookieName, connectErr
 
 /**
  * POST /api/connect/authorize — the "Connect" button of suveren.ai/connect
- * (device-keys plan 20.18 points 3 and 4). A form post with `port`, `state`,
+ * A form post with `port`, `state`,
  * `code_challenge` and `csrf`; answers a plain 302 to the loopback redirect.
  * There is no GET: a GET never connects. A refusal after the session, origin and CSRF checks
  * is a 302 to the loopback with `error=<CODE>&state=` (see connect-signin.ts). Only a session made by the

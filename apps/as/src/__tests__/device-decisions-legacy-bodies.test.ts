@@ -1,8 +1,8 @@
 /**
- * Device keys (plan 6.3): a cookie or API-key caller gets the bodies of the
+ * Device keys: a cookie or API-key caller gets the bodies of the
  * existing proposal and ticket routes exactly as before, with the flag off and on.
  *
- * The scenario runs every 6.3 route with real data (a personal mandate, a team
+ * The scenario runs every proposal and ticket route with real data (a personal mandate, a team
  * mandate with an above-cap approver, and a v0.8 mandate) as an API-key caller
  * and as a cookie caller. Ids are replaced by NAMES the scenario gave them (so
  * the order a list comes back in does not matter: the elements of a `proposals`

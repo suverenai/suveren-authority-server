@@ -11,12 +11,12 @@ import { openResetOf } from '@/lib/device-keys/identity-reset';
 /**
  * GET  /api/devices/chain?did=<root DID>[&since=<seq>] — any signed-in caller
  *      (dashboard, account key or device session). `{ root_did, entries, head }`.
- * POST /api/devices/chain — append one entry (device-keys plan 6.2).
+ * POST /api/devices/chain — append one entry.
  *      `{ entry, enrolment_code }` for `genesis` (a phone adds `passkey`: its WebAuthn registration made at the
- *      app address, 3.2 rule 2a); `{ entry }` with a device
+ *      app address); `{ entry }` with a device
  *      session for `add`, `remove`, `set` (an `add` of a phone adds `pairing_id`, under which the new phone
  *      stored its passkey registration, `POST /api/devices/pairings/:id/passkey`); and
- *      never for a root-signed entry (`reset`, `rotate-root`, `signer: "root"`): those go through /api/devices/recovery/* (DEC-15).
+ *      never for a root-signed entry (`reset`, `rotate-root`, `signer: "root"`): those go through /api/devices/recovery/*.
  *
  * MUST be dynamic: it touches Postgres (see api/as/pubkey/route.ts).
  */
@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
     }
     // A root-signed entry (`reset`, `rotate-root`, `signer: "root"`) is NEVER taken here, whatever session
     // comes with it: it goes through the recovery hand-off (/api/devices/recovery/*), where the person's
-    // own browser, a mailed single-use link and the root signature all meet (DEC-15).
+    // own browser, a mailed single-use link and the root signature all meet.
     let shaped: ChainEntry | null = null;
     try {
       shaped = validateEntryShape(body.entry);

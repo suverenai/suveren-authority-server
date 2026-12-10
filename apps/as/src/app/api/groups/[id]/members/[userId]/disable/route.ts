@@ -43,7 +43,7 @@ export async function POST(
       return NextResponse.json({ error: 'Member not found in group.' }, { status: 404 });
     }
 
-    // Device keys (DEC-73): a member the team's signed list names changes through a list or the member's signed leave
+    // Device keys: a member the team's signed list names changes through a list or the member's signed leave
     // (POST /api/teams/:id/...). Unlisted members, teams without a list, and flag off keep this route unchanged.
     if (deviceKeysEnabled() && (await memberIsListed(groupId, targetUserId))) {
       return NextResponse.json({ error: 'This team changes its members with a signed member list.', code: 'LIST_REQUIRED' }, { status: 409 });

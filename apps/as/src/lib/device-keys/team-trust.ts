@@ -1,5 +1,5 @@
 /**
- * Teams: who is a colleague (DEC-73, design 20.21; AS side). Behind SUVEREN_DEVICE_KEYS=on.
+ * Teams: who is a colleague. Behind SUVEREN_DEVICE_KEYS=on.
  *
  * The AS stores and carries three signed objects of hap-core (`suveren-team-members`,
  * `suveren-team-anchor`, `suveren-team-leave`). It verifies them with hap-core so that garbage
@@ -227,7 +227,7 @@ export function labelOf(name: string): string {
 }
 
 /**
- * A chain account may join only a team whose admin has a chain, and the reverse (DEC-61 item 6: a team
+ * A chain account may join only a team whose admin has a chain, and the reverse (a team
  * switches stage as a whole). Refuses with TEAM_STAGE_MISMATCH. Returns the root DID of the requester, or null.
  */
 export async function checkJoinStage(group: Group, requesterUserId: string): Promise<string | null> {
@@ -345,7 +345,7 @@ export async function insertList(trx: Trx, list: MemberList, hash: string, sigs:
  * Every added DID needs an account whose latest anchor names this admin and this team, and a pending request
  * of this team naming the same root DID (or an existing membership). In one transaction: the list is stored,
  * the member is added, the request is deleted and `confirmed_root_did` is the DID the admin signed.
- * Afterwards decision 3's side effects run on the new member's Personal workspace, as `requests/:userId` does.
+ * Afterwards the join side effects run on the new member's Personal workspace, as `requests/:userId` does.
  */
 export async function storeMembersList(args: {
   teamId: string;
@@ -365,7 +365,7 @@ export async function storeMembersList(args: {
   const next = new Set(list.members.map((m) => m.did));
   if ([...previous].some((d) => !next.has(d))) refuse(400, 'USE_REMOVE', 'this route only adds members; removals go to members/remove');
   const addedDids = [...next].filter((d) => !previous.has(d) && d !== adminDid);
-  // Existing teams (DEC-73 addendum): version 1 may name existing active members too, each only with a fresh anchor
+  // Existing teams: version 1 may name existing active members too, each only with a fresh anchor
   // (checked below, same rule as every later add). Members left out stay active under the old flow until a later version adds them.
   const hash = await memberListHash(list);
 

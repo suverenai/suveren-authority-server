@@ -11,7 +11,7 @@ import { eligibleApproverIds } from '@/lib/device-keys/approver-confirmation';
  *
  * Returns a map of userId → pubkey for all approvers configured on this
  * profile. Used by the gateway at authority-creation time to determine
- * whether intent encryption is needed (Phase 5) and for whom.
+ * whether intent encryption is needed and for whom.
  *
  * Any group member may call this endpoint.
  * Returns {} if the profile has no config or no approvers.
@@ -40,7 +40,7 @@ export async function GET(
       return NextResponse.json({ pubkeys: {} });
     }
 
-    // DEC-35: no key for an approver a team admin has not confirmed again after a new root DID.
+    // No key for an approver a team admin has not confirmed again after a new root DID.
     const pubkeys = await getPubkeysForUsers(await eligibleApproverIds(groupId, config.approvers));
     return NextResponse.json({ pubkeys });
   } catch (error) {

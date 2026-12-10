@@ -7,7 +7,7 @@ import { touchPhoneSession } from '@/lib/device-keys/device-session';
 import { ANSWER_BODY_LIMIT, postAnswer } from '@/lib/device-keys/change-confirmations';
 
 /**
- * POST /api/devices/confirmations/:id/answer — the phone's signed `suveren-change-confirmation` (device-keys plan 7):
+ * POST /api/devices/confirmations/:id/answer — the phone's signed `suveren-change-confirmation`:
  * `{ confirmation, sig, check? }` → 201 `{ status: "answered" }`. Phone session only; the first answer wins (409 after).
  * Flag off: 404. MUST be dynamic (Postgres).
  */

@@ -1,13 +1,13 @@
 /**
- * Notifications to phones (device-keys plan 8 "Notifications", step 15, stage D4).
+ * Notifications to phones.
  *
  * - A waiting proposal sends one notification to every phone of each reader that holds a wrap of it (a phone that
  *   cannot read the proposal is not told). The payload is `{ "ids": [<proposal id>, ...] }`, encrypted to the phone
  *   (RFC 8291): the push service sees neither the id nor any text. The text the phone shows is fixed and generic and
- *   lives in the app; the notification has no "Approve" action (F14), it opens the app.
- * - Every waiting proposal notifies at once; the server holds nothing back. Grouping (DEC-40) moved to the phone
- *   (owner decision 2026-12-01): the app replaces the notice it shows, and alerts on every push.
- * - Limit per person, not per phone: at most 50 notifications in an hour (DEC-28). A proposal over the hourly cap is
+ *   lives in the app; the notification has no "Approve" action, it opens the app.
+ * - Every waiting proposal notifies at once; the server holds nothing back. Grouping moved to the phone:
+ *   the app replaces the notice it shows, and alerts on every push.
+ * - Limit per person, not per phone: at most 50 notifications in an hour. A proposal over the hourly cap is
  *   not sent and not held; the app counts the waiting proposals that came without a notification.
  * - Subscriptions: one per phone (`PUT /api/devices/me/push`), only to a known push service over HTTPS
  *   (`SUVEREN_PUSH_EXTRA_ORIGINS` adds exact origins, for a test's own endpoint). Deleted with the device, and when
@@ -16,8 +16,7 @@
  * A send that failed in a retryable way (5xx, 429, network, timeout) is tried once more after a short pause, inside
  * the same call; if that fails too, it is held again; those ids go out together
  * with the person's NEXT notification, or through `/api/push/flush` (POST with `SUVEREN_PUSH_FLUSH_SECRET`, or GET
- * with `CRON_SECRET`). No scheduler calls the flush: there is no cron, since every run would wake the database
- * (owner decision 2026-12-01).
+ * with `CRON_SECRET`). No scheduler calls the flush: there is no cron, since every run would wake the database.
  *
  * Sending never fails the caller: a submission is stored whatever the push service does, and an error is logged
  * with the push service's host only (an endpoint URL is a capability and is never logged).
@@ -44,7 +43,7 @@ export const PUSH_TTL_SECONDS = 24 * 3600;
 const SEND_TIMEOUT_MS = 5000;
 const FLUSH_BATCH = 20;
 
-/** Push services of the supported platforms (plan 8, DEC-19): host suffixes, HTTPS only. */
+/** Push services of the supported platforms: host suffixes, HTTPS only. */
 const PUSH_HOST_SUFFIXES = ['fcm.googleapis.com', 'push.apple.com', 'push.services.mozilla.com', 'notify.windows.com'];
 
 const nowSec = () => Math.floor(Date.now() / 1000);
@@ -163,7 +162,7 @@ async function decide(userId: string, proposalId: string | null, now: number): P
 
 /**
  * Nothing reached the person, and at least one push service failed in a way worth retrying (5xx, 429, network,
- * timeout): the send is not counted and its ids are held again, for the next notification or the flush (M3).
+ * timeout): the send is not counted and its ids are held again, for the next notification or the flush.
  * Not covered: a process killed between {@link decide} and this point loses that one notification (the send stays
  * counted, nothing is held); the app then counts the request as one that came without a notice.
  */
@@ -268,7 +267,7 @@ async function sendOne(sub: SubRow, payload: Buffer, keys: VapidKeys): Promise<O
     const ok = res.status >= 200 && res.status < 300;
     const gone = res.status === 404 || res.status === 410;
     // A refusal's first bytes name the reason (Apple: {"reason":"BadJwtToken"}); only that short word is logged.
-    // Every other answer's body is never read; the connection is released (L9).
+    // Every other answer's body is never read; the connection is released.
     const reason = ok || gone ? '' : refusalReason(await readCapped(res, REFUSAL_BODY_MAX));
     await res.body?.cancel().catch(() => undefined);
     if (ok) return 'ok';
@@ -301,7 +300,7 @@ async function deliver(userId: string, ids: string[], sentAt: number, keys: Vapi
 /**
  * Send what is held (after failed sends) for people under the hourly cap (a bounded batch). Only `POST /api/push/flush`
  * (or its secret-protected GET) calls it, by hand: no scheduler does. A submission never pays for other people's
- * notifications (M2). First drops held rows of requests that stopped waiting; the batch skips people at the cap (L5).
+ * notifications. First drops held rows of requests that stopped waiting; the batch skips people at the cap.
  */
 export async function flushHeldNotifications(now = nowSec()): Promise<number> {
   const keys = vapidKeys();
@@ -336,7 +335,7 @@ export async function flushHeldNotifications(now = nowSec()): Promise<number> {
 
 /**
  * A proposal is waiting: tell every phone that holds a wrap of it, per person under the hourly cap. Called after the
- * proposal is stored. Each person on their own: one failure never skips another (M1). Never throws.
+ * proposal is stored. Each person on their own: one failure never skips another. Never throws.
  */
 export async function notifyWaitingProposal(proposalId: string, deviceKeyIds: string[]): Promise<void> {
   try {

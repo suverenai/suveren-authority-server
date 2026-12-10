@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
   // Privacy page retention: expired registrations and rate-limit rows (lazy sweep, once a minute per process).
   await maybeSweepExpired();
 
-  // Self-hosted (doc/self-hosted-as.md §3): no public registration. 404 (not
+  // Self-hosted: no public registration. 404 (not
   // 403) — this endpoint doesn't exist for this edition, same as a route
   // that was never built, rather than confirming it's there but locked.
   if (!ALLOW_REGISTRATION) {

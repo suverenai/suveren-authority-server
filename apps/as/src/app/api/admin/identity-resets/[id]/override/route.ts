@@ -8,7 +8,7 @@ import { proposeOverride, withdrawOverride } from '@/lib/device-keys/identity-re
 
 /**
  * The override of a request for a new root DID on a PERSONAL account is made by
- * Suveren support in two steps by two different admins (DEC-41, plan 20.1 item 4).
+ * Suveren support in two steps by two different admins.
  *
  * POST   /api/admin/identity-resets/:id/override          — admin 1 proposes it:
  *        `{ call_attestation: { held_at, summary } }`. Pending; changes nothing yet.

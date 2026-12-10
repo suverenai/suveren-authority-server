@@ -1,12 +1,12 @@
--- 032_retention_dashboard_passkeys.sql — device keys, build step 17 (stage E). AS side.
+-- 032_retention_dashboard_passkeys.sql — device keys. AS side.
 --
 -- Additive, except the foreign key at the end (which first deletes rows that point at no account).
 --
--- 1. Retention (plan section 5 "Retention", DEC-22). `proposals.content_deleted_at` is set by the
+-- 1. Retention. `proposals.content_deleted_at` is set by the
 --    retention sweep (lib/device-keys/proposal-retention.ts) when it deletes a proposal's ciphertext,
 --    content keys, device wraps and card context. Only under SUVEREN_DEVICE_KEYS=on; null otherwise.
 --
--- 2. Dashboard sign-in by passkey (plan 6.4, DEC-20). The `passkeys` table (030) already has `kind`;
+-- 2. Dashboard sign-in by passkey. The `passkeys` table (030) already has `kind`;
 --    a dashboard passkey is kind 'dashboard'. New:
 --    - `passkey_registrations`: a dashboard passkey waiting for a granting device's signed approval
 --      (`suveren-passkey-register`). Made by a `browser` dashboard session; it changes nothing until a

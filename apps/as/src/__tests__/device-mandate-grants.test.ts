@@ -1,6 +1,5 @@
 /**
- * Device keys, build step 13 (AS side): mandate grants, sealed bodies and receipts (plan 4.4, 6.2, 20.3,
- * 20.19, 20.20), through the real routes against a real Postgres. Grants are built independently of the
+ * Device keys: mandate grants, sealed bodies and receipts, through the real routes against a real Postgres. Grants are built independently of the
  * AS code: the members of the mandate are written out by hand here, signed with real device keys and real
  * platform checks, and the AS verifies them with hap-core.
  */
@@ -790,7 +789,8 @@ describe('the sealed body goes on every path that ends a mandate', () => {
     const w = await world();
     const profile = await newProfile(w.actor.user.id, PERTX);
     const a = await withBody(w, profile);
-    const res = await revokeRoute.POST(req(`/api/authorizations/${a.authorizationId}/revoke`, { headers: { 'x-api-key': w.actor.apiKey }, body: {} }), { params: { id: a.authorizationId } });
+    // An account with a device chain revokes through this route with a device session (an API key is refused).
+    const res = await revokeRoute.POST(req(`/api/authorizations/${a.authorizationId}/revoke`, { headers: { authorization: `Bearer ${w.token}` }, body: {} }), { params: { id: a.authorizationId } });
     expect(res.status).toBe(201);
     expect(await bodyRows(a.mandateId)).toBe(0);
     const b = await withBody(w, profile);
@@ -1041,7 +1041,7 @@ describe('review round 2', () => {
     const profile = await newProfile(w.actor.user.id, PERTX);
     const s = spec(w);
     await grantAndIssue(w, profile, s);
-    const call = () => revokeRoute.POST(req(`/api/authorizations/${s.authorizationId}/revoke`, { headers: { 'x-api-key': w.actor.apiKey }, body: {} }), { params: { id: s.authorizationId } });
+    const call = () => revokeRoute.POST(req(`/api/authorizations/${s.authorizationId}/revoke`, { headers: { authorization: `Bearer ${w.token}` }, body: {} }), { params: { id: s.authorizationId } });
     await sql`alter table mandate_bodies rename to mandate_bodies_gone`.execute(getDb());
     try {
       const failed = await call().catch(() => null);

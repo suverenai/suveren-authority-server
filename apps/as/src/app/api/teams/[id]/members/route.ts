@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 type Ctx = { params: { id: string } | Promise<{ id: string }> };
 
 /**
- * POST /api/teams/:id/members — { list, sigs, request_user_id? } (DEC-73): the admin's device session posts member
+ * POST /api/teams/:id/members — { list, sigs, request_user_id? }: the admin's device session posts member
  * list version head + 1 that adds people (version 1: the admin alone, made when the team is created).
  * Verified with hap-core; every added DID needs an anchor naming this admin and this team and a pending request
  * naming the same root DID. Stored with the membership in one transaction.

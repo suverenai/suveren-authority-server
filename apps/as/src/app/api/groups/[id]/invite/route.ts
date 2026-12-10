@@ -22,6 +22,11 @@ export async function POST(
       return forbiddenResponse('Only the group admin can regenerate invite codes');
     }
 
+    // Nobody joins a personal workspace, so it gets no new invite code.
+    if (group.isPersonal) {
+      return NextResponse.json({ error: 'A personal workspace has no invite code.' }, { status: 400 });
+    }
+
     const body = await request.json().catch(() => ({}));
     const expiresIn = body.expiresIn as number | undefined;
 

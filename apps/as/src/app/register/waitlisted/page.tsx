@@ -22,7 +22,7 @@ import { isSelfHosted } from '@/lib/config';
  * config change, not a code change. When the env var is unset, the page
  * degrades to the previous "we'll email you" copy so the flow never dead-ends.
  *
- * Self-hosted (doc/self-hosted-as.md §3): unreachable in practice since
+ * Self-hosted: unreachable in practice since
  * registration is gated off upstream (/register, POST /api/auth/register),
  * but this is its own route — reachable directly by URL regardless — so it
  * gets the same explicit redirect rather than relying on nothing ever

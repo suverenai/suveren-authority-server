@@ -7,7 +7,7 @@ import { requireBrowserSession } from '@/lib/device-keys/admin-session';
 import { startRegistration } from '@/lib/device-keys/dashboard-passkeys';
 
 /**
- * POST /api/passkeys/register/options — step 1 of a dashboard passkey (device-keys plan 6.4, DEC-20; step 17).
+ * POST /api/passkeys/register/options — step 1 of a dashboard passkey.
  * A `browser` dashboard session only (not an email-link session, an account key or a device session); cross-site
  * refused. The account must have a device chain. 201 `{ request_id, expires_at, publicKey }` (WebAuthn creation
  * options). Nothing is stored that can sign in until a granting device approves (POST /api/passkeys/register).

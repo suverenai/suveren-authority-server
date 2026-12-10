@@ -1,5 +1,5 @@
 /**
- * Live events (0.46.1, DEC-107): one open stream per gateway instead of polling.
+ * Live events: one open stream per gateway instead of polling.
  *
  * Writes announce themselves in the database (migrations 035/036: a NOTIFY on channel `suveren_live` and one row per
  * key in the append-only `live_event_log`, in the writing transaction — only while live events are on, see

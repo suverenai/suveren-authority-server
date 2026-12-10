@@ -1,5 +1,5 @@
 /**
- * Teams, DEC-73 step 5 (design 20.21.5 "Change of admin" and "A new identity", 20.21.3 re-sign rule, 20.21.8), AS side,
+ * Teams: change of admin, a member's new identity and re-signing the member list, AS side,
  * through the real route handlers against a real Postgres. Lists, anchors and leaves are built independently of the AS
  * code with real chains and real platform checks; hap-core verifies. The application clock is moved with fake Date.
  * NOT RUN YET when written (the machine was held by a full e2e run): run before merge.

@@ -8,7 +8,7 @@ import { createSession } from '@/lib/session';
 import { getUserById } from '@/lib/users';
 
 /**
- * POST /api/passkeys/login — dashboard sign-in by passkey (plan 6.4; step 17). Body `{ challenge, cred_id,
+ * POST /api/passkeys/login — dashboard sign-in by passkey. Body `{ challenge, cred_id,
  * authenticator_data, client_data_json, signature }` (base64url). On success a `browser` dashboard session
  * (24 hours, cookie `hap-session`, the same as today's dashboard sign-in) and 200 `{ user }`. Every refusal is
  * 401 PASSKEY_SIGNIN_REFUSED. Cross-site refused. Flag off: 404.

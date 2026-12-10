@@ -1,4 +1,4 @@
--- 028_team_trust.sql — device keys, DEC-73 (design 20.21): who is a colleague. AS side.
+-- 028_team_trust.sql — device keys, who is a colleague. AS side.
 --
 -- Additive. No existing column changes meaning and no existing row is touched. The routes that
 -- write these rows exist only under SUVEREN_DEVICE_KEYS=on (flag off: they answer 404).

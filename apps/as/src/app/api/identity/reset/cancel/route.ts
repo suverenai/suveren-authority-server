@@ -8,9 +8,9 @@ import { validateIdentityCancel } from '@humanagencyp/hap-core/device-keys';
 
 /**
  * POST /api/identity/reset/cancel — an active device of the OLD chain cancels a
- * request for a new root DID (plan 10, DEC-33: any active device).
+ * request for a new root DID (any active device).
  * Body `{ request_id, cancel, sig, check? }` (hap-core's signed cancel, with the device's
- * check when it has one, DEC-47). NO session: the signature of an active key of the
+ * check when it has one). NO session: the signature of an active key of the
  * request's account chain, bound to the request id and the head, is the authentication.
  * Sends no cookie and reads none, so no cross-site check applies. Rate-limited per
  * caller, and only for VALID-SHAPED attempts that failed (the signature is verified first). A request id is never limited,

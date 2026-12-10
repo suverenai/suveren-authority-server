@@ -7,7 +7,7 @@ import { grantsVisibleTo, storeGrant } from '@/lib/device-keys/mandate-grants';
 import { mandateIdIsValid } from '@/lib/device-keys/mandate-bodies';
 
 /**
- * POST /api/mandates/:id/grants — `{ grant, sig, check }` (device-keys plan 4.4): a device
+ * POST /api/mandates/:id/grants — `{ grant, sig, check }`: a device
  *      session of the owner stores a mandate grant, a change or a revocation. Verified
  *      against the owner's chain at the AS (signature, check by a granting device, named
  *      head, every member of the mandate). 201 when stored, 200 when the very same grant

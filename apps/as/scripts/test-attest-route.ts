@@ -1,5 +1,5 @@
 /**
- * Integration verification for the unified attest route (Step 2).
+ * Integration verification for the unified attest route.
  *
  * Exercises the POST /api/as/attest handler directly against the in-memory
  * store path. Seeds users, personal groups, team groups, and profiles; fires

@@ -1,5 +1,5 @@
 /**
- * API key retirement per account (temp/api-key-retire-plan.md; switch SUVEREN_API_KEY_RETIRE, only with
+ * API key retirement per account (switch SUVEREN_API_KEY_RETIRE, only with
  * SUVEREN_DEVICE_KEYS=on). Real routes, real Postgres, real chains and a real passkey; nothing mocked.
  *
  * On: approving the first dashboard passkey marks the account (sticky) and ends the browser and gateway sessions the
@@ -359,7 +359,7 @@ describe('API key retirement: session origin and config', () => {
 
   it('a bad SUVEREN_API_KEY_RETIRE value stops the server at start (production config)', () => {
     vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('SUVEREN_ALLOW_EPHEMERAL', '1');
+    vi.stubEnv('SP_PRIVATE_KEY', 'aa'.repeat(32));
     vi.stubEnv('SUVEREN_API_KEY_RETIRE', 'yes');
     _resetValidatedForTests();
     expect(() => validateConfig()).toThrow(/SUVEREN_API_KEY_RETIRE must be "on" or "off"/);

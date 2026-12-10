@@ -38,7 +38,7 @@ export async function GET(
       return NextResponse.json({ error: 'No public key registered for this user' }, { status: 404 });
     }
 
-    // DEC-35: no key to encrypt to for a member awaiting a team admin's re-confirmation (their own lookup is unaffected).
+    // No key to encrypt to for a member awaiting a team admin's re-confirmation (their own lookup is unaffected).
     const caller = await requireAuth(request);
     if (userId !== caller.userId && (await awaitingReconfirmationAnywhere(userId))) {
       return NextResponse.json({ error: RECONFIRMATION_MESSAGE, code: 'APPROVER_RECONFIRMATION_REQUIRED' }, { status: 409 });

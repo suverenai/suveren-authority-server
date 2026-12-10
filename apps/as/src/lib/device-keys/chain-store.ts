@@ -1,5 +1,5 @@
 /**
- * Device chain store (device-keys plan 3.3, 6.1, 6.2; build step 3).
+ * Device chain store.
  *
  * The AS runs the same verification as every other verifier (hap-core's
  * `verifyChain`) over the stored entries plus the new one, inside one
@@ -7,17 +7,17 @@
  * entry and derive the `devices` rows from the verified state. `devices` is
  * never written anywhere else.
  *
- * Who may append (6.2, "Who may append which entry"):
+ * Who may append which entry:
  * - `genesis`: an account with no chain, with a one-time enrolment code of
  *   that account. No session needed: the code is the authorisation.
  * - `add`, `remove`, `set` signed by a device: a device session of the same
  *   account. The entry itself carries the signer's check (verifyChain).
  * - every entry signed by the root key after genesis (`reset`, `rotate-root`,
  *   root-signed `add`/`remove`/`set`): needs an email-link session of the
- *   account (DEC-15, step 7); without one EMAIL_LINK_REQUIRED. Afterwards
+ *   account; without one EMAIL_LINK_REQUIRED. Afterwards
  *   `notifyDevicesOfRootSignedEntry` is called (a seam, see device-notices.ts).
  * - a phone (`device.kind` approve-app) needs a passkey registration from the
- *   app address (3.2 rule 2a), built in stage D. Refused until then
+ *   app address. Refused without it
  *   (PASSKEY_REQUIRED).
  */
 import { createHash } from 'crypto';
@@ -42,7 +42,7 @@ import { applyDueResets } from './identity-reset';
 import { matchRegistration, parseRegistration, type ParsedPasskey } from './passkey-registration';
 
 /**
- * DEC-83: phone-first setup (a `genesis` whose device is a phone) is off. A phone joins only through an `add` by a
+ * Phone-first setup (a `genesis` whose device is a phone) is off. A phone joins only through an `add` by a
  * granting device, with its registration stored under a pairing id. The verification below stays for when this is
  * switched on again; with the constant false it is never reached for a genesis.
  */
@@ -112,7 +112,7 @@ export async function verifiedStateOf(userId: string): Promise<{ rootDid: string
 
 /**
  * Write the derived device rows from a verified state, and end the sessions of
- * every removed device in the same transaction (6.2: "Removing a device
+ * every removed device in the same transaction ("Removing a device
  * deletes its sessions … in the same transaction").
  */
 async function deriveDevices(trx: Trx, userId: string, state: ChainState): Promise<void> {
@@ -132,9 +132,9 @@ async function deriveDevices(trx: Trx, userId: string, state: ChainState): Promi
     if (!rows[0]) refuse(409, 'KEY_REUSED', 'this device key belongs to another or an earlier identity');
     if (d.removed_seq !== null) {
       await sql`delete from sessions where kind = 'device' and device_key_id = ${d.key_id}`.execute(trx);
-      // The phone's own passkey, and every dashboard passkey this device approved (step 17, L4): they end with it.
+      // The phone's own passkey, and every dashboard passkey this device approved: they end with it.
       await sql`delete from passkeys where kind in ('app', 'dashboard') and registered_by_key_id = ${d.key_id} and user_id = ${userId}`.execute(trx);
-      // Step 15: a removed phone gets no notification again (6.2: deleted in the same transaction).
+      // A removed phone gets no notification again (its subscription is deleted in the same transaction).
       await sql`delete from push_subscriptions where key_id = ${d.key_id}`.execute(trx);
     }
   }
@@ -191,7 +191,7 @@ function rootPubOfDid(did: string): string | null {
   }
 }
 
-/** A phone is stored in the same transaction as its passkey (plan 6.1 `passkeys`). */
+/** A phone is stored in the same transaction as its passkey (table `passkeys`). */
 async function insertPhonePasskey(trx: Trx, userId: string, keyId: string, p: ParsedPasskey): Promise<void> {
   try {
     await sql`
@@ -211,7 +211,7 @@ async function insertPhonePasskey(trx: Trx, userId: string, keyId: string, p: Pa
 export async function appendGenesis(rawEntry: unknown, enrolmentCode: unknown, rawPasskey?: unknown): Promise<{ userId: string; head: ChainHead }> {
   const entry = validateEntryShape(rawEntry);
   if (entry.op !== 'genesis') refuse(400, 'BAD_OP', 'only a genesis entry is stored with an enrolment code');
-  // A phone creates the identity only with its passkey registration, made at the app address, for this device key (3.2 rule 2a).
+  // A phone creates the identity only with its passkey registration, made at the app address, for this device key.
   let phone: ParsedPasskey | null = null;
   if (entry.device?.kind === 'approve-app') {
     if (!PHONE_GENESIS_ENABLED) refuse(409, 'PHONE_GENESIS_OFF', 'an identity is not created on a phone; a phone joins with an add from a device that is already in the chain');
@@ -249,7 +249,7 @@ export async function appendGenesis(rawEntry: unknown, enrolmentCode: unknown, r
     if (user.status === 'suspended') refuse(403, 'ACCOUNT_SUSPENDED', 'account suspended');
     const existing = await loadEntries(trx, user.id);
     if (user.root_did || existing.head) refuse(409, 'CHAIN_EXISTS', 'this account already has a device chain');
-    // A root DID that a new root DID took effect for is retired for good (review of step 16): reusing it would
+    // A root DID that a new root DID took effect for is retired for good (a review finding): reusing it would
     // name the old identity again, with the mandates, tickets and approver entries that still carry it.
     const { rows: retired } = await sql<{ n: string }>`select count(*)::text as n from identity_resets where state = 'applied' and old_root_did = ${entry.root_did}`.execute(trx);
     if (Number(retired[0].n) > 0) refuse(409, 'ROOT_DID_RETIRED', 'this root DID was given up by a new root DID and cannot be used again');
@@ -282,7 +282,7 @@ export async function appendGenesis(rawEntry: unknown, enrolmentCode: unknown, r
 export interface AppendAuth {
   /** A device session (bearer token). */
   device?: { userId: string } | null;
-  /** A dashboard session opened from an email link (DEC-15). */
+  /** A dashboard session opened from an email link. */
   emailLink?: { userId: string } | null;
 }
 
@@ -293,10 +293,10 @@ export function isRootSignedEntry(entry: ChainEntry): boolean {
 
 /**
  * Append one entry after genesis, under the session the plan requires for it
- * (6.2, "Who may append which entry"):
+ * (who may append which entry):
  * - root-signed (incl. `reset`, `rotate-root`): an email-link session of the
- *   account, in addition to the root signature that verifyChain checks (DEC-15,
- *   "code AND email link"). A device session is not enough, and is not needed:
+ *   account, in addition to the root signature that verifyChain checks
+ *   ("code AND email link"). A device session is not enough, and is not needed:
  *   after a total loss there is no device yet.
  * - device-signed `add`, `remove`, `set`: a device session of that account.
  * 409 CHAIN_HEAD_MOVED (with the current head) when the entry is not for the next seq.
@@ -355,7 +355,7 @@ export async function appendEntry(rawEntry: unknown, auth: AppendAuth, opts: { p
     const state = await verifyChain({ expectedRootDid: rootDid, entries: [...entries, entry], storedHead: head });
     const hash = state.hashes[entry.seq];
     if (entry.op === 'rotate-root' && entry.new_root) await refuseTakenRootKey(trx, userId, entry.new_root);
-    // One label names one active device (plan 4.3, step 11): case-insensitive after NFC and trim. A `genesis` cannot collide and a
+    // One label names one active device: case-insensitive after NFC and trim. A `genesis` cannot collide and a
     // `set` changes no label, so only an `add` can.
     if (entry.op === 'add' && entry.device) {
       const norm = (l: string) => l.normalize('NFC').trim().toLowerCase();
@@ -363,7 +363,7 @@ export async function appendEntry(rawEntry: unknown, auth: AppendAuth, opts: { p
       const clash = Object.values(state.devices).some((d) => d.removed_seq === null && d.key_id !== entry.device!.key_id && norm(d.label) === wanted);
       if (clash) refuse(409, 'LABEL_TAKEN', 'another active device of this identity already has this label');
     }
-    // A phone's check key is its passkey, made at the app address and stored with the `add` (3.2 rule 2a). A `set` that gave a
+    // A phone's check key is its passkey, made at the app address and stored with the `add`. A `set` that gave a
     // phone another check key would put a passkey in force that never passed that guard.
     if (entry.op === 'set' && entry.check !== null && entry.target !== null && state.devices[entry.target]?.kind === 'approve-app') {
       refuse(400, 'PASSKEY_REQUIRED', 'a phone gets a new passkey by being paired again, not by a `set`');
@@ -406,7 +406,7 @@ export async function appendEntry(rawEntry: unknown, auth: AppendAuth, opts: { p
     return { head: { seq: entry.seq, hash }, recipients: before.map((r) => r.key_id), removed, removedDevices, closedResets, touchIdFor };
   });
 
-  // The account's email (plan 20.17, 6.2): one mail per stored change, after the commit; a failed send never undoes it.
+  // The account's email: one mail per stored change, after the commit; a failed send never undoes it.
   const at = Math.floor(Date.now() / 1000);
   if (entry.op === 'add' && entry.device) {
     await sendDeviceEventMail(userId, { type: 'added', label: entry.device.label, kind: entry.device.kind, at });

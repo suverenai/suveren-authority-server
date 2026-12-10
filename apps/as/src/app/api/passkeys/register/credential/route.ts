@@ -7,7 +7,7 @@ import { requireBrowserSession } from '@/lib/device-keys/admin-session';
 import { submitCredential } from '@/lib/device-keys/dashboard-passkeys';
 
 /**
- * POST /api/passkeys/register/credential — step 2 of a dashboard passkey (plan 6.4; step 17). Body
+ * POST /api/passkeys/register/credential — step 2 of a dashboard passkey. Body
  * `{ request_id, registration: { cred_id, pub, rp_id, client_data_json, attestation_object } }`, from the same
  * `browser` session that started the request; cross-site refused. The registration is verified against the
  * dashboard address and the request's challenge, then kept on the request. 200 `{ request_id, cred_id, rp_id,

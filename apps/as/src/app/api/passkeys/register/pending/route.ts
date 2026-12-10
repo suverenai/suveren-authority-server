@@ -7,7 +7,7 @@ import { pendingRegistrations } from '@/lib/device-keys/dashboard-passkeys';
 
 /**
  * GET /api/passkeys/register/pending — the dashboard passkeys that wait for one of the person's devices to approve
- * them (plan 6.4 point 3; step 17, the device side). A device session (a gateway or a phone) of the account; only
+ * them. A device session (a gateway or a phone) of the account; only
  * that account's own requests, only those whose passkey the browser has made, not approved, not expired.
  * 200 `{ pending: [{ request_id, cred_id, rp_id, code, created_at, credential_at, expires_at, account: { email, name } }] }`.
  * The device shows `code`, the same six digits the dashboard shows. Flag off: 404.

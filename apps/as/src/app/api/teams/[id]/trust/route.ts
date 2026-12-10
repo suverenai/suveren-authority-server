@@ -14,7 +14,7 @@ type Ctx = { params: { id: string } | Promise<{ id: string }> };
 
 /**
  * GET /api/teams/:id/trust?from=<version> — a device session of an active member, the admin, or a join requester
- * (DEC-73, design 20.21.4). The AS only carries; the reader verifies everything with hap-core.
+ * The AS only carries; the reader verifies everything with hap-core.
  *
  * 200 { team_id, admin_did, head: { version, hash } | null,
  *       lists: [{ version, hash, list, sigs, stored_at }]   // contiguous from `from` (default 1), at most 256

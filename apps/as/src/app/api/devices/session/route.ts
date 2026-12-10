@@ -6,7 +6,7 @@ import { endDeviceSession, resolveDeviceAuth, signIn } from '@/lib/device-keys/d
 import { openResetOf } from '@/lib/device-keys/identity-reset';
 
 /**
- * POST   /api/devices/session — `{ signin, sig }` (device-keys plan 4.1) →
+ * POST   /api/devices/session — `{ signin, sig }` →
  *        `{ token, expires_at, user, head }`, plus `pending_identity_reset: { id, effective_at }` while a request for a new root DID is open. The token is a bearer token; no cookie.
  * DELETE /api/devices/session — ends the caller's device session.
  *

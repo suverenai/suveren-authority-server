@@ -19,8 +19,8 @@
  *      cap was never actually enforced through a real gateway.
  *
  * Both are fixed at the root (see the "SECURITY FIX" comments at each call
- * site) rather than patched around. This file pins the three behaviours the
- * task brief asked for, end-to-end against the real route handlers:
+ * site) rather than patched around. This file pins three behaviours,
+ * end-to-end against the real route handlers:
  *
  *   A. A within-cap automatic request, promoted to review_above_cap by a
  *      team cap, signs with NO deferred domain and gets a ticket directly —

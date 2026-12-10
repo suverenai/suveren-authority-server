@@ -2,7 +2,7 @@
  * Authorization Store — per-ceremony identity (`authz_<uuid>`). Postgres.
  * See docs/data-model.md for the table layout.
  *
- * Design: doc/authorization-identity-design.md (2026-07-02). Core principle:
+ * Core principle:
  * a fingerprint (boundsHash) describes CONTENT; an identity names a DECISION.
  * Every authorization ceremony gets its own immutable id, so same-bounds
  * grants can coexist (no silent merge), revocation is permanent (no
@@ -425,7 +425,7 @@ export async function getPendingAuthorizationsForDomainAndCaller(
 }
 
 /**
- * Device keys (plan 20.19): a mandate's sealed body is deleted whenever its authorization ends or is deleted,
+ * Device keys: a mandate's sealed body is deleted whenever its authorization ends or is deleted,
  * by whatever path (revoke route, leave, disable, delete, new root DID). A no-op for an authorization with no
  * grant, so every other account is untouched.
  */

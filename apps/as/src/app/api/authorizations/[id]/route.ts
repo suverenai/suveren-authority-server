@@ -1,7 +1,7 @@
 /**
  * GET /api/authorizations/[id] — fetch an authorization record summary.
  *
- * Phase 6: Used by the gateway MCP server to read aboveCap and approversFrozen
+ * Used by the gateway MCP server to read aboveCap and approversFrozen
  * at action time so it can decide whether to route to above-cap approver flow.
  * Replaces the frame-keyed /api/as/frame/[hash] route.
  *
@@ -52,7 +52,7 @@ export async function GET(
       ? await cumulativeUsageFor(record)
       : undefined;
 
-    // Return only what the gateway needs for Phase 6 routing decisions.
+    // Return only what the gateway needs for above-cap routing decisions.
     // Intentionally excludes intentCiphertext / encryptedKeys (approver-only).
     return NextResponse.json({
       authorization_id: record.authorizationId,
