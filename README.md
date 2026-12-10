@@ -10,12 +10,7 @@
 > is the **Gateway** (Gatekeeper + Executor). The protocol is open — anyone can
 > build their own compliant Authority Server.
 
-This repository is the **Suveren Authority Server** — Suveren's implementation of
-the HAP **Authority Server** role. It's the cloud side: the signing authority,
-mandate store, teams and roles, ticket signing, and the management UI. The
-protocol is open; this is a production-grade, hosted implementation of it.
-
-Part of [suveren.ai](https://www.suveren.ai).
+This is Suveren's Authority Server. It signs the mandates people give and a ticket for each action before it runs. It comes in two editions. The self-hosted edition runs at your company, from a Docker image and the install kit in `deploy/compose/`. The hosted edition runs at suveren.ai and is for testing only.
 
 ## Repository layout
 
@@ -85,8 +80,8 @@ Together they ensure your AI agents act within the bounds you set — high auton
 Implementation status is **not** part of the protocol specification. It left
 `hap-protocol/content/` on 2026-09-03, because a specification has to be
 checkable by readers who cannot see the implementation — and this one is
-proprietary, so status written into the spec was an unverifiable claim that
-also published internals of a closed system.
+not public, so status written into the spec was an unverifiable claim that
+also published internals of a private system.
 
 So: anything shipped here that changes whether a normative requirement is met
 updates **`suveren-gateway/docs/CONFORMANCE.md` in the same change**, in the specification's
