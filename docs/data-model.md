@@ -17,7 +17,7 @@ and round-trip through the `pg` driver's automatic (de)serialization.
 |---|---|---|
 | `users.ts` | `user:apikey:{hash}`, `user:email:{email}`, `user:id:{userId}` | `users` (partial unique index on `api_key_hash` where non-empty) |
 | `session.ts` | `session:{token}`, `user:gwsessions:{userId}` | `sessions` (`kind` column replaces the separate gateway-session index; `revokeGatewaySessions` is `DELETE ... WHERE kind='gateway'`; `kind` is `browser`, `gateway`, `email-link` (a dashboard session from an email link) or `device`) |
-| `groups-store.ts` | `group:{id}`, `group-invite:{code}`, `group-members:{groupId}`, `group-member:{groupId}:{userId}`, `user-groups:{userId}`, `personal-group-by-user:{userId}` | `groups`, `group_members` (composite PK `(group_id,user_id)`; `owner_user_id`+`is_personal` replaces the reverse index; `user-groups`/`group-members` are queries, not separate tables) |
+| `groups-store.ts` | `group:{id}`, `group-invite:{code}`, `group-members:{groupId}`, `group-member:{groupId}:{userId}`, `user-groups:{userId}`, `personal-group-by-user:{userId}` | `groups`, `group_members` (composite PK `(group_id,user_id)`; `owner_user_id`+`is_personal` replaces the reverse index; `user-groups`/`group-members` are queries, not separate tables; Personal rows the copy left with `owner_user_id` NULL get it from `created_by`, migration `042_personal_owner_backfill.sql`) |
 | `limits-store.ts` | `group-limits:{groupId}` | `group_limits` |
 | `path-domains-store.ts` | `group-path-domains:{groupId}` | `group_path_domains` |
 | `profile-config-store.ts` | `group-profile-config:{groupId}:{profileId}` | `group_profile_configs` |
