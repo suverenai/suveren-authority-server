@@ -12,7 +12,7 @@ import {
 } from '@/lib/authz-store';
 
 const DEVICE_SESSION_REQUIRED_MESSAGE =
-  'This account uses device keys: end the mandate in your Suveren Gateway, or sign in here with your passkey.';
+  'To end this mandate, use your Suveren Gateway, or sign in here with your passkey.';
 
 /**
  * May this caller revoke, as far as how it signed in goes? With device keys on and a device chain on the caller's

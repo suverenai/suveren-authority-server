@@ -23,7 +23,7 @@ const { createSession, createGatewaySession } = await import('../lib/session');
 const { createAuthorization, getAuthzRevocation, mintAuthorizationId } = await import('../lib/authz-store');
 const { createGroup, addMemberDirect } = await import('../lib/groups-store');
 
-const REFUSAL = { error: 'This account uses device keys: end the mandate in your Suveren Gateway, or sign in here with your passkey.' };
+const REFUSAL = { error: 'To end this mandate, use your Suveren Gateway, or sign in here with your passkey.' };
 
 async function withChain(actor: Actor): Promise<{ bearer: Record<string, string> }> {
   const root = await newRoot();
