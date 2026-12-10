@@ -243,7 +243,13 @@ COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-$(envget COMPOSE_PROJECT_NAME)}; [ 
 BIND_ADDR=${BIND_ADDR:-$(envget BIND_ADDR)}; [ -n "$BIND_ADDR" ] || BIND_ADDR=0.0.0.0
 POSTGRES_DB=${POSTGRES_DB:-$(envget POSTGRES_DB)}; [ -n "$POSTGRES_DB" ] || POSTGRES_DB=suveren_as
 POSTGRES_USER=${POSTGRES_USER:-$(envget POSTGRES_USER)}; [ -n "$POSTGRES_USER" ] || POSTGRES_USER=suveren
-BACKUP_OWNER=${BACKUP_OWNER:-$(envget BACKUP_OWNER)}; [ -n "$BACKUP_OWNER" ] || BACKUP_OWNER="$(id -u):$(id -g)"
+# Rootless Docker: root in a container IS the person who installed (any other id there is a sub-id nobody on this
+# machine owns), so the dumps belong to 0:0 inside.
+case "$(docker info --format '{{range .SecurityOptions}}{{.}} {{end}}' 2>/dev/null)" in
+  *name=rootless*) OWNER_DEFAULT=0:0;;
+  *) OWNER_DEFAULT="$(id -u):$(id -g)";;
+esac
+BACKUP_OWNER=${BACKUP_OWNER:-$(envget BACKUP_OWNER)}; [ -n "$BACKUP_OWNER" ] || BACKUP_OWNER=$OWNER_DEFAULT
 BACKUP_HOUR=${BACKUP_HOUR:-$(envget BACKUP_HOUR)}; [ -n "$BACKUP_HOUR" ] || BACKUP_HOUR=2
 case "$BACKUP_HOUR" in [0-9]|0[0-9]|1[0-9]|2[0-3]) ;; *) die "BACKUP_HOUR must be a number from 0 to 23 (got $BACKUP_HOUR).";; esac
 BACKUP_KEEP_DAYS=${BACKUP_KEEP_DAYS:-$(envget BACKUP_KEEP_DAYS)}; [ -n "$BACKUP_KEEP_DAYS" ] || BACKUP_KEEP_DAYS=14

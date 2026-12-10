@@ -31,8 +31,8 @@
 #   KIT_SHELL         the shell that runs install.sh (default sh)
 #   KITVAR_COMPANY_HOST / KITVAR_COMPANY_BIND
 #                     how containers reach the "company" servers (database, mail) that live OUTSIDE the stack, and
-#                     where those publish their ports. Default: macOS host.docker.internal / 127.0.0.1; Linux the
-#                     address of the docker0 bridge for both.
+#                     where those publish their ports. Default: macOS host.docker.internal / 127.0.0.1; Linux
+#                     <docker0 address, dashes>.sslip.io (public DNS for that address) / the docker0 address.
 set -euo pipefail
 
 usage() { sed -n '2,28p' "$0" >&2; }
@@ -98,7 +98,9 @@ if [ "$(uname)" = Darwin ]; then
   CO_HOST="${KITVAR_COMPANY_HOST:-host.docker.internal}"; CO_BIND="${KITVAR_COMPANY_BIND:-127.0.0.1}"
 else
   _gw="$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')"
-  CO_HOST="${KITVAR_COMPANY_HOST:-$_gw}"; CO_BIND="${KITVAR_COMPANY_BIND:-$_gw}"
+  # A NAME, not the address: node-postgres checks a database certificate for an IP host against "localhost" and
+  # refuses it. sslip.io is public DNS that answers <a-b-c-d>.sslip.io with a.b.c.d.
+  CO_HOST="${KITVAR_COMPANY_HOST:-$(printf '%s' "$_gw" | tr . -).sslip.io}"; CO_BIND="${KITVAR_COMPANY_BIND:-$_gw}"
 fi
 # From this script (the host), the company servers are at their bind address.
 CO_FROM_HOST="$CO_BIND"; [ "$CO_FROM_HOST" = 0.0.0.0 ] && CO_FROM_HOST=127.0.0.1
