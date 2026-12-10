@@ -24,9 +24,11 @@ export interface Group {
   inviteExpiresAt: number | null;
   createdAt: number;
   /**
-   * true for auto-provisioned personal workspaces. UI-only signal —
-   * security and authorization code MUST NOT branch on this flag.
-   * Authorization always runs through group membership + domain holding.
+   * true for auto-provisioned personal workspaces. Authorization code MUST
+   * NOT branch on this flag: it always runs through group membership +
+   * domain holding. The one exception is creating membership: a personal
+   * workspace has exactly one member, so no invite code resolves to it and
+   * addMemberDirect refuses it.
    */
   isPersonal?: boolean;
   /**
@@ -247,6 +249,15 @@ export async function addMemberDirect(groupId: string, userId: string): Promise<
   const existing = await getGroupMember(groupId, userId);
   if (existing) return existing;
 
+  // A personal workspace has exactly one member, its owner (created with it in
+  // createPersonalWorkspace). Nobody else is ever added.
+  const { rows: personal } = await sql<{ is_personal: boolean }>`
+    select is_personal from groups where id = ${groupId}
+  `.execute(getDb());
+  if (personal[0]?.is_personal) {
+    throw new Error('addMemberDirect: a personal workspace has exactly one member');
+  }
+
   const now = Math.floor(Date.now() / 1000);
   // P4.6: new team members default domains to [userId] so the field is non-empty.
   const member: GroupMember = { groupId, userId, domains: [userId], joinedAt: now };
@@ -280,10 +291,14 @@ export async function getGroupMembers(groupId: string): Promise<GroupMember[]> {
 
 /**
  * Phase 1: Resolve a group ID from an invite code without side effects.
- * Returns null if the code is not found.
+ * Returns null if the code is not found. A personal workspace's code never
+ * resolves: nobody joins a personal workspace, and the caller answers exactly
+ * as for an unknown code, so a personal code's existence is not revealed.
  */
 export async function resolveInviteCode(inviteCode: string): Promise<string | null> {
-  const { rows } = await sql<{ id: string }>`select id from groups where invite_code = ${inviteCode}`.execute(getDb());
+  const { rows } = await sql<{ id: string }>`
+    select id from groups where invite_code = ${inviteCode} and is_personal = false
+  `.execute(getDb());
   return rows[0]?.id ?? null;
 }
 
