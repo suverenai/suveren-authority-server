@@ -1,7 +1,7 @@
 /**
  * GET /api/as/tickets/by-content/:hash — find tickets by what they bind.
  * (v0.7; moved from /api/as/receipts/by-content/:hash, which now 308s here
- * -- Group B: existing public links must keep working.)
+ * -- existing public links must keep working.)
  *
  * Public and unauthenticated, like `/api/as/public-ticket/:id`, and for the
  * same reason: the person holding a delivered message or a released artifact
@@ -13,8 +13,6 @@
  * forwarded message has usually lost the footer. Here the caller supplies the
  * HASH of what they hold, and the AS answers which tickets bind it. The AS
  * still never sees content: it matches a hash against one it already stored.
- *
- * See doc/receipt-lookup-by-content.md.
  *
  * Three properties this route has to get right:
  *

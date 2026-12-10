@@ -1,5 +1,5 @@
 /**
- * Bundled profile source (doc/self-hosted-as.md §7 — offline installs).
+ * Bundled profile source (offline installs).
  * SUVEREN_PROFILE_SOURCE=bundled must load from disk with no network call —
  * the refusal case (missing/malformed bundle) matters as much as the happy
  * path, since a broken bundle should degrade to "no profiles", never throw

@@ -5,8 +5,7 @@
  * Per-profile role and cap configuration for teams. Replaces the write path
  * of limits-store.ts.
  *
- * TR5/TR6 (work-plan "Added 2026-10-14 — Team: permissions, above-cap
- * approval, read limits"; direction: content/0.7/review.md "Group roles: who
+ * Team permissions, above-cap approval, read limits (direction: content/0.7/review.md "Group roles: who
  * may grant, who approves above the cap" and "A group can cap reads and
  * capability switches", hap-protocol #14) replaces the single `approvers`
  * role (grant + above-cap control conflated) with two roles:
@@ -18,8 +17,7 @@
  *   - `approvers` — who may approve a proposal an above-cap action raises.
  *     MAY be empty — with no approvers every cap collapses to hard (below).
  *   - `approvals` — how many DISTINCT approvers must approve before an
- *     above-cap proposal commits. Default 1 ("one approval is enough" —
- *     decided 2026-10-14). The proposer themselves never counts (enforced
+ *     above-cap proposal commits. Default 1 ("one approval is enough"). The proposer themselves never counts (enforced
  *     at the approve route, not here — this store only holds the number).
  *
  * Semantics, as enforced by the mandate route's team gate:
@@ -82,7 +80,7 @@ export interface ProfileConfig {
   /** Who may approve an above-cap proposal. May be empty. */
   approvers: string[];
   /** Distinct approvals needed before an above-cap proposal commits. >= 1.
-   *  Absent → defaults to 1 ("one approval is enough", decided 2026-10-14). */
+   *  Absent → defaults to 1 ("one approval is enough"). */
   approvals?: number;
   caps?: Record<string, CapConfig>;
 }
@@ -407,7 +405,7 @@ export function checkCaps(
  * Fields the team caps on a `enforcedBy: "gatekeeper"` field (always hard —
  * see `effectiveCapKind`) that `requestedBounds` does not even mention.
  *
- * Decision (TR5, task brief): REFUSE rather than silently fill in the team's
+ * Decision: REFUSE rather than silently fill in the team's
  * cap value as a default. The alternative — the AS filling the gap — would
  * sign a bound value the owner never actually chose; a clear refusal naming
  * the field and the required value is the honest option and lets the owner

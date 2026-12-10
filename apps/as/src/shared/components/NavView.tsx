@@ -6,7 +6,7 @@ import { ShareButton } from './ShareButton';
 import { t, type Lang } from '../i18n';
 
 /**
- * Presentational nav — split-plan §3. `Nav` (AS) resolves `hasSession` /
+ * Presentational nav. `Nav` (AS) resolves `hasSession` /
  * `firstName` via the session store; `WebNav` (web) only checks cookie
  * presence and always passes `firstName={null}`. Both call this with the
  * resolved `brand` label.

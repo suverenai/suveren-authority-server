@@ -1,13 +1,13 @@
 /**
  * POST /api/proposals/[id]/reject — per-action rejection for above-cap proposals.
  *
- * Phase 6: Any required approver (in pendingApprovers) may reject. Rejection:
+ * Any required approver (in pendingApprovers) may reject. Rejection:
  *   1. Sets status to 'rejected'.
  *   2. Records approverRejectedBy (userId, optional reason, at, outcome, note?).
  *   3. Voids any prior approvals (records their receiptIds in the rejection receipt).
  *   4. Issues a signed rejection receipt.
  *
- * RJ1 (2026-10-11, docs/work-plan.md "Reject or ask for a change"): body is
+ * body is
  * `{ outcome?: 'rejected' | 'change_needed' | 'replaced', note?: string }`,
  * validated by `lib/proposal-outcome.ts` (outcome defaults to `rejected`;
  * `note` required 1-500 chars only with `change_needed`). The legacy
@@ -16,11 +16,11 @@
  * shapes are mutually exclusive, not merged, so a body combining `reason`
  * with `outcome`/`note` is a 400.
  *
- * PE1 (temp/briefs/pe1-encryption-brief.md): `note` may instead be sent as
+ * `note` may instead be sent as
  * `note_encrypted: { ciphertext, keys }` (G5); `content_hash`, when sent,
  * must match what is stored (409 CONTENT_MISMATCH).
  *
- * AU10 phase B (doc/au10-request-context.md §8.4): optional `shown_hash`
+ * Optional `shown_hash`
  * (`sha256:<64 hex>`) — the fingerprint of what the approval card rendered,
  * recorded on the proposal (never compared to anything). Malformed →
  * 400 MALFORMED_SHOWN_HASH. Omitted → unchanged (older gateway).
@@ -152,12 +152,12 @@ export async function POST(
     if (v08 && (await deciderLeftGroup(meta.groupId, auth.userId))) {
       return errorResponse(403, { code: 'DECIDER_INVALID', message: 'You are no longer an active member of this group, so you can no longer decide on its proposals.' });
     }
-    // DEC-35: after a new root DID a team member decides nothing until the team admin confirms them again.
+    // After a new root DID a team member decides nothing until the team admin confirms them again.
     if (meta.groupId && (await awaitingReconfirmation(meta.groupId, auth.userId))) {
       return errorResponse(403, { code: 'APPROVER_RECONFIRMATION_REQUIRED', message: RECONFIRMATION_MESSAGE });
     }
 
-    // Device keys (plan 4.2): a device-signed decision, verified here and stored in
+    // Device keys: a device-signed decision, verified here and stored in
     // the same transaction as the state change; flag off or a legacy caller without one: nothing.
     let deviceDecision: VerifiedDeviceDecision | null = null;
     try {

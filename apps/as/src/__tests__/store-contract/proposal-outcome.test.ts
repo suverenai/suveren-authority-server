@@ -1,6 +1,5 @@
 /**
- * RJ1 — "Reject or ask for a change" (docs/work-plan.md, Added 2026-10-11).
- * Contract: temp/briefs/rj-reject-brief.md "Contract → AS".
+ * "Reject or ask for a change".
  *
  * A reject on either route (`/resolve` domain flow, `/reject` above-cap
  * approver flow) now carries an `outcome` (`rejected` | `change_needed` |

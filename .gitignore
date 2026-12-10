@@ -1,7 +1,7 @@
 # None of these patterns have a leading `/`, which in gitignore syntax means
 # each matches at every directory depth (apps/as/.next, apps/as/dist,
 # …), not just the repo root — verified after the workspace split
-# (split-plan Commit B). Don't anchor them to fix a "wrong" match; that would
+# Don't anchor them to fix a "wrong" match; that would
 # un-ignore the per-workspace copies.
 node_modules/
 dist/

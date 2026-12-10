@@ -6,8 +6,7 @@
  * declared no amount at all. `requiredFor` makes that absence (or a
  * non-numeric value) a refusal for the listed action types, named in
  * content/0.7/review.md → "Per-transaction bounds must be able to require
- * their value" and suveren-as/docs/work-plan.md → "Missing value passes a
- * per-transaction bound".
+ * their value" (a missing value used to pass a per-transaction bound).
  *
  * Mirrors the structure of receipt-action-type.test.ts (seed → ticketBody →
  * assert on the real route), not a reimplementation of checkBound.

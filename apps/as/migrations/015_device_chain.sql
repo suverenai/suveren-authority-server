@@ -1,4 +1,4 @@
--- 015_device_chain.sql — device keys, steps 3 and 4 (device list and sign-in by device key).
+-- 015_device_chain.sql — device keys: device list and sign-in by device key.
 --
 -- Everything here is additive: no existing column changes meaning, no existing
 -- row is touched. Accounts on today's mechanism (account key, user_pubkeys)
@@ -34,14 +34,14 @@ create table devices (
   read_pub      text not null,
   kind          text not null,      -- 'gateway' | 'approve-app'
   label         text not null,
-  "check"       jsonb,              -- the check key (DEC-47), null when none
+  "check"       jsonb,              -- the check key, null when none
   added_seq     int not null,
   removed_seq   int,
   last_seen_at  bigint
 );
 create index devices_user_idx on devices (user_id);
 
--- Single-use sign-in nonces (4.1): issued for one key_id, valid 60 seconds.
+-- Single-use sign-in nonces: issued for one key_id, valid 60 seconds.
 create table device_challenges (
   nonce       text primary key,
   key_id      text not null,

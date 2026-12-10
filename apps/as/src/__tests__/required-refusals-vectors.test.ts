@@ -20,7 +20,7 @@
  *
  * `fail_closed_situations` describes Gatekeeper/Executor runtime behaviour
  * (network reachability, local archive writes, tool-manifest loading) this
- * AS has no state for at all — out of scope here by design (Phase 2, the
+ * AS has no state for at all — out of scope here by design (the
  * gateway's own table), not DECIDED_ELSEWHERE or DRIVEN.
  */
 import { describe, it, expect } from 'vitest';

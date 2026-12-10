@@ -6,8 +6,7 @@ import { requireDeviceCaller } from '@/lib/device-keys/device-route';
 import { approveRegistration } from '@/lib/device-keys/dashboard-passkeys';
 
 /**
- * POST /api/passkeys/register — step 3: a granting device approves a dashboard passkey (plan 6.4 point 3, 6.2;
- * DEC-20, DEC-47; step 17). A device session (a gateway or a phone) of the account; body
+ * POST /api/passkeys/register — step 3: a granting device approves a dashboard passkey. A device session (a gateway or a phone) of the account; body
  * `{ register, sig, check }` with `register` = `suveren-passkey-register` { typ, v, root_did, key_id, chain_seq,
  * chain_head, request_id, cred_id, rp_id, issued_at }, signed by the session's device key, with its check over the
  * object hash. The unlock password is never accepted; an email link never registers one. 201 `{ registered: true,

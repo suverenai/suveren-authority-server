@@ -5,7 +5,7 @@ import { deviceErrorResponse, refuse } from '@/lib/device-keys/errors';
 import { emailLinkSessionUser, issueEnrolmentCode } from '@/lib/device-keys/enrolment';
 
 /**
- * POST /api/enrolment-codes — a one-time code for `genesis` (device-keys plan 6.2).
+ * POST /api/enrolment-codes — a one-time code for `genesis`.
  * Only for a dashboard session opened from an email link, and only while the
  * account has no device chain. See lib/device-keys/enrolment.ts.
  *

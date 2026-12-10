@@ -7,7 +7,7 @@ import { stageHandoff, RECOVERY_LIMIT_PER_CALLER, RECOVERY_WINDOW_SECONDS } from
 
 /**
  * POST /api/devices/recovery/handoffs — a gateway stages a root-signed entry (`reset` or
- * `rotate-root`) and the PKCE challenge (device-keys plan 10; gateway contract). No session: the
+ * `rotate-root`) and the PKCE challenge. No session: the
  * entry carries its own proof. Body `{ entry, code_challenge, port, state_hash }`: the loopback port
  * and the hash of the state are fixed HERE, like an OAuth redirect_uri. The entry is verified against
  * the current head exactly as `POST /api/devices/chain` would, NOTHING is appended; it is stored,

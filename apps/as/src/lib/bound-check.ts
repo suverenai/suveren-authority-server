@@ -42,7 +42,7 @@ export interface BoundCheckState {
   /** The mandate is a v0.8 one — the v0.8 rules apply (Ticket Issuance, stage 7). */
   v08?: boolean;
   /** Checking an above_cap_caps entry: under v0.8 an ABSENT capped value is
-   * above the cap (decided 2026-10-30), never a skip. */
+   * above the cap, never a skip. */
   asCap?: boolean;
 }
 

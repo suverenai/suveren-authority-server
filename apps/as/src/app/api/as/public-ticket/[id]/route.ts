@@ -6,8 +6,8 @@ import { rateLimit, callerKey, PUBLIC_RECEIPT_LIMIT, PUBLIC_RECEIPT_WINDOW_SECON
  * GET /api/as/public-ticket/:id — public, unauthenticated lookup of a single
  * ticket, returning a REDACTED projection with the signature re-verified
  * server-side (v0.7; moved from /api/as/public-receipt/:id, which now 308s
- * here -- see Group B in the Phase 1 report: existing public links must keep
- * working, so this is a redirect, not a 410). Backs the /t/:id verify page
+ * here -- existing public links must keep working, so this is a redirect,
+ * not a 410). Backs the /t/:id verify page
  * and lets anyone holding a "Verified by Suveren" link confirm the action
  * was genuinely authorized.
  *

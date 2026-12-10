@@ -1,21 +1,20 @@
 /**
- * Active Workspace — WS1/WS2 (work-plan "Added 2026-10-11 — an account is
- * Personal OR in one team").
+ * Active Workspace — an account is Personal OR in one team.
  *
  * An account's active workspace is its active team if it has one, else its
  * own Personal group. Two things key off this:
  *
- *   - Decision 4, "Personal paused": while an account has an active team,
+ *   - "Personal paused": while an account has an active team,
  *     no NEW mandate/proposal/ticket may be created against its OWN
  *     Personal group. `personalPausedError` is that check — call it with
  *     the group an action targets, from every create path (mandate, ticket,
  *     proposal creation).
- *   - Decision 6 (WS2), "a gateway only reaches the active workspace": every
+ *   - "A gateway only reaches the active workspace": every
  *     route a gateway uses to LIST mandates/proposals/tickets filters to
  *     `getActiveWorkspace(userId).group.id`. Browser/history views are
- *     explicitly exempted by the brief and do not call this.
+ *     explicitly exempted and do not call this.
  *
- * Both are read-only, defence-in-depth checks: decision 3 already revokes/
+ * Both are read-only, defence-in-depth checks: joining a team already revokes/
  * rejects a Personal workspace's authorities and proposals the moment an
  * account moves into a team (see member-side-effects.ts), so in the steady
  * state there is nothing live left to filter or refuse. These exist for the
@@ -59,7 +58,7 @@ export interface PersonalPausedError {
 }
 
 /**
- * Decision 4: while in an active team, the account's OWN Personal workspace
+ * While in an active team, the account's OWN Personal workspace
  * is paused. Returns the refusal when `targetGroup` IS the caller's own
  * Personal group AND the caller currently has an active team; `null`
  * otherwise — including when `targetGroup` belongs to someone else or to a
@@ -98,7 +97,7 @@ export interface PersonalEndingSummary {
 }
 
 /**
- * What decision 3 would end if `userId` joined/created a team right now:
+ * What joining would end if `userId` joined/created a team right now:
  * every live (unrevoked) mandate under their OWN Personal group, and the
  * count of still-pending proposals riding on those mandates. Read-only — no
  * state change. Backs both preview endpoints (`GET /api/groups/join/preview`,

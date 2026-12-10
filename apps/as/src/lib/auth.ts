@@ -68,7 +68,7 @@ export async function resolveAuth(request: NextRequest): Promise<AuthResult | nu
     }
   }
 
-  // 3. Device session (device-keys plan 6.2): `Authorization: Bearer`, only
+  // 3. Device session: `Authorization: Bearer`, only
   // while SUVEREN_DEVICE_KEYS=on. With the flag off this branch is not reached
   // and the function behaves exactly as before. A cookie or API key that
   // authenticated has already returned above, so a request carrying both is
@@ -114,11 +114,11 @@ export async function requireAuth(request: NextRequest): Promise<AuthResult> {
 }
 
 /**
- * Device keys (plan 6.4 point 4, DEC-15; step 17): an email-link session alone changes nothing. With the switch on,
+ * Device keys: an email-link session alone changes nothing. With the switch on,
  * a write (anything but GET/HEAD) from an email-link dashboard session of an account WITH a device chain is refused
  * (`EMAIL_LINK_READ_ONLY`). Accounts without a chain, and the switch off, are unchanged. Gateways never hold an
  * email-link session (only /api/auth/welcome and /api/auth/verify-email open one), so no gateway call changes. The
- * three DEC-33 exceptions (enrolment code, identity reset, recovery) check their email-link session themselves and
+ * three exceptions (enrolment code, identity reset, recovery) check their email-link session themselves and
  * never pass through here.
  */
 export async function refuseEmailLinkWrite(auth: Pick<AuthResult, 'authMode' | 'sessionKind' | 'userId'>, method: string): Promise<void> {
@@ -142,28 +142,28 @@ export class AuthError extends Error {
 /**
  * What a phone session (`approve-app`) may do: read proposals, and approve,
  * reject, resolve or withdraw one, and pass a proposal's content key on to another device of the same person (`wraps`,
- * device keys step 8; the route itself refuses a wrap for anyone else's device). Everything else is refused (default deny):
+ * device keys; the route itself refuses a wrap for anyone else's device). Everything else is refused (default deny):
  * a phone never submits, creates or revokes a mandate, changes a key, or
  * reads anything beyond proposals, one authorization by id (`GET /api/mandates`), its own person's authorizations
- * (`GET /api/mandates/mine`, device keys on), the pairing mailbox (stage D1: `/api/devices/pairings`, exactly those)
- * a computer's change requests (stage D3: `/api/devices/confirmations`, read and answer), and, for the shared pages, its own
+ * (`GET /api/mandates/mine`, device keys on), the pairing mailbox (`/api/devices/pairings`, exactly those)
+ * a computer's change requests (`/api/devices/confirmations`, read and answer), and, for the shared pages, its own
  * tickets (`/api/tickets/mine`) and one of its own authorizations' summary (`/api/authorizations/:id`).
  * Gateway sessions are not limited here.
  */
 export function approveAppMayCall(method: string, pathname: string): boolean {
   if (method === 'GET') {
-    // The pairing mailbox (4.3): the id is the capability; a phone that admits a computer polls it.
+    // The pairing mailbox: the id is the capability; a phone that admits a computer polls it.
     return /^\/api\/proposals(\/[^/]+)?\/?$/.test(pathname)
       || /^\/api\/devices\/pairings\/[^/]+\/?$/.test(pathname)
-      // A computer's change request waiting for this phone (plan 7, phone path).
+      // A computer's change request waiting for this phone.
       || /^\/api\/devices\/confirmations(\/[^/]+)?\/?$/.test(pathname)
       // One authorization by id (`?authorization_id=`), already limited to the caller's own person by getAuthorizationForCaller.
       // Not the sub-routes (`pending`, `:id/body`, ...).
       || /^\/api\/mandates\/?$/.test(pathname)
       // The caller's OWN authorizations (the list the gateway reads), so the phone can end one of its person's mandates
-      // (step 14 / D3, mockup B2). The route lists only the caller's own (getUserAuthorizationIds); device keys on only.
+      // The route lists only the caller's own (getUserAuthorizationIds); device keys on only.
       || (deviceKeysEnabled() && /^\/api\/mandates\/mine\/?$/.test(pathname))
-      // The shared pages (one UI for all devices, owner's decision 2026-12-01), read-only and each limited to the caller by its
+      // The shared pages (one UI for all devices), read-only and each limited to the caller by its
       // route: the caller's own tickets; one authorization's summary and usage (its creator or an active member of its group
       // only). Not the sub-routes (`/api/authorizations/:id/intent`, `/revoke`, ...).
       || /^\/api\/tickets\/mine\/?$/.test(pathname)
@@ -171,10 +171,10 @@ export function approveAppMayCall(method: string, pathname: string): boolean {
   }
   if (method === 'POST') {
     return /^\/api\/proposals\/[^/]+\/(approve|reject|resolve|withdraw|wraps)\/?$/.test(pathname)
-      // Pairing (4.3): open a mailbox as the admitting phone, send a message, store a joining phone's passkey.
+      // Pairing: open a mailbox as the admitting phone, send a message, store a joining phone's passkey.
       || /^\/api\/devices\/pairings\/?$/.test(pathname)
       || /^\/api\/devices\/pairings\/[^/]+\/(messages|passkey)\/?$/.test(pathname)
-      // The phone's signed answer to a computer's change request (plan 7, phone path).
+      // The phone's signed answer to a computer's change request.
       || /^\/api\/devices\/confirmations\/[^/]+\/answer\/?$/.test(pathname);
   }
   return false;
@@ -193,7 +193,7 @@ export function authErrorResponse(error: AuthError): NextResponse {
 
 /**
  * The answer of the routes that turn every AuthError into a 401: still 401, with the same body, except the
- * email-link refusal of step 17 (`403 EMAIL_LINK_READ_ONLY`, switch on only), so no other caller's status changes.
+ * email-link refusal (`403 EMAIL_LINK_READ_ONLY`, switch on only), so no other caller's status changes.
  */
 export function authErrorOr401(error: AuthError, message?: string): NextResponse {
   return error.code === 'EMAIL_LINK_READ_ONLY' ? authErrorResponse(error) : unauthorizedResponse(message);

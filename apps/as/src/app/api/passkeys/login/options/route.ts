@@ -7,7 +7,7 @@ import { loginOptions } from '@/lib/device-keys/dashboard-passkeys';
 
 /**
  * POST /api/passkeys/login/options — a single-use challenge (2 minutes) for dashboard sign-in by passkey
- * (plan 6.4; step 17). No session. 200 `{ challenge, rpId, userVerification, timeout, expires_at }`. At most
+ * No session. 200 `{ challenge, rpId, userVerification, timeout, expires_at }`. At most
  * LIMIT per caller address and minute (each answer stores a row): 429 TOO_MANY_REQUESTS. Flag off: 404.
  */
 export const dynamic = 'force-dynamic';

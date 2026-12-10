@@ -1,9 +1,8 @@
 /**
- * Change confirmations: a computer's change to a connector login, confirmed on the person's phone (device-keys plan
- * section 7 "new confirmation for sensitive changes", phone path; 6.1, 6.2, 20.4, 20.13; DEC-29 as revised by DEC-44 and
- * DEC-47; stage D3).
+ * Change confirmations: a computer's change to a connector login, confirmed on the person's phone (a new
+ * confirmation for sensitive changes, phone path).
  *
- * The Authority Server CARRIES the request and the answer; it never reads the change. Under DEC-47 the phone path exists
+ * The Authority Server CARRIES the request and the answer; it never reads the change. The phone path exists
  * only for a computer without its own check key; the gateway decides that, the AS cannot see it.
  *
  *   post     a GATEWAY session sends `{ request_id, envelope, sender_sig, ciphertext, device_keys }`. The envelope is the
@@ -17,9 +16,9 @@
  *            with its WebAuthn check over the confirmation's hash for an `allow` (a `deny` needs none: it changes nothing).
  *            The AS checks it names this request, this gateway and the calling phone, and verifies the signature and the
  *            check against the phone's keys as stored (the chain the AS verified). The first answer wins (409 after).
- *   fetch    the SENDING gateway reads the answer and verifies it again against its OWN verified chain (plan 7: "The
+ *   fetch    the SENDING gateway reads the answer and verifies it again against its OWN verified chain ("The
  *            gateway fetches the answer and accepts it only if key_id is an active granting device in its own verified
- *            chain and the head check of 3.3 rule 3 passes"). The AS's checks here only keep garbage out.
+ *            chain and the head check passes"). The AS's checks here only keep garbage out.
  *   withdraw the sending gateway deletes its request (the person cancelled on the computer).
  *
  * Nothing here logs a body, a key, a wrap or a ciphertext.
@@ -29,7 +28,7 @@ import { b64uBytes, objectHash, signedBytes, verifyCheck, verifyEd25519, type Ch
 import { getDb } from '../db';
 import { refuse } from './errors';
 
-/** 15 minutes: plan 20.13, "until notifications ship ... a change request lives 15 minutes instead of 300 seconds". */
+/** 15 minutes: "until notifications ship ... a change request lives 15 minutes instead of 300 seconds". */
 export const REQUEST_TTL_SECONDS = 15 * 60;
 export const MAX_OPEN_PER_PERSON = 5;
 /** What a route reads of a request body before parsing. */

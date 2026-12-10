@@ -1,6 +1,5 @@
 /**
- * Device keys, build step 13 (AS side): mandate grants, sealed bodies and receipts (plan 4.4, 6.2, 20.3,
- * 20.19, 20.20), through the real routes against a real Postgres. Grants are built independently of the
+ * Device keys: mandate grants, sealed bodies and receipts, through the real routes against a real Postgres. Grants are built independently of the
  * AS code: the members of the mandate are written out by hand here, signed with real device keys and real
  * platform checks, and the AS verifies them with hap-core.
  */

@@ -1,5 +1,5 @@
 /**
- * Tests for Phase 1 singleton-team enforcement and soft-leave flow.
+ * Tests for singleton-team enforcement and soft-leave flow.
  * Uses the store functions directly (no HTTP layer).
  */
 

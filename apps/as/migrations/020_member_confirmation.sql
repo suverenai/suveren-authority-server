@@ -1,4 +1,4 @@
--- 020_member_confirmation.sql — Suveren support confirms a team admin's new root DID (DEC-62, C).
+-- 020_member_confirmation.sql — Suveren support confirms a team admin's new root DID.
 -- Two steps by two different staff admins, as for the override of a new root DID. Additive.
 --
 -- A team admin who replaced their own root DID is normally re-confirmed by the NEW admin after the

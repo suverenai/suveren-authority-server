@@ -9,7 +9,7 @@
  * test suite) must reconstruct BYTE-IDENTICAL input or verification fails
  * for every genuine v0.7 ticket -- this duplicated three times independently
  * is exactly how the idempotencyKey field went missing from one of them
- * during the v0.7 rewrite (see Phase 1 report).
+ * during the v0.7 rewrite.
  *
  * Pre-v0.7 tickets (no `mandateId`) were signed over the WHOLE object minus
  * `signature` -- returns the input unchanged (minus nothing extra to strip)

@@ -24,7 +24,7 @@ export const dynamic = 'force-dynamic';
  *   200 { group, membership, pendingRequest }  — caller has an active team
  *   200 { group: null, membership: null, pendingRequest }  — no active team (personal mode)
  *
- * `pendingRequest` (WS0, work-plan "Added 2026-10-11"): the caller's own
+ * `pendingRequest`: the caller's own
  * pending join request, if any — `{ groupId, groupName, requestedAt } | null`.
  * A pending request and an active team membership are mutually exclusive
  * (POST /api/groups/join refuses to create one while the other exists), but

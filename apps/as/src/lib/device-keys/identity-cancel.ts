@@ -1,8 +1,8 @@
 /**
  * NOTE: the reset stays closed in production; one of the reasons is STAFF_STEPS_STRONG_AUTH below. See that constant.
  *
- * The signed cancel of a request for a new root DID (device-keys plan 6.2, DEC-33: any
- * active device of the old chain; DEC-47: with the device's check when it has one).
+ * The signed cancel of a request for a new root DID (any
+ * active device of the old chain; with the device's check when it has one).
  *
  * The object and its verification are hap-core's (`suveren-identity-cancel`, 0.15.0,
  * experimental): `{ cancel, sig, check? }`, bound to this Authority Server (`aud`), the
@@ -31,7 +31,7 @@ export async function verifyIdentityCancel(
 }
 
 /**
- * Is "a new root DID without the recovery code" offered at all? FAIL CLOSED (review of step 16, HIGH 2).
+ * Is "a new root DID without the recovery code" offered at all? FAIL CLOSED (a review finding).
  *
  * Without a way for the person's devices to notice a pending request and to cancel it,
  * anyone who reads the person's email could take the identity over within 72 hours, silently.

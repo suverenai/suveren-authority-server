@@ -6,7 +6,7 @@
  * returns pages of receipts (newest first) plus a `nextBefore` cursor for
  * "Load older".
  *
- * Postgres move (work-plan step 3): paging is keyset pagination on
+ * Postgres move: paging is keyset pagination on
  * `("timestamp", id)` — a total order, since `id` is unique — WHILE real rows
  * remain. The old day-bucketed window walk had a real gap: a single day (or
  * 30-day window) holding more receipts than the page `limit` was silently

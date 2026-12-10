@@ -1,5 +1,5 @@
 /**
- * Schema guard + migration list (self-hosted start, step 4): real Postgres, a database of its own per test file.
+ * Schema guard + migration list (self-hosted start): real Postgres, a database of its own per test file.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { Pool } from 'pg';

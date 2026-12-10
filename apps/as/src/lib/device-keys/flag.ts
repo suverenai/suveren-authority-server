@@ -1,8 +1,7 @@
 /**
  * Device keys are off unless SUVEREN_DEVICE_KEYS=on.
  *
- * Merging to main deploys to suveren.ai. Until switch day (device-keys plan,
- * section 9, DEC-52) the live account must not be able to create a device
+ * Merging to main deploys to suveren.ai. Until switch day the live account must not be able to create a device
  * chain by accident: genesis changes users.did, and the live gateway, which
  * still signs in with the account key, would then meet DID_MISMATCH. With the
  * flag off every device-key route answers 404 and nothing else changes.
@@ -22,7 +21,7 @@ export function deviceKeysOff(): NextResponse {
 }
 
 /**
- * Per-account API key retirement (temp/api-key-retire-plan.md). Effective only with SUVEREN_DEVICE_KEYS=on AND
+ * Per-account API key retirement. Effective only with SUVEREN_DEVICE_KEYS=on AND
  * SUVEREN_API_KEY_RETIRE=on. Off: every route and answer is exactly as before. Read per request.
  */
 export function apiKeyRetireEnabled(): boolean {

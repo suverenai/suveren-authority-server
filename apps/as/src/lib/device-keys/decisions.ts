@@ -1,11 +1,11 @@
 /**
- * Device-signed decisions (device-keys plan 4.2, DEC-47; build step 12, AS side).
+ * Device-signed decisions.
  *
  * A decision is `{ decision, sig }` (hap-core `verifyDecision`) that a device of
  * the approver signed over one proposal. The approve, reject, resolve and
  * withdraw routes accept it as `device_decision`.
  *
- * Rules, in the strictest reading 4.2 supports:
+ * Rules, in the strictest reading the design supports:
  * - Flag off: the field is ignored and every route answers as before.
  * - A device session MUST send it (`DEVICE_DECISION_REQUIRED`), and the signing
  *   key must be the key of the session (`DEVICE_MISMATCH`).
@@ -13,7 +13,7 @@
  *   chain; on an account with one (users.root_did set) it is required too. If a
  *   legacy caller sends one, it is verified the same way and a bad one is refused.
  * - Verified against the approver's verified chain at the AS's head: signature,
- *   key active, root DID, named head (3.3 rule 3), and proposal_id, mandate_id,
+ *   key active, root DID, named head, and proposal_id, mandate_id,
  *   action, action_type and proposal_content_hash equal the proposal's. The
  *   decision kind must be the one the route performs.
  * - `(user, nonce)` is used once (DECISION_NONCE_REUSED).
@@ -92,8 +92,8 @@ export async function verifyDeviceDecisionFor(args: {
     if (auth.authMode === 'device') {
       refuse(400, 'DEVICE_DECISION_REQUIRED', 'a device session must send device_decision: { decision, sig }');
     }
-    // An account with a device chain decides with a device signature only (plan 23.1
-    // rule 2: an account is never on both). A cookie or API key alone does not decide.
+    // An account with a device chain decides with a device signature only
+    // (an account is never on both). A cookie or API key alone does not decide.
     const { rows: chainRows } = await sql<{ root_did: string | null }>`select root_did from users where id = ${auth.userId}`.execute(getDb());
     if (chainRows[0]?.root_did) {
       refuse(400, 'DEVICE_DECISION_REQUIRED', 'this account has a device chain; a decision needs a device signature');
@@ -236,7 +236,7 @@ export async function withDeviceDecisions<T extends { id: string }>(auth: AuthRe
     `.execute(getDb());
     for (const r of rows) types[r.id] = r.action_type;
   }
-  // Step 8 (plan 5): the caller's OWN wrap (never the others') and the card context, inside `content`.
+  // The caller's OWN wrap (never the others') and the card context, inside `content`.
   const wraps = await wrapsOf(ids);
   return proposals.map((p) => {
     const w = wraps.get(p.id);

@@ -3,7 +3,7 @@
  * fingerprint, shared by the proposals store, the create/decision routes,
  * and the ticket route's content-match check.
  *
- * PE1 (temp/briefs/pe1-encryption-brief.md, decisions 1-5): the Authority
+ * the Authority
  * Server must never read what an action contains. `toolArgs` (including any
  * `_imagePreview` inside it) is encrypted end-to-end by the gateway before it
  * reaches here — this file only checks the SHAPE and SIZE of the ciphertext
@@ -24,7 +24,7 @@ import { createHash } from 'crypto';
 import { canonicalize } from '@humanagencyp/hap-core';
 import type { StructuredError } from './error-envelope';
 
-/** Phase 1's one construction (decision 2) — device keys/master key are phase 2. */
+/** The one construction in use; device keys and a master key are not part of it. */
 export const PROPOSAL_CONTENT_ALG = 'HPKE-X25519-HKDF-SHA256-AES256GCM' as const;
 export const PROPOSAL_CONTENT_VERSION = 1 as const;
 
@@ -324,7 +324,7 @@ export function contentHashMismatch(
 export type ShownHashResult = { ok: true; shownHash: string | undefined } | { ok: false; error: StructuredError };
 
 /**
- * AU10 phase B (doc/au10-request-context.md §8.4): `shown_hash` is an
+ * `shown_hash` is an
  * OPTIONAL fingerprint of exactly what the approval card rendered (AU8 +
  * AU10 data, read time), computed by the gateway — JSON -> JCS -> sha256 —
  * from the local snapshot it keeps. Unlike `content_hash`, it is never

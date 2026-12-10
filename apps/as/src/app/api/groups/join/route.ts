@@ -28,8 +28,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 /**
- * POST /api/groups/join — WS0 (work-plan "Added 2026-10-11 — an account is
- * Personal OR in one team"). Entering an invite code no longer makes the
+ * POST /api/groups/join — an account is Personal OR in one team. Entering an invite code no longer makes the
  * caller a member: it creates a PENDING REQUEST. The group admin confirms
  * (-> membership + decision-3 side effects, see
  * api/groups/[id]/requests/[userId]/route.ts) or declines it. Until
@@ -64,7 +63,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid or expired invite code' }, { status: 404 });
     }
 
-    // Phase 1 carry-over: a member previously disabled from THIS team cannot
+    // Carried over: a member previously disabled from THIS team cannot
     // request to rejoin — they need the admin to reactivate them directly.
     if (!targetGroup.isPersonal) {
       const existingMember = await getGroupMember(targetGroupId, auth.userId);
@@ -76,7 +75,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Decision 1: singleton-team invariant.
+    // One team at a time (singleton-team invariant).
     const activeMembership = await getActiveTeamMembership(auth.userId);
     if (activeMembership) {
       return NextResponse.json(
@@ -98,7 +97,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Device keys (DEC-73, DEC-61 item 6): a team switches stage as a whole, and the request carries the
+    // Device keys: a team switches stage as a whole, and the request carries the
     // requester's root DID and sign-up name for the admin's screen. Flag off: nothing changes.
     let rootDid: string | null = null;
     if (deviceKeysEnabled() && !targetGroup.isPersonal) {

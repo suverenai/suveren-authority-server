@@ -6,8 +6,8 @@
 -- AS to refuse a mandate request whose (owner_did, nonce) pair it has
 -- already signed, with MALFORMED_MANDATE. This table is the AS-side replay
 -- store that check needs — additive only, no existing table or column is
--- touched (CLAUDE.md: "do NOT rename tables/columns" / "never delete
--- history").
+-- touched (tables and columns are never renamed and history is never
+-- deleted).
 --
 -- No expiry: a nonce is claimed forever once signed, matching the spec's
 -- framing ("the AS has already signed" — not "signed recently").

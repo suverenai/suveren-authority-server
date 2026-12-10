@@ -1,5 +1,5 @@
 /**
- * Teams, DEC-73 step 5 (design 20.21.3 re-sign rule, 20.21.5 "Change of admin" and "A new identity", 20.21.8; AS side).
+ * Teams: change of admin, a member's new identity and re-signing the member list (AS side).
  * Behind SUVEREN_DEVICE_KEYS=on. Builds on team-trust.ts; same rule: the AS verifies with hap-core so that garbage does
  * not fill the tables, carries, and NEVER vouches (every gateway verifies again against chains it holds itself).
  *
@@ -7,8 +7,8 @@
  *   her device and the new admin), `submitHandoverList` (the new admin builds and signs the list), `completeHandover` (the old
  *   admin adds her signature; stored with `groups.created_by` by `storeHandoverList`).
  *   The one-shot route `groups/:id/admin-transfer` with both signatures stays.
- * - Deferred (DEC-82), NOT built: the take-over by a member when the admin took a new identity (needs the two-person support confirmation first).
- * - `storeReplacementList`: a member took a new identity (DEC-62/64): the same person under a new DID is a NEW join
+ * - Deferred, NOT built: the take-over by a member when the admin took a new identity (needs the two-person support confirmation first).
+ * - `storeReplacementList`: a member took a new identity: the same person under a new DID is a NEW join
  *   (new anchor, the admin typed the new code); one list version replaces the old DID by the new one.
  * - `storeResignList`: the same members again, signed by a device that stays, when the device that signed the head
  *   list is no longer active (20.21.3 re-sign rule).
@@ -176,8 +176,8 @@ export async function withdrawHandover(teamId: string, userId: string): Promise<
   await sql`delete from team_handover_proposals where team_id = ${teamId}`.execute(getDb());
 }
 
-// Deferred (DEC-82): a take-over by a member when the admin took a new identity. It changes `groups.created_by` (admission rights) and needs
-// the two-person support confirmation first (design 20.21.5); neither is built, and the code was removed (see git history of this file).
+// Deferred: a take-over by a member when the admin took a new identity. It changes `groups.created_by` (admission rights) and needs
+// the two-person support confirmation first; neither is built, and the code was removed (see git history of this file).
 
 // ─────────────────────────────────────────────────────────────────────────────
 // a member's new identity = a new join
@@ -196,7 +196,7 @@ async function retiredDidsOf(userId: string, db: Db = getDb()): Promise<string[]
  * Like a join: the new DID's account needs an anchor naming this admin and team (a new one: it was made after the new
  * identity; an anchor admits once), and an existing membership of this team. The old DID must be one the same account
  * gave up (`identity_resets`). No other change in the same version. `confirmed_root_did` becomes the new DID, the
- * re-confirmation (DEC-35) is lifted. Replaces `members/:userId/confirm-identity` for a team with a list.
+ * re-confirmation is lifted. Replaces `members/:userId/confirm-identity` for a team with a list.
  */
 export async function storeReplacementList(args: { teamId: string; adminUserId: string; env: { list: unknown; sigs: unknown } }): Promise<{ stored: StoredList; replaced: { old_did: string; new_did: string }[] }> {
   const group = await teamOf(args.teamId);

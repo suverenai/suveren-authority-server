@@ -220,7 +220,7 @@ export interface TicketOptions {
   idempotencyKey?: string | null;
   proposalId?: string;
   toolArgs?: Record<string, unknown>;
-  /** PE1 (temp/briefs/pe1-encryption-brief.md): the fingerprint of the
+  /** the fingerprint of the
    * content the gateway decrypted and is about to execute, sent instead of
    * (or alongside) `toolArgs` on a review-mode ticket request. */
   proposalContentHash?: string;
@@ -363,7 +363,7 @@ export async function getProposalRoute(actor: Actor, proposalId: string): Promis
   );
 }
 
-// ─── Workspace separation (WS0–WS2) ────────────────────────────────────────────
+// ─── Workspace separation ────────────────────────────────────────────
 
 /** GET /api/mandates/mine[?status=...] through the real route. */
 export async function listMine(actor: Actor, query = ''): Promise<RouteResult> {

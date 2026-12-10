@@ -1,6 +1,5 @@
 /**
- * AU10 phase B (doc/au10-request-context.md §8.4) — "a decision can bind
- * what was shown".
+ * "A decision can bind what was shown".
  *
  * Every proposal decision route (approve, resolve commit, resolve reject,
  * the above-cap reject route) accepts an optional `shown_hash`
@@ -113,7 +112,7 @@ async function reviewGrant() {
 /**
  * TR5 (content/0.7/review.md "Group roles…", rule 4): alice is both the
  * proposer AND, legitimately, one of the team's configured approvers (the
- * mockup's "Tom" case — a member who approves OTHERS' above-cap actions can
+ * the "Tom" case — a member who approves OTHERS' above-cap actions can
  * still have one of their own) — `pendingApprovers` names all three.
  * `approvals: 2` makes the set satisfiable ONLY by bob + carol, since
  * alice's own approve attempt is always refused regardless of membership.

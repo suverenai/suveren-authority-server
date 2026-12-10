@@ -10,9 +10,8 @@
 -- public-ticket projection) reconstruct the signed object FROM THE STORED
 -- ROW and re-verify the Ed25519 signature against it. A field that is part
 -- of the signed payload but absent from storage would make every future
--- re-verification of a NEW ticket fail -- so, per CLAUDE.md's "additive
--- only, new nullable column, numbered 005_..., and you must report it",
--- this migration is unavoidable (reported in the Phase 1 report).
+-- re-verification of a NEW ticket fail -- so this migration is unavoidable.
+-- It is additive only: new nullable columns.
 --
 -- Nullable: every ticket stored before this migration has none of these
 -- fields in its signed payload either (it was signed before v0.7), so NULL

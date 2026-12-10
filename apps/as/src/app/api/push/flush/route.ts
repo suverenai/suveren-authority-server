@@ -7,7 +7,7 @@ import { liveEventsEnabled, pruneLog } from '@/lib/live-events';
 
 /**
  * Sends the notifications held after a failed send (a push service answered 5xx/429 or was unreachable, twice) for
- * people under the hourly cap → 200 `{ sent }`. Every waiting proposal notifies at once (owner decision 2026-12-01),
+ * people under the hourly cap → 200 `{ sent }`. Every waiting proposal notifies at once,
  * so nothing is held for grouping any more; held ids otherwise go out with the person's next notification. No
  * scheduler calls this route (a cron wakes the database on every run): it is a manual, secret-protected route. A
  * submission never sends other people's held notifications.

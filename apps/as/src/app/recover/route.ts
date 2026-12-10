@@ -9,7 +9,7 @@ import { getDb } from '@/lib/db';
 
 /**
  * GET /recover?handoff&port&state — the page the gateway opens in the person's own browser
- * (device-keys plan 10; gateway contract, step 3). A GET only SHOWS: what the staged entry will do
+ * A GET only SHOWS: what the staged entry will do
  * (taken from the stored entry and the account's devices, never from the URL), the six-digit code
  * that tells the person the page and their gateway show the same entry (a consistency check, not a
  * security control), and a form that posts to /api/devices/recovery/authorize.

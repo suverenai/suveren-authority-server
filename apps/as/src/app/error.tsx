@@ -10,7 +10,7 @@ import { useEffect } from 'react';
  * enforcement path follows: fail closed, and say so.
  *
  * Plain `<a>`, not `next/link`, for "/" — that route lives in apps/web now
- * (split-plan Commit C), a different app/deployment.
+ * a different app/deployment.
  */
 export default function Error({
   error,

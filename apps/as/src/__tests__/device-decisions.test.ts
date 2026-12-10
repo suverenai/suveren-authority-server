@@ -1,6 +1,6 @@
 /**
- * Device keys, step 12 (AS side): a gateway's device session on the routes a
- * gateway uses, and device-signed decisions (plan 4.2, 6.2, 6.3, DEC-47).
+ * Device keys: a gateway's device session on the routes a
+ * gateway uses, and device-signed decisions.
  *
  * Real route handlers, real Postgres, a real device chain, real mandates and
  * proposals through the store-contract harness. Nothing is mocked.
@@ -9,7 +9,7 @@
  * Part 2: decisions on approve, reject, resolve, withdraw, and every refusal.
  * Part 3: what a device session reads (deviceDecisions) and what a cookie or
  *         API-key caller reads (today's body, byte for byte).
- * Part 4 (legacy bodies of every 6.3 route, byte for byte) is device-decisions-legacy-bodies.test.ts.
+ * Part 4 (legacy bodies of every proposal and ticket route, byte for byte) is device-decisions-legacy-bodies.test.ts.
  */
 import { describe, it, expect } from 'vitest';
 import { NextRequest } from 'next/server';
@@ -164,8 +164,8 @@ interface World {
 }
 
 /**
- * These worlds issue the mandate BEFORE the account gets a chain (so it is a legacy mandate, which step 13 refuses to
- * stand for a chain account: plan 4.4). The tests here are about decisions, not grants, so a proposal under that
+ * These worlds issue the mandate BEFORE the account gets a chain (so it is a legacy mandate, which the AS refuses to
+ * stand for a chain account). The tests here are about decisions, not grants, so a proposal under that
  * mandate is filed as a released gateway would have, before the chain; the decision routes run on the chain account.
  */
 async function proposeUnderLegacyMandate(...args: Parameters<typeof propose>) {
@@ -262,7 +262,7 @@ describe('device session on existing routes (lib/auth.ts third path)', () => {
       authorization_id: w.authId, profile_id: w.profile.id, tool: 'pay__charge', tool_args: { amount: 5 },
       execution_context: { amount: 5 }, pending_domains: ['owner'], actionType: 'charge',
     } }));
-    // The route is reached; the mandate predates the chain, so it stands on no grant (step 13, plan 4.4).
+    // The route is reached; the mandate predates the chain, so it stands on no grant.
     expect([res.status, await errCode(res)]).toEqual([403, 'MANDATE_GRANT_REQUIRED']);
   });
 

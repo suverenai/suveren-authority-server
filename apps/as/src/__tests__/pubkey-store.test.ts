@@ -1,5 +1,5 @@
 /**
- * Tests for Phase 1 pubkey-store:
+ * Tests for pubkey-store:
  *   - setPubkey / getPubkey / deletePubkey / getPubkeysForUsers
  */
 

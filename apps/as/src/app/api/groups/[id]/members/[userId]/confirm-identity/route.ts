@@ -9,7 +9,7 @@ import { teamHasList } from '@/lib/device-keys/team-trust';
 
 /**
  * POST /api/groups/:id/members/:userId/confirm-identity — the team admin confirms a member again
- * after the member took a new root DID (device-keys plan 10 step 6, DEC-35, DEC-62 A).
+ * after the member took a new root DID.
  * Body `{ identity_code }`: the member's identity code, compared out of band. A `browser` dashboard
  * session of the team admin only (not an email-link session, API key or device session); cross-site
  * refused. After the admin role was handed to another member (POST /api/groups/:id/admin-transfer),
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     if (typeof body.identity_code !== 'string' || body.identity_code.length === 0 || body.identity_code.length > 64) {
       refuse(400, 'MALFORMED', 'identity_code is required');
     }
-    // DEC-73: a team with a signed member list confirms a new identity as a new join (anchor + `POST teams/:id/members/replace`);
+    // A team with a signed member list confirms a new identity as a new join (anchor + `POST teams/:id/members/replace`);
     // the typed code of this route moved into the admin's gateway. A team without a list keeps this route.
     if (await teamHasList(params.id)) refuse(409, 'USE_MEMBER_LIST', 'this team uses the signed member list: a new identity joins again (compare codes, then the admin signs a replacement)');
     await confirmMemberRootDid(params.id, params.userId, adminUserId, body.identity_code);

@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
-    # apps/as has no in-memory fallback (work-plan step 3: Redis → Postgres) —
+    # apps/as has no in-memory fallback (the store moved from Redis to Postgres) —
     # every store, and therefore every AS unit test, needs a real Postgres.
     # src/test/global-setup.ts creates a throwaway database per run on this
     # admin connection and points SUVEREN_DB_URL at it.

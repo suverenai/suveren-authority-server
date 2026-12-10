@@ -1,4 +1,4 @@
-# Suveren Authority Server — self-hosted container (doc/self-hosted-as.md §6/§9).
+# Suveren Authority Server — self-hosted container.
 #
 # Builds apps/as, the only workspace in this repo. The RUNTIME image below
 # copies only `apps/as`'s standalone output plus its own public/ and

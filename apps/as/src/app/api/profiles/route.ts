@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
   try {
     const auth = await resolveAuth(request);
     if (!auth) return unauthorizedResponse();
-    // Device keys step 17 (DEC-15): an email-link session of a chain account only reads.
+    // Device keys: an email-link session of a chain account only reads.
     await refuseEmailLinkWrite(auth, request.method);
 
     const { profile } = await request.json();

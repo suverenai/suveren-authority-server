@@ -1,9 +1,9 @@
 /**
- * Refresh apps/as/bundled-profiles/ from a hap-profiles checkout (doc/
- * self-hosted-as.md §7 — profiles bundled into each release).
+ * Refresh apps/as/bundled-profiles/ from a hap-profiles checkout (profiles
+ * bundled into each release).
  *
  * Why committed, not generated at build/Docker time: this app's Docker build
- * (item 9) has no network access to GitHub and — once suveren-as is its own
+ * has no network access to GitHub and — once suveren-as is its own
  * repository, checked out on its own in CI or by a customer — no sibling
  * hap-profiles checkout either. A `prebuild` step that reads a sibling
  * directory would work on this machine today and break on literally every
@@ -22,7 +22,7 @@
  *
  * Default --source: ../../../hap-profiles relative to this repo's root
  * (i.e. a sibling checkout, the layout this AS's own development machine
- * already uses — see CLAUDE.md's repository map). Refuses (exit 1) if that
+ * already uses). Refuses (exit 1) if that
  * path has no index.json and none was given explicitly.
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
