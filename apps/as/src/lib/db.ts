@@ -20,6 +20,7 @@
 import { Pool, type PoolConfig, types as pgTypes } from 'pg';
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
 import fs from 'fs';
+import { isIP } from 'net';
 import path from 'path';
 
 // bigint (OID 20) columns in this schema are all unix timestamps (seconds or
@@ -37,6 +38,7 @@ function isLocalHost(hostname: string): boolean {
   // container is running on" — the same trust boundary as localhost, just
   // from inside a container reaching a service on its host (e.g. a local
   // Postgres for testing the image). Not a real production hostname.
+  // Hosted only: self-hosted uses isLoopbackOrSocket below.
   return (
     hostname === 'localhost' ||
     hostname === '127.0.0.1' ||
@@ -46,9 +48,41 @@ function isLocalHost(hostname: string): boolean {
 }
 
 /**
+ * Self-hosted: the only connections that run without TLS under `verify` are
+ * the ones that never leave this machine (or container): a loopback address
+ * or a Unix socket. Postgres refuses TLS on a Unix socket, so asking for it
+ * there could never work. host.docker.internal is NOT on this list: it is
+ * another machine's (or the Docker host's) network address, and an operator
+ * can point it anywhere (`extra_hosts`), so `verify` means TLS there too.
+ */
+function isLoopbackOrSocket(url: URL): boolean {
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return true;
+  // postgres://u@%2Fvar%2Frun%2Fpostgresql/db or postgres://u@/db?host=/var/run/postgresql
+  const socketHost = url.searchParams.get('host') ?? decodeURIComponent(host);
+  return host === '' || socketHost.startsWith('/');
+}
+
+/**
+ * The host name the certificate must be checked against. `pg` passes the host
+ * to TLS as `servername` only when it is a NAME (pg/lib/connection.js,
+ * upgradeToSSL); for an IP address it passes nothing, and Node then checks the
+ * certificate against "localhost" — so a certificate for the IP (an IP SAN)
+ * was always refused. Passing `host` makes Node check it against the IP. For a
+ * name nothing is added: the object stays exactly as before.
+ */
+function ipIdentity(url: URL): { host: string } | Record<string, never> {
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  return isIP(host) !== 0 ? { host } : {};
+}
+
+/**
  * SUVEREN_DB_TLS: `verify` (default) or `off`. `verify` is the behaviour the
  * hosted deployment has always had: a local host runs without TLS, every
- * other host must present a certificate that verifies. `off` is for a
+ * other host must present a certificate that verifies. Self-hosted, `verify`
+ * means TLS with a verified certificate for every host except loopback and a
+ * Unix socket (isLoopbackOrSocket) — against the CA file if one is given,
+ * otherwise against the system's CA roots. `off` is for a
  * Postgres on a private network the operator controls (e.g. a Compose
  * service named `db`): no TLS at all. Anything else is a start-up error.
  *
@@ -94,13 +128,15 @@ export function validateDbTlsSettings(): void {
 export function buildPoolConfig(connectionString: string): PoolConfig {
   const url = new URL(connectionString);
   const { mode, caFile } = dbTlsSettings();
-  const local = isLocalHost(url.hostname);
+  const selfHosted = process.env.SUVEREN_EDITION === 'self-hosted';
+  // Hosted keeps its rule unchanged. Self-hosted: `verify` means TLS for everything but loopback / a socket.
+  const local = selfHosted ? isLoopbackOrSocket(url) : isLocalHost(url.hostname);
   url.searchParams.delete('sslmode');
   // pg lets URL parameters override the `ssl` object below, so a self-hosted operator's `ssl=...`,
   // `sslrootcert=...` etc. would silently replace the TLS rules this function sets (SUVEREN_DB_TLS /
   // SUVEREN_DB_CA_FILE are the only way to choose them). Hosted keeps exactly its old behaviour:
   // only `sslmode` is removed (production's URL is ours, and `channel_binding` is never touched).
-  if (process.env.SUVEREN_EDITION === 'self-hosted') {
+  if (selfHosted) {
     for (const p of ['ssl', 'sslrootcert', 'sslcert', 'sslkey', 'sslnegotiation']) url.searchParams.delete(p);
   }
   let ssl: PoolConfig['ssl'];
@@ -108,9 +144,10 @@ export function buildPoolConfig(connectionString: string): PoolConfig {
     ssl = undefined;
   } else if (caFile) {
     // A company CA is an explicit request to verify, also for a local host.
-    ssl = { rejectUnauthorized: true, ca: readCaFile(caFile) };
+    ssl = { rejectUnauthorized: true, ca: readCaFile(caFile), ...ipIdentity(url) };
   } else {
-    ssl = local ? undefined : { rejectUnauthorized: true };
+    // No CA file: the system's CA roots (Node's default trust store).
+    ssl = local ? undefined : { rejectUnauthorized: true, ...ipIdentity(url) };
   }
   return {
     connectionString: url.toString(),
