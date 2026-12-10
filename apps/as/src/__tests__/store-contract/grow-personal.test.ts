@@ -158,7 +158,7 @@ describe('switch on: grow in place', () => {
     const grown = await createTeam(nia, 'Nia Team');
     await requestJoin(omar, grown.body.inviteCode);
     expect((await decideJoinRequest(nia, nia.group.id, omar.user.id, 'confirm')).status).toBe(200);
-    expect((await earlier(omar, nia.group.id)).body).toEqual({ notice: null, mandates: [] });
+    expect((await earlier(omar, nia.group.id)).body).toEqual({ role: 'member', notice: null, mandates: [] });
 
     await transferAdmin(nia.group.id, omar.user.id);
     const e = await earlier(omar, nia.group.id);

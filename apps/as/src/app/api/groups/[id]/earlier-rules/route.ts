@@ -11,9 +11,9 @@ export const dynamic = 'force-dynamic';
  * GET /api/groups/:id/earlier-rules — option B (lib/grow-personal.ts). Mandates of this team signed under earlier
  * rules: before the workspace became a team, or before admin changed hands. 404 while SUVEREN_GROW_PERSONAL is off.
  *
- * Admin: 200 { notice: { kind: 'grown'|'handover', since } | null, mandates: EarlierRulesMandate[] } — every member's.
+ * Admin: 200 { role: 'admin', notice: { kind: 'grown'|'handover', since } | null, mandates: EarlierRulesMandate[] } — every member's.
  *   `notice` is set while the latest change names the caller as admin and was not dismissed.
- * Member: 200 { notice: null, mandates } — only their own, and only those flagged `signAgain`.
+ * Member: 200 { role: 'member', notice: null, mandates } — only their own, and only those flagged `signAgain`.
  * Not an active member: 403.
  */
 export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
@@ -31,10 +31,10 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
       const notice = latest && latest.adminUserId === auth.userId && latest.dismissedAt === null
         ? { kind: latest.kind, since: latest.at }
         : null;
-      return NextResponse.json({ notice, mandates: await earlierRulesMandates(group.id) });
+      return NextResponse.json({ role: 'admin', notice, mandates: await earlierRulesMandates(group.id) });
     }
     const own = await earlierRulesMandates(group.id, auth.userId);
-    return NextResponse.json({ notice: null, mandates: own.filter((m) => m.signAgain) });
+    return NextResponse.json({ role: 'member', notice: null, mandates: own.filter((m) => m.signAgain) });
   } catch (error) {
     if (error instanceof AuthError) return authErrorOr401(error);
     console.error('[AS] earlier-rules error:', error);
