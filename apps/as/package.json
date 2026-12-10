@@ -2,6 +2,7 @@
   "name": "@suveren/as",
   "version": "0.3.0",
   "private": true,
+  "license": "Apache-2.0",
   "description": "Suveren Authority Server — signing authority, coordination, and management UI",
   "scripts": {
     "dev": "next dev -p 4100",
