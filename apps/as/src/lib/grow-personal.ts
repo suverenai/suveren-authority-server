@@ -24,6 +24,7 @@ import { getUserById } from './users';
 import { mandateVersionFor } from './hap-version';
 
 export { growPersonalEnabled, recordHandoverEpoch } from './grow-personal-epochs';
+import { insertEpoch } from './grow-personal-epochs';
 
 export type RuleEpochKind = 'grown' | 'handover';
 
@@ -33,6 +34,7 @@ export interface RuleEpoch {
   kind: RuleEpochKind;
   at: number;
   adminUserId: string;
+  mandateIds: string[];
   dismissedAt: number | null;
 }
 
@@ -42,6 +44,7 @@ interface EpochRow {
   kind: RuleEpochKind;
   at: string | number;
   admin_user_id: string;
+  mandate_ids: string[];
   dismissed_at: string | number | null;
 }
 
@@ -52,6 +55,7 @@ function epochFromRow(r: EpochRow): RuleEpoch {
     kind: r.kind,
     at: Number(r.at),
     adminUserId: r.admin_user_id,
+    mandateIds: r.mandate_ids ?? [],
     dismissedAt: r.dismissed_at === null ? null : Number(r.dismissed_at),
   };
 }
@@ -80,7 +84,6 @@ export async function growPersonalIntoTeam(
 ): Promise<{ group: Group; inviteCode: string; keptMandates: number }> {
   const user = await getUserById(userId);
   const inviteCode = randomUUID().replace(/-/g, '').slice(0, 8);
-  const at = nowSec();
 
   const keptMandates = await withTransaction(async (trx) => {
     const { rows: locked } = await sql<{ is_personal: boolean; owner_user_id: string | null }>`
@@ -105,10 +108,7 @@ export async function growPersonalIntoTeam(
     `.execute(trx);
     // Nobody joins through a request made against the old Personal code.
     await sql`delete from group_join_requests where group_id = ${personalGroupId}`.execute(trx);
-    await sql`
-      insert into group_rule_epochs (group_id, kind, at, admin_user_id)
-      values (${personalGroupId}, 'grown', ${at}, ${userId})
-    `.execute(trx);
+    await insertEpoch(personalGroupId, 'grown', userId, trx);
     // R1: a fresh Personal row, so released gateways still find one (paused while the account is in the team).
     await createPersonalWorkspace(userId, user?.name ?? 'My', trx);
 
@@ -153,19 +153,19 @@ export interface EarlierRulesMandate {
   version: string | null;
   createdAt: number;
   owner: { userId: string; name: string | null };
-  /** v0.7 and signed before this group stopped being a Personal workspace: it reads the team at ticket time. */
+  /** v0.7 and kept from the Personal workspace this team grew from: it reads the team at ticket time. */
   signAgain: boolean;
 }
 
 /**
- * Live mandates of `groupId` created before the group's latest rule epoch (or in the same second: `created_at`
- * has second precision, and listing one mandate too many for review is the safe side),
- * oldest first. `onlyOwner` limits the list to one account's mandates.
+ * The mandates named by the group's latest rule epoch that are still live (unrevoked, not expired), oldest first.
+ * `onlyOwner` limits the list to one account's mandates.
  */
 export async function earlierRulesMandates(groupId: string, onlyOwner?: string): Promise<EarlierRulesMandate[]> {
   const latest = await latestEpoch(groupId);
   if (!latest) return [];
   const grown = latest.kind === 'grown' ? latest : await latestEpoch(groupId, 'grown');
+  if (latest.mandateIds.length === 0) return [];
   const owner = onlyOwner ? sql`and a.created_by = ${onlyOwner}` : sql``;
   const { rows } = await sql<{
     authorization_id: string; profile_id: string; title: string | null; commitment_mode: string | null;
@@ -174,11 +174,12 @@ export async function earlierRulesMandates(groupId: string, onlyOwner?: string):
     select a.authorization_id, a.profile_id, a.title, a.commitment_mode, a.created_at, a.created_by, u.name
     from authorizations a
     left join users u on u.id = a.created_by
-    where a.group_id = ${groupId} and a.created_at <= ${latest.at} ${owner}
+    where a.group_id = ${groupId} and a.authorization_id = any(${latest.mandateIds}) ${owner}
       and not exists (select 1 from authorization_revocations r where r.authorization_id = a.authorization_id)
       and exists (select 1 from authorization_attestations t where t.authorization_id = a.authorization_id and t.expires_at > ${nowSec()})
     order by a.created_at asc, a.authorization_id asc
   `.execute(getDb());
+  const grownIds = new Set(grown?.mandateIds ?? []);
   const out: EarlierRulesMandate[] = [];
   for (const r of rows) {
     const version = await mandateVersionFor(r.authorization_id);
@@ -191,7 +192,7 @@ export async function earlierRulesMandates(groupId: string, onlyOwner?: string):
       version,
       createdAt,
       owner: { userId: r.created_by, name: r.name },
-      signAgain: version === '0.7' && grown !== null && createdAt <= grown.at,
+      signAgain: version === '0.7' && grownIds.has(r.authorization_id),
     });
   }
   return out;

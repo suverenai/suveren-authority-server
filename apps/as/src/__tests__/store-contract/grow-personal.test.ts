@@ -133,7 +133,6 @@ describe('switch on: grow in place', () => {
     const profile = await newProfile(mo.user.id, {});
     const oldId = await grant(mo, profile, { bounds: {} });
     await createTeam(mo, 'Mo Team');
-    await new Promise((r) => setTimeout(r, 1100)); // created_at has second precision
     await setProfileConfig(mo.group.id, profile.id, { approvers: [], grantors: 'all' });
     const newId = await grant(mo, profile, { bounds: {}, domain: mo.user.id });
 

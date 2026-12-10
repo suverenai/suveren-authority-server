@@ -65,8 +65,8 @@ accordingly.
 ## Notable schema decisions
 
 - `group_rule_epochs` (migration 041, `SUVEREN_GROW_PERSONAL`): one row when a Personal workspace grows into a
-  team in place (`grown`) and one per admin handover (`handover`). Mandates of the group created up to the latest
-  row's `at` are reviewed by the admin it names. No foreign key to `groups` (test resets truncate it); the group
+  team in place (`grown`) and one per admin handover (`handover`), each naming the group's unrevoked mandates at
+  that moment (`mandate_ids`); the admin the latest row names reviews those still live. No foreign key to `groups` (test resets truncate it); the group
   delete paths in `groups-store.ts` delete its rows.
 - `group_members.status` is `NULL` (not `'active'` by default) until
   `disableMember`/`reactivateMember` explicitly sets it — this reproduces the
