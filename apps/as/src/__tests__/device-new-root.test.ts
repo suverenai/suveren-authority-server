@@ -1183,6 +1183,32 @@ describe('the override (support, personal account): two steps, two different adm
     await expectRefused(await propose(l.request.id, admin1, { call_attestation: attestation() }), 501, 'TEAM_OVERRIDE_NOT_AVAILABLE');
     expect((await resetRow(l.request.id)).override_proposal).toBeNull();
   });
+
+  it('R4 (SUVEREN_GROW_PERSONAL=on): the only member of a team takes the Personal path; off, or with a second member, it stays refused', async () => {
+    const { admin1 } = await admins();
+    const solo = await loop();
+    const { group } = await createGroup('Team of one R4', solo.user.id);
+    await expectRefused(await propose(solo.request.id, admin1, { call_attestation: attestation() }), 501, 'TEAM_OVERRIDE_NOT_AVAILABLE');
+    process.env.SUVEREN_GROW_PERSONAL = 'on';
+    try {
+      expect((await propose(solo.request.id, admin1, { call_attestation: attestation() })).status).toBe(202);
+      const two = await loop();
+      const { group: g2 } = await createGroup('Team of two R4', two.user.id);
+      await addMemberDirect(g2.id, (await newAccount()).id);
+      await expectRefused(await propose(two.request.id, admin1, { call_attestation: attestation() }), 501, 'TEAM_OVERRIDE_NOT_AVAILABLE');
+      // When the new root takes effect, nobody else could confirm the sole member again: no re-confirmation is required.
+      advance(RESET_DELAY_SECONDS + 1);
+      await applyDueResets();
+      expect((await resetRow(solo.request.id)).state).toBe('applied');
+      expect((await resetRow(two.request.id)).state).toBe('applied');
+      const row = await sql<{ reconfirm_required: boolean }>`select reconfirm_required from group_members where group_id = ${group.id} and user_id = ${solo.user.id}`.execute(getDb());
+      expect(row.rows[0].reconfirm_required).toBe(false);
+      const row2 = await sql<{ reconfirm_required: boolean }>`select reconfirm_required from group_members where group_id = ${g2.id} and user_id = ${two.user.id}`.execute(getDb());
+      expect(row2.rows[0].reconfirm_required).toBe(true);
+    } finally {
+      delete process.env.SUVEREN_GROW_PERSONAL;
+    }
+  });
 });
 
 describe('DEC-35: a team member with a new root DID is no approver until the team admin confirms again', () => {

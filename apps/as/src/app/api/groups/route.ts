@@ -4,6 +4,7 @@ import { requireAuth, AuthError, authErrorOr401 } from '@/lib/auth';
 import { createGroup, getUserGroups, getGroupMember, getActiveTeamMembership, getPersonalGroup } from '@/lib/groups-store';
 import { applyMemberSideEffects } from '@/lib/member-side-effects';
 import { deleteJoinRequestForUser } from '@/lib/group-join-requests-store';
+import { growPersonalEnabled, growPersonalIntoTeam, GrowRefused } from '@/lib/grow-personal';
 
 /**
  * MUST be dynamic. This route touches Postgres (lib/db.ts) — without
@@ -69,6 +70,24 @@ export async function POST(request: NextRequest) {
     // definitive action is a reasonable thing to let win silently. A no-op
     // when there is no pending request.
     await deleteJoinRequestForUser(auth.userId);
+
+    // Option B (SUVEREN_GROW_PERSONAL=on, lib/grow-personal.ts): the caller's own Personal workspace BECOMES the
+    // team — same id, admin, mandates kept, nothing ends. Same response keys as below; `grown` is additive.
+    if (growPersonalEnabled()) {
+      const own = await getPersonalGroup(auth.userId);
+      if (own) {
+        try {
+          const grown = await growPersonalIntoTeam(auth.userId, own.id, name);
+          return NextResponse.json(
+            { group: grown.group, inviteCode: grown.inviteCode, ended: { mandates: 0, proposals: 0 }, grown: { keptMandates: grown.keptMandates } },
+            { status: 201 },
+          );
+        } catch (e) {
+          if (e instanceof GrowRefused) return NextResponse.json({ error: e.message }, { status: e.status });
+          throw e;
+        }
+      }
+    }
 
     const { group, inviteCode } = await createGroup(name, auth.userId);
 

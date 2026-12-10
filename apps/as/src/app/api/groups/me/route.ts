@@ -21,7 +21,7 @@ export const dynamic = 'force-dynamic';
  * This is the gateway's source of truth for mode (personal vs. team).
  *
  * Response:
- *   200 { group, membership, pendingRequest }  — caller has an active team
+ *   200 { group (+ isAdmin), membership, pendingRequest }  — caller has an active team
  *   200 { group: null, membership: null, pendingRequest }  — no active team (personal mode)
  *
  * `pendingRequest` (WS0, work-plan "Added 2026-10-11"): the caller's own
@@ -54,7 +54,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ group: null, membership: null, pendingRequest });
     }
 
-    return NextResponse.json({ group: result.group, membership: result.member, pendingRequest });
+    // `isAdmin` (additive, 2026-12-10): the same fact `GET /api/groups` gives per group. Gateways read their admin views
+    // (Team, Mandates, Tickets) from this answer; before it they never switched on.
+    return NextResponse.json({ group: { ...result.group, isAdmin: result.group.createdBy === auth.userId }, membership: result.member, pendingRequest });
   } catch (error) {
     if (error instanceof AuthError) return authErrorOr401(error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

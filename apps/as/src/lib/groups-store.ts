@@ -15,6 +15,7 @@
 import { randomUUID } from 'crypto';
 import { sql } from 'kysely';
 import { getDb, type Executor } from './db';
+import { recordHandoverEpoch } from './grow-personal-epochs';
 
 export interface Group {
   id: string;
@@ -349,10 +350,14 @@ export async function reactivateMember(groupId: string, userId: string): Promise
  * Returns the updated group, or null if the group does not exist.
  */
 export async function transferAdmin(groupId: string, newAdminUserId: string): Promise<Group | null> {
-  const { rows } = await sql<GroupRow>`
-    update groups set created_by = ${newAdminUserId} where id = ${groupId} returning *
-  `.execute(getDb());
-  return rows[0] ? groupFromRow(rows[0]) : null;
+  return getDb().transaction().execute(async (trx) => {
+    const { rows } = await sql<GroupRow>`
+      update groups set created_by = ${newAdminUserId} where id = ${groupId} returning *
+    `.execute(trx);
+    // Option B: the new admin is shown the mandates signed before this moment (no-op with the switch off).
+    if (rows[0]) await recordHandoverEpoch(groupId, newAdminUserId, trx);
+    return rows[0] ? groupFromRow(rows[0]) : null;
+  });
 }
 
 export async function setMemberDomains(groupId: string, userId: string, domains: string[]): Promise<GroupMember | null> {
@@ -408,6 +413,7 @@ export async function deleteAllNonSeedGroups(): Promise<number> {
   for (const group of all) {
     if (SEED_GROUP_IDS.has(group.id)) continue;
     await sql`delete from group_members where group_id = ${group.id}`.execute(getDb());
+    await sql`delete from group_rule_epochs where group_id = ${group.id}`.execute(getDb());
     await sql`delete from groups where id = ${group.id}`.execute(getDb());
     deleted++;
   }
@@ -449,6 +455,7 @@ export async function deleteGroup(groupId: string, revokedBy: string): Promise<b
       on conflict (authorization_id) do nothing
     `.execute(trx);
     await sql`delete from group_members where group_id = ${groupId}`.execute(trx);
+    await sql`delete from group_rule_epochs where group_id = ${groupId}`.execute(trx);
     await sql`delete from groups where id = ${groupId}`.execute(trx);
   });
   await deleteGroupPathDomains(groupId);
@@ -466,7 +473,7 @@ export async function deleteGroup(groupId: string, revokedBy: string): Promise<b
 // no-op. Test-only: no production code path calls it.
 
 export async function resetGroupStore(): Promise<void> {
-  await sql`truncate table group_members, groups`.execute(getDb());
+  await sql`truncate table group_members, groups, group_rule_epochs`.execute(getDb());
 }
 
 /** The ids of the groups this user is an ACTIVE member of (a disabled member is left out), for live events. */
