@@ -79,6 +79,7 @@ describe('POST /api/admin/users/:id/send-login — the email cannot be sent', ()
     const body = await res.json();
     expect(res.status).toBe(502);
     expect(body).toEqual({ error: email.SEND_LOGIN_MAIL_FAILED });
+    expect(body.error).toBe('The login email could not be sent. Check the email settings and try again.');
     expectNoSmtpDetails(body, p);
     // The log line has the reason, never the password from SMTP_URL.
     expect(JSON.stringify(errSpy.mock.calls)).not.toContain('kitfix-secret');
@@ -124,6 +125,7 @@ describe('POST /api/admin/waitlist/:email/approve — the welcome email cannot b
     errSpy.mockRestore();
     expect(res.status).toBe(502);
     expect(body.error).toBe(emailLib.WELCOME_MAIL_FAILED);
+    expect(body.error).toBe('The account was created. The welcome email could not be sent. Use Send Login on the Users page to try again.');
     expectNoSmtpDetails(body, p);
     const user = await getUserByEmail(email);
     expect(user).toBeTruthy();
