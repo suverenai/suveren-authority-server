@@ -18,11 +18,12 @@ interface CreatePreview {
   keptMandates?: PersonalMandateSummary[];
 }
 
-// DRAFT texts (option B, owner approves before merge; options in grow-personal-design.md, A1/A2).
+// Option B texts, approved by the owner 2026-12-10 (A1 (b), A2 (b) in grow-personal-design.md); only the singular
+// form is adapted for a count of one.
 const GROW_TEXT = {
   before: (n: number) =>
-    `This workspace becomes the team and you are its admin. Your ${n} mandate${n === 1 ? '' : 's'} stay as signed; new ones follow the team settings.`,
-  after: (n: number) => `Your workspace is now this team. ${n} mandate${n === 1 ? '' : 's'} kept.`,
+    `Nothing ends: your ${n} mandate${n === 1 ? ' keeps' : 's keep'} working. New mandates need team settings first.`,
+  after: (n: number) => `Team created from your workspace. Your ${n} mandate${n === 1 ? ' stays' : 's stay'}.`,
 };
 
 export function CreateGroupForm() {

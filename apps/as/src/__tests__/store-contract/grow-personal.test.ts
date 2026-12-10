@@ -47,6 +47,8 @@ describe('switch off: create is exactly as on main', () => {
     expect(await getAuthzRevocation(authzId)).not.toBeNull();
 
     expect((await earlier(ida, r.body.group.id)).status).toBe(404);
+    // Not switch-gated: GET /api/groups/me carries the additive `isAdmin` on every hosted answer.
+    expect((await groupsMe(ida)).body.group).toMatchObject({ id: r.body.group.id, isAdmin: true });
   });
 });
 
@@ -160,7 +162,11 @@ describe('switch on: grow in place', () => {
     expect((await decideJoinRequest(nia, nia.group.id, omar.user.id, 'confirm')).status).toBe(200);
     expect((await earlier(omar, nia.group.id)).body).toEqual({ role: 'member', notice: null, mandates: [] });
 
+    expect((await groupsMe(nia)).body.group.isAdmin).toBe(true);
+    expect((await groupsMe(omar)).body.group.isAdmin).toBe(false);
     await transferAdmin(nia.group.id, omar.user.id);
+    expect((await groupsMe(nia)).body.group.isAdmin).toBe(false);
+    expect((await groupsMe(omar)).body.group.isAdmin).toBe(true);
     const e = await earlier(omar, nia.group.id);
     expect(e.body.notice).toMatchObject({ kind: 'handover' });
     expect(e.body.mandates.map((m: { authorizationId: string }) => m.authorizationId)).toEqual([oldId]);
@@ -171,7 +177,7 @@ describe('switch on: grow in place', () => {
     expect(own.body.mandates.map((m: { authorizationId: string }) => m.authorizationId)).toEqual([oldId]);
     expect((await dismiss(nia, nia.group.id)).status).toBe(403);
 
-    const r = await revoke(omar, oldId, 'Ended by the team admin after a review of earlier mandates');
+    const r = await revoke(omar, oldId, "Ended in the admin's review");
     expect(r.status).toBe(201);
     expect((await earlier(omar, nia.group.id)).body.mandates).toEqual([]);
     const t = await ticket(nia, { authorizationId: oldId, profile });

@@ -91,6 +91,7 @@
   this AS has ever stored has, including pre-authorization-identity ones.
 
 ## Teams
+- `GET /api/groups/me` — The caller's active team (`group` carries `isAdmin`, added 2026-12-10), or `group: null`
 - `POST /api/groups` — Create team. With `SUVEREN_GROW_PERSONAL=on` the caller's own Personal workspace becomes the team in place (same id, mandates kept, `ended` is zero, additive `grown: { keptMandates }`); the create preview then lists nothing as ending and adds `growsInPlace`, `keptMandates`, `keptPendingProposals`, `signAgain`
 - `GET /api/groups/{id}/earlier-rules` — Mandates signed before the team grew from a Personal workspace or before admin changed hands; admin: `{ notice, mandates }`, member: own `signAgain` ones. 404 with the switch off
 - `POST /api/groups/{id}/earlier-rules/dismiss` — Admin hides that notice. 404 with the switch off
