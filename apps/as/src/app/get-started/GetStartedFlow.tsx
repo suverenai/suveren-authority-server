@@ -5,7 +5,7 @@ import { ApiKeyReveal } from '@/components/ApiKeyReveal';
 import { RegisterPanel } from '../register/RegisterPanel';
 import { t } from '@/shared/i18n';
 import { InstallPlatforms, itPageUrl, GATEWAY_RELEASES_URL, type InstallMethod } from '@/shared/components/RegisterDoors';
-import { installCommand } from './install-commands';
+import { installCommand, windowsAsUrlCommand } from './install-commands';
 
 /** The two command-line ways (the Windows installer has no command or prerequisite). */
 type DevMethod = Exclude<InstallMethod, 'windows'>;
@@ -361,6 +361,12 @@ export function GetStartedFlow({ userName, hasApiKey, registrationForm, isLogged
                       {copied ? 'Copied!' : 'Copy'}
                     </button>
                   </div>
+                  {/* Self-hosted only (approved 2026-12-10): a company server with its own certificate authority. */}
+                  {asUrl && installMethod === 'npm' && (
+                    <p data-testid="get-started-ca-note" style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
+                      If your company&apos;s server uses its own certificate, add <code>--ca-file &lt;path to the certificate file&gt;</code> to the start command.
+                    </p>
+                  )}
                 </>
               )}
 
@@ -374,6 +380,25 @@ export function GetStartedFlow({ userName, hasApiKey, registrationForm, isLogged
                     Your IT checks and signs it before installing. The{' '}
                     <a href={WINDOWS_IT_GUIDE_URL} target="_blank" rel="noopener noreferrer">guide for IT</a> explains how.
                   </li>
+                  {/* Self-hosted only (approved 2026-12-10): the installer's default address is suveren.ai. */}
+                  {asUrl && (
+                    <li data-testid="get-started-windows-as-url">
+                      Your IT sets the address of this server when installing.
+                      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'stretch', margin: '0.5rem 0' }}>
+                        <pre style={{ flex: 1, marginBottom: 0 }}>
+                          <code>{windowsAsUrlCommand(asUrl)}</code>
+                        </pre>
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          onClick={() => { navigator.clipboard.writeText(windowsAsUrlCommand(asUrl)); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
+                          style={{ borderRadius: '0 var(--radius) var(--radius) 0', alignSelf: 'stretch', padding: '0 1rem', whiteSpace: 'nowrap' }}
+                        >
+                          {copied ? 'Copied!' : 'Copy'}
+                        </button>
+                      </div>
+                    </li>
+                  )}
                   <li>After installing, start “Suveren Gateway” from the Start menu.</li>
                 </ol>
               )}

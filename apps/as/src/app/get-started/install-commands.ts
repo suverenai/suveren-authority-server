@@ -26,6 +26,14 @@ function shellWord(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
+/**
+ * Self-hosted Windows installer step: the command IT runs after installing, so the gateway connects to this server
+ * (`suveren-gateway config set as-url <url>`, the gateway's own command). Quoted like the other commands.
+ */
+export function windowsAsUrlCommand(asUrl: string): string {
+  return `suveren-gateway config set as-url ${shellWord(asUrl)}`;
+}
+
 /** The command for one install method. `asUrl` null = hosted, unchanged. */
 export function installCommand(method: CommandMethod, asUrl: string | null): string {
   if (method === 'npm') {
