@@ -277,11 +277,15 @@ variant_external_db() {
   step "the running server with a wrong CA in secrets/db_ca.pem: refuses to start; the right one back: healthy"
   write_in_place "$WORK/wrongca.pem" "$KIT/secrets/db_ca.pem"
   dc restart as >/dev/null 2>&1 || true
+  # Read the log into a variable first: under pipefail, grep stopping at the first match
+  # can make the log command die of SIGPIPE and fail the pipe although the line was found.
+  aslog=""
   for i in $(seq 1 45); do
-    dc logs --since 2m as 2>&1 | grep -qi -E 'certificate|self.signed' && break
+    aslog="$(dc logs --since 2m as 2>&1 || true)"
+    grep -qi -E 'certificate|self.signed' <<<"$aslog" && break
     sleep 2
   done
-  dc logs --since 2m as 2>&1 | grep -i -m1 -E 'certificate|self.signed' || fail "no certificate error in the log with a wrong CA"
+  grep -i -m1 -E 'certificate|self.signed' <<<"$aslog" || fail "no certificate error in the log with a wrong CA"
   if wait_service_healthy as 10; then fail "the server is healthy with a wrong CA"; fi
   ok "refused with a wrong CA"
   write_in_place "$WORK/dbca.pem" "$KIT/secrets/db_ca.pem"
