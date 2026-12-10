@@ -30,7 +30,7 @@ export function isUngovernedActionType(profile: AgentProfile, actionType: string
     switch (bt.kind) {
       case 'cumulative_count':
       case 'cumulative_sum':
-        if (selectBound(name, def, actionType).applies) return false;
+        if (selectBound(def, actionType).applies) return false;
         break;
       case 'per_transaction':
         if (bt.requiredFor?.includes(actionType)) return false;
