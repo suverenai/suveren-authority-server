@@ -49,7 +49,6 @@ jobs:
 
     env:
       SUVEREN_TEST_DB_ADMIN_URL: postgres://postgres:ci_test@localhost:5432/postgres
-      SUVEREN_ALLOW_EPHEMERAL: '1'
       HAP_SPEC_DIR: ${{ github.workspace }}/.hap-protocol/content
 
     steps:

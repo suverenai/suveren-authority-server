@@ -92,9 +92,9 @@
 
 ## Teams
 - `POST /api/groups` — Create team
-- `POST /api/groups/join` — Join via invite code
+- `POST /api/groups/join` — Ask to join a team via invite code. A personal workspace's code is answered like an unknown code (404): a personal workspace has exactly one member.
 - `PUT /api/groups/{id}/members/{userId}` — Assign domains (admin)
-- `POST /api/groups/{id}/invite` — Regenerate invite code
+- `POST /api/groups/{id}/invite` — Regenerate invite code (teams only; 400 for a personal workspace)
 
 ## Profiles
 - `GET /api/profiles` — Browse/search all profiles
