@@ -7,8 +7,8 @@
 > **Conformance lives in two files, neither of them the specification.**
 > `suveren-gateway/docs/CONFORMANCE.md` is the public, requirement-level report of where this
 > implementation stands (it replaced the status registers that used to sit in the
-> spec's `review.md`, removed 2026-09-03). `docs/conformance-detail.md`, beside
-> this file, is the private file-level record — including findings whose fixes
+> spec's `review.md`, removed 2026-09-03). `doc/internal/conformance-detail.md`
+> (on the maintainer's machine, not in this repo) is the private file-level record — including findings whose fixes
 > have not shipped. The conformance suite lives in `suverenai/suveren-e2e` (moved 2026-11-02).
 
 **Purpose:** let anyone (human or agent) navigate to the *actual* code for a
