@@ -10,7 +10,9 @@ import {
   getAuthzRevocation,
 } from '@/lib/authz-store';
 import { computeAttestationStatus } from '@/lib/auth-status';
-import { getActiveWorkspace } from '@/lib/active-workspace';
+import { getActiveWorkspace, NoActiveWorkspaceError } from '@/lib/active-workspace';
+import { isSelfHosted } from '@/lib/config';
+import { NO_TEAM, TEAM_ONLY_TEXT } from '@/lib/company-team';
 
 /**
  * MUST be dynamic. This route touches Postgres (lib/db.ts) — without
@@ -103,6 +105,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ mandates: filtered });
   } catch (error) {
     if (error instanceof AuthError) return authErrorOr401(error);
+    // Self-hosted (team only): an account its administrator removed from the team has no workspace.
+    if (isSelfHosted && error instanceof NoActiveWorkspaceError) {
+      return NextResponse.json({ error: TEAM_ONLY_TEXT.noTeam, code: NO_TEAM }, { status: 403 });
+    }
     console.error('[AS] Mandates mine error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

@@ -18,12 +18,17 @@ import { createPersonalWorkspace, getGroup, type Group } from './groups-store';
 /** The refusal code for the team actions a team-only server does not offer (create / leave / delete a team). */
 export const TEAM_ONLY = 'TEAM_ONLY';
 
-// DRAFT(team-only) T4/T5/T6: wording awaiting owner approval (temp/open-items-2026-12-10/selfhost-team-only-design.md).
+/** The texts a person reads on a team-only server (approved 2026-12-10). */
 export const TEAM_ONLY_TEXT = {
   create: 'This server has one team. Your administrator adds people to it.',
-  leave: 'You stay in this team until your administrator removes your account.',
-  delete: "This server's team cannot be deleted.",
+  leave: 'You cannot leave the team yourself. Ask your administrator to remove your account.',
+  delete: 'The company team cannot be deleted. Remove accounts one by one instead.',
+  /** An account that is in no team (its administrator removed it from the team). */
+  noTeam: 'Your account is in no team right now. Ask your administrator.',
 } as const;
+
+/** The refusal code for an account in no team on a team-only server (GET /api/mandates/mine, GET /api/proposals). */
+export const NO_TEAM = 'NO_TEAM';
 
 const LOCK_KEY = 'suveren:company-team';
 

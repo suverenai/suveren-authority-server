@@ -5,9 +5,7 @@ import { validateSession } from '@/lib/session';
 import { getUserById } from '@/lib/users';
 import { getUserGroups, getGroupMember, getActiveTeamMembership } from '@/lib/groups-store';
 import { isSelfHosted } from '@/lib/config';
-
-// DRAFT(team-only) T8: wording awaiting owner approval (temp/open-items-2026-12-10/selfhost-team-only-design.md).
-const TEAM_ONLY_NO_TEAM = 'You are not in the team. Your administrator adds you.';
+import { TEAM_ONLY_TEXT } from '@/lib/company-team';
 
 export const dynamic = 'force-dynamic';
 
@@ -71,7 +69,7 @@ export default async function GroupsPage() {
       )}
 
       {sorted.length === 0 && isSelfHosted ? (
-        <p className="text-secondary">{TEAM_ONLY_NO_TEAM}</p>
+        <p className="text-secondary">{TEAM_ONLY_TEXT.noTeam}</p>
       ) : sorted.length === 0 ? (
         <p className="text-secondary">
           You are not a member of any teams.{' '}

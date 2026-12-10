@@ -64,14 +64,14 @@ export interface CreateAdminResult {
   repaired?: boolean;
 }
 
-// DRAFT(team-only) T1/T2/T3: wording awaiting owner approval (temp/open-items-2026-12-10/selfhost-team-only-design.md).
+// Self-hosted team lines (approved 2026-12-10).
 export function teamLine(team: { name: string; created: boolean }): string {
   return team.created
     ? `Team: ${team.name}. This account is its team admin.`
     : `Team: ${team.name}. This account is a member.`;
 }
-export function repairedLine(email: string, id: string, team: string): string {
-  return `${email} already has an account (id ${id}). It was in no team; it is now a member of ${team}. No new API key was made.`;
+export function repairedLine(email: string, team: string): string {
+  return `${email} already exists and has been added to ${team}. Its API key is unchanged.`;
 }
 
 /**
@@ -97,7 +97,7 @@ export async function createAdmin(
       userId: existing.id,
       repaired: true,
       team: { name: placed.group.name, created: placed.created },
-      message: repairedLine(normalizedEmail, existing.id, placed.group.name),
+      message: repairedLine(normalizedEmail, placed.group.name),
     };
   }
   if (existing) {

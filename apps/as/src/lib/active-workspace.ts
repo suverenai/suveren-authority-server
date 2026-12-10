@@ -48,9 +48,21 @@ export async function getActiveWorkspace(userId: string): Promise<ActiveWorkspac
 
   const personal = await getPersonalGroup(userId);
   if (!personal) {
-    throw new Error(`getActiveWorkspace: user ${userId} has no active team and no Personal group`);
+    throw new NoActiveWorkspaceError(userId);
   }
   return { group: personal, isTeam: false };
+}
+
+/**
+ * The account has no active team and no Personal group. On a self-hosted (team-only) server that is an account its
+ * administrator removed from the team: the listing routes refuse it with `NO_TEAM` (`noWorkspaceResponse`). On master
+ * it is a registration invariant violation and stays the 500 it always was.
+ */
+export class NoActiveWorkspaceError extends Error {
+  constructor(userId: string) {
+    super(`getActiveWorkspace: user ${userId} has no active team and no Personal group`);
+    this.name = 'NoActiveWorkspaceError';
+  }
 }
 
 export interface PersonalPausedError {

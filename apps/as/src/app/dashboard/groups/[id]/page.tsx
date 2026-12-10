@@ -13,8 +13,8 @@ import { JoinRequests } from './JoinRequests';
 import { LeaveGroupForm } from './LeaveGroupForm';
 import { isSelfHosted } from '@/lib/config';
 
-// DRAFT(team-only) T7: wording awaiting owner approval (temp/open-items-2026-12-10/selfhost-team-only-design.md).
-const TEAM_ONLY_ADMIN_TAB = 'Admin';
+// Self-hosted: the tab keeps only the admin hand-over (approved 2026-12-10).
+const TEAM_ONLY_ADMIN_TAB = 'Hand over admin';
 
 export const dynamic = 'force-dynamic';
 

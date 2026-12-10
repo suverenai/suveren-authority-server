@@ -54,6 +54,8 @@ async function edition(selfHosted: boolean, url: string) {
     groupsRoute: await import('../app/api/groups/route'),
     groupRoute: await import('../app/api/groups/[id]/route'),
     leaveRoute: await import('../app/api/groups/[id]/leave/route'),
+    mineRoute: await import('../app/api/mandates/mine/route'),
+    proposalsRoute: await import('../app/api/proposals/route'),
   };
 }
 
@@ -122,7 +124,7 @@ describe('self-hosted: accounts are team only', () => {
     await queryDb(url, `insert into users (id, name, email, api_key_hash, did, status, created_at) values ('old-1', 'Old', 'old@acme.example', 'kept-hash', 'did:key:zOld', 'active', 1)`);
     const c = capture();
     expect(await m.cli.runCli(['create-admin', '--email', 'old@acme.example'], c.io)).toBe(0);
-    expect(c.out.join('\n')).toContain('now a member of Acme GmbH. No new API key was made.');
+    expect(c.out).toEqual(['old@acme.example already exists and has been added to Acme GmbH. Its API key is unchanged.']);
     expect(c.out.join('\n')).not.toMatch(/API key:/);
     expect(await queryDb(url, `select api_key_hash from users where id = 'old-1'`)).toEqual([{ api_key_hash: 'kept-hash' }]);
     expect(await queryDb(url, `select 1 from group_members where user_id = 'old-1'`)).toHaveLength(1);
@@ -135,7 +137,7 @@ describe('self-hosted: accounts are team only', () => {
   it('creating a team is refused with TEAM_ONLY, and nothing is created', async () => {
     const res = await m.groupsRoute.POST(req('POST', '/api/groups', member.apiKey, { name: 'Side team' }));
     expect(res.status).toBe(403);
-    expect(await res.json()).toMatchObject({ code: 'TEAM_ONLY' });
+    expect(await res.json()).toEqual({ error: 'This server has one team. Your administrator adds people to it.', code: 'TEAM_ONLY' });
     expect(await queryDb(url, 'select 1 from groups')).toHaveLength(1);
   });
 
@@ -143,7 +145,7 @@ describe('self-hosted: accounts are team only', () => {
     const [{ id }] = await queryDb<{ id: string }>(url, 'select id from groups');
     const res = await m.leaveRoute.POST(req('POST', `/api/groups/${id}/leave`, member.apiKey), { params: { id } });
     expect(res.status).toBe(403);
-    expect(await res.json()).toMatchObject({ code: 'TEAM_ONLY' });
+    expect(await res.json()).toEqual({ error: 'You cannot leave the team yourself. Ask your administrator to remove your account.', code: 'TEAM_ONLY' });
     expect(await queryDb(url, 'select status from group_members where user_id = $1', [member.id])).toEqual([{ status: null }]);
   });
 
@@ -151,8 +153,29 @@ describe('self-hosted: accounts are team only', () => {
     const [{ id, name }] = await queryDb<{ id: string; name: string }>(url, 'select id, name from groups');
     const res = await m.groupRoute.DELETE(req('DELETE', `/api/groups/${id}`, admin.apiKey, { confirmation: `Delete team ${name}` }), { params: { id } });
     expect(res.status).toBe(403);
-    expect(await res.json()).toMatchObject({ code: 'TEAM_ONLY' });
+    expect(await res.json()).toEqual({ error: 'The company team cannot be deleted. Remove accounts one by one instead.', code: 'TEAM_ONLY' });
     expect(await queryDb(url, 'select 1 from groups')).toHaveLength(1);
+  });
+
+  it('an account in the team lists its mandates and proposals as usual', async () => {
+    expect((await m.mineRoute.GET(req('GET', '/api/mandates/mine', member.apiKey))).status).toBe(200);
+    expect((await m.proposalsRoute.GET(req('GET', '/api/proposals?status=committed', member.apiKey))).status).toBe(200);
+  });
+
+  it('an account removed from the team gets NO_TEAM, not a 500, on its mandate and proposal lists', async () => {
+    const [{ id }] = await queryDb<{ id: string }>(url, 'select id from groups');
+    // What the team admin's "remove" does to the row (groups-store disableMember).
+    await queryDb(url, `update group_members set status = 'disabled', disabled_at = 1, disabled_by = $1 where group_id = $2 and user_id = $3`, [admin.id, id, member.id]);
+    const noTeam = { error: 'Your account is in no team right now. Ask your administrator.', code: 'NO_TEAM' };
+    const mine = await m.mineRoute.GET(req('GET', '/api/mandates/mine', member.apiKey));
+    expect(mine.status).toBe(403);
+    expect(await mine.json()).toEqual(noTeam);
+    for (const q of ['', '?status=committed', '?status=rejected', '?approver=me']) {
+      const res = await m.proposalsRoute.GET(req('GET', `/api/proposals${q}`, member.apiKey));
+      expect(res.status, q).toBe(403);
+      expect(await res.json()).toEqual(noTeam);
+    }
+    await queryDb(url, `update group_members set status = null, disabled_at = null, disabled_by = null where user_id = $1`, [member.id]);
   });
 
   it('provisionWorkspace (every other account-making path) adds to the team, never a Personal group', async () => {
@@ -236,5 +259,9 @@ describe('hosted twin: suveren.ai is unchanged', () => {
 
     const deleted = await m.groupRoute.DELETE(req('DELETE', `/api/groups/${group.id}`, ownerKey, { confirmation: 'Delete team Sales' }), { params: { id: group.id } });
     expect(deleted.status).toBe(200);
+
+    // Bob left the team: back in Personal, his lists answer as before.
+    expect((await m.mineRoute.GET(req('GET', '/api/mandates/mine', bobKey))).status).toBe(200);
+    expect((await m.proposalsRoute.GET(req('GET', '/api/proposals?status=committed', bobKey))).status).toBe(200);
   });
 });
