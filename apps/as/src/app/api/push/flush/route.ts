@@ -15,8 +15,8 @@ import { liveEventsEnabled, pruneLog } from '@/lib/live-events';
  * - `POST` with `Authorization: Bearer <SUVEREN_PUSH_FLUSH_SECRET>`.
  * - `GET` with `Authorization: Bearer <CRON_SECRET>`.
  *
- * TODO: the live-event log prune below used to run on the cron's every-run schedule; with no cron it no longer runs
- * periodically. Live events are off today; give the prune its own trigger before they are switched on.
+ * The live-event log prune below runs when this route is called. Planned: its own periodic trigger, before live
+ * events are switched on.
  *
  * A secret shorter than 32 characters counts as unset. Without its secret a method answers 404, as with the switch
  * off; a wrong secret is 401. Compared in constant time.

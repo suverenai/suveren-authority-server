@@ -19,7 +19,7 @@ import { getDb } from '@/lib/db';
 export const dynamic = 'force-dynamic';
 
 /**
- * GET /api/groups/:id/requests — WS0. Admin
+ * GET /api/groups/:id/requests. Admin
  * only: the Members page's "Requests to join" queue, oldest first.
  *
  * 200 { requests: [{ userId, name, email, requestedAt }] }

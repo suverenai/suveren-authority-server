@@ -8,7 +8,7 @@ import { deviceKeysEnabled } from '@/lib/device-keys/flag';
 import { teamHasList } from '@/lib/device-keys/team-trust';
 
 /**
- * POST /api/groups/:id/requests/:userId — WS0.
+ * POST /api/groups/:id/requests/:userId.
  * Admin only: confirm or decline a pending join request.
  *
  * confirm: 200 { member, ended: { mandates: n, proposals: m } }
@@ -53,6 +53,15 @@ export async function POST(
     }
 
     // action === 'confirm'
+    // A personal workspace has exactly one member. A request into one can only
+    // be a leftover from before the join route refused personal codes; the
+    // owner may decline it (above), never confirm it.
+    if (group.isPersonal) {
+      return NextResponse.json(
+        { error: 'A personal workspace cannot take members. Decline this request.', code: 'PERSONAL_WORKSPACE' },
+        { status: 409 },
+      );
+    }
     // Device keys: once a team has a signed member list, only a list admits a member
     // (POST /api/teams/:id/members). Teams without a list keep this route unchanged.
     if (deviceKeysEnabled() && (await teamHasList(groupId))) {

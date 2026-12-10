@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Follow-up (coordinator review, after WS0-WS2): creating a team
+    // Creating a team
     // supersedes any pending request to join a DIFFERENT team. Deleting the
     // stale request (rather than refusing team creation) is the simpler of
     // the two options — it needs no new error code or UI

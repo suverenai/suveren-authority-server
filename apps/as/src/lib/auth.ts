@@ -14,7 +14,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { validateSession } from './session';
+import { validateSession, type SessionOpenedBy } from './session';
 import { getUserByApiKey, getUserById, type User } from './users';
 import { sql } from 'kysely';
 import { getDb } from './db';
@@ -36,6 +36,8 @@ export interface AuthResult {
   deviceToken?: string;
   /** Set only for authMode 'session': the cookie session's kind ('browser', 'email-link' or 'gateway'). */
   sessionKind?: string;
+  /** Set only for authMode 'session': how the cookie session was opened (null: made before migration 037). */
+  openedBy?: SessionOpenedBy | null;
 }
 
 export async function resolveAuth(request: NextRequest): Promise<AuthResult | null> {
@@ -48,7 +50,7 @@ export async function resolveAuth(request: NextRequest): Promise<AuthResult | nu
       // A suspended account is refused on the session path too, not only for
       // API keys: gateway sessions last 30 days and must not outlive a suspension.
       if (user && user.status !== 'suspended') {
-        return { userId: user.id, user, did: user.did, authMode: 'session', sessionKind: session.kind };
+        return { userId: user.id, user, did: user.did, authMode: 'session', sessionKind: session.kind, openedBy: session.openedBy ?? null };
       }
     }
   }

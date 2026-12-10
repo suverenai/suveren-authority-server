@@ -289,7 +289,7 @@ describe('decision 5 — leaving a team makes Personal usable again', () => {
 
 // ─── Rule 6 — gateway lists are scoped to the active workspace ──────
 
-describe('decision 6 (WS2) — a gateway only lists/uses the active workspace', () => {
+describe('a gateway only lists/uses the active workspace', () => {
   it('GET /api/mandates/mine drops a Personal mandate from the list once active in a team', async () => {
     const admin = await newActor('admin-d6a');
     const nora = await newActor('nora-d6a');

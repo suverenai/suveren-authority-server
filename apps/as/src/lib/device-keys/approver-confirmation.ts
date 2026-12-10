@@ -7,9 +7,9 @@
  * `eligibleApproverIds` drops them. Only `confirmMemberRootDid` clears it, and
  * only for the member's CURRENT root DID, so a later change needs a new confirmation.
  *
- * OPEN: the admin's confirmation is a signed object after comparing the identity
- * code; hap-core has no such object yet. Until it has, no
- * route calls `confirmMemberRootDid`: the guard holds, the way back waits.
+ * The team admin confirms from the dashboard (`POST /api/groups/:id/members/:userId/confirm-identity`, a
+ * `browser` session, a team without a signed member list) by typing the member's identity code, compared here.
+ * Planned: a signed confirmation object from hap-core replaces the typed code.
  */
 import { sql } from 'kysely';
 import { identityCode } from '@humanagencyp/hap-core/device-keys';

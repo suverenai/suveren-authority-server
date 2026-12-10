@@ -91,6 +91,10 @@ export function buildWelcomeUrl(loginToken: string): string {
   return `${BASE_URL()}/api/auth/welcome?token=${loginToken}`;
 }
 
+/** What an admin sees when a send fails (the reason goes to the server log only). Wording approved 2026-12-10. */
+export const SEND_LOGIN_MAIL_FAILED = 'The login email could not be sent. Check the email settings and try again.';
+export const WELCOME_MAIL_FAILED = 'The account was created. The welcome email could not be sent. Use Send Login on the Users page to try again.';
+
 export async function sendVerificationEmail(to: EmailRecipient, token: string) {
   const verifyUrl = `${BASE_URL()}/api/auth/verify-email?token=${token}`;
   return getEmailProvider().send({

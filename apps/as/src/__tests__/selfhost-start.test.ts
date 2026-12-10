@@ -69,7 +69,7 @@ describe('start.js, self-hosted edition', () => {
   beforeAll(async () => { url = await createThrowawayDb('suveren_as_start'); });
   afterAll(async () => { await dropThrowawayDb(url); });
 
-  const base = () => ({ SUVEREN_EDITION: 'self-hosted', SUVEREN_DB_URL: url, SUVEREN_ALLOW_EPHEMERAL: '1' });
+  const base = () => ({ SUVEREN_EDITION: 'self-hosted', SUVEREN_DB_URL: url });
 
   it('applies every migration before the server is loaded, then starts the scheduler', async () => {
     const n = expectedMigrationFiles().length;
@@ -112,7 +112,7 @@ describe('start.js, self-hosted edition', () => {
     const f = join(work, 'db_url');
     writeFileSync(f, url + '\n');
     const n = expectedMigrationFiles().length;
-    const r = await runStart({ SUVEREN_EDITION: 'self-hosted', SUVEREN_DB_URL_FILE: f, SUVEREN_ALLOW_EPHEMERAL: '1' }, /SERVER_SAW/);
+    const r = await runStart({ SUVEREN_EDITION: 'self-hosted', SUVEREN_DB_URL_FILE: f }, /SERVER_SAW/);
     expect(r.out).toContain(`[suveren] database is current (${n} migrations)`);
     const both = await runStart({ ...base(), SUVEREN_DB_URL_FILE: f });
     expect(both.code).toBe(1);
@@ -148,6 +148,8 @@ describe('start.js, self-hosted edition', () => {
       expect(r.code).toBe(1);
       expect(r.out).not.toContain('SERVER_LOADED');
       for (const v of ['SUVEREN_PUBLIC_URL', 'SUVEREN_ISSUER_NAME', 'SUVEREN_TRUSTED_PROXY']) expect(r.out).toContain(v);
+      // SUVEREN_ALLOW_EPHEMERAL=1 is set above: in production it does not stand in for a signing key.
+      expect(r.out).toContain('No signing key: set SP_PRIVATE_KEY or SUVEREN_SIGNING_KEY_FILE');
       const tables = await queryDb(untouched, `select 1 from information_schema.tables where table_schema = 'public'`);
       expect(tables).toEqual([]);
     } finally {

@@ -1326,27 +1326,10 @@ export async function POST(request: NextRequest) {
       for (const [fieldName, fieldDef] of Object.entries(boundsFields)) {
         if (fieldName === 'profile' || fieldName === 'path') continue;
 
-        // Which action types does this bound govern?
-        //
-        // Preferred: the profile SAYS SO via `appliesTo`. Fallback: infer it from
-        // the field name (`write_daily_max` → `write`). The fallback is a naming
-        // convention, not a contract — a bound named after the domain concept
-        // rather than the action type (calendar's `booking_daily_max` against an
-        // action type of `write`) matches nothing and is skipped, so a limit the
-        // user configured is never enforced and nothing reports it. Every use of
-        // the fallback is logged for exactly that reason.
-
-        // See lib/bound-selection.ts — prefers the profile's declared appliesTo,
-        // falls back to the field-name convention and warns whenever that
-        // fallback SKIPS a bound.
-        const selection = selectBound(
-          fieldName,
-          fieldDef as ProfileBoundsField,
-          actionType,
-          profileId,
-        );
-        if (selection.warning) console.warn(selection.warning);
-        if (!selection.applies) continue;
+        // Which action types does this bound govern? Only the profile says:
+        // its `appliesTo`, or every action type when it declares none
+        // (lib/bound-selection.ts). The field name is never read.
+        if (!selectBound(fieldDef as ProfileBoundsField, actionType).applies) continue;
 
         const authValue = authBounds[fieldName];
         const groupCeiling = groupProfileLimitsSnapshot[fieldName];
@@ -1439,11 +1422,10 @@ export async function POST(request: NextRequest) {
           v08,
         });
         if (result) {
-          // Existing team-ceiling mechanism (group_profile_configs' caps +
-          // approvers) -- predates v0.7 and is NOT yet promoted into a
-          // signed review_above_cap mandate (that
-          // formalization needs owner-DID resolution for approvers and is
-          // left for a follow-up). Above-cap authority + approvers
+          // Team-ceiling mechanism (group_profile_configs' caps +
+          // approvers), older than v0.7. Planned: carry it in a signed
+          // review_above_cap mandate (needs owner-DID resolution for
+          // approvers). Above-cap authority + approvers
           // configured -> canonical APPROVAL_REQUIRED instead of the
           // hard-rejection response. No approvers -> fall through to the
           // original error response (hard ceiling).

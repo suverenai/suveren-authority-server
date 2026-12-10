@@ -67,12 +67,9 @@ export function hashApiKey(apiKey: string): string {
 //
 // `local-admin` / api key `local-dev-key` is a well-known dev credential —
 // seeding it unconditionally would be a hardcoded backdoor in a real
-// deployment. Deliberately its OWN flag, SUVEREN_SEED_DEV_USERS, not
-// SUVEREN_ALLOW_EPHEMERAL: that flag means "ephemeral SIGNING KEY", nothing
-// more, and Postgres is durable — a customer who sets ALLOW_EPHEMERAL during
-// setup (to skip generating a real key) and unsets it later would otherwise
-// find this row still sitting in their database, keys.ts's guard notwith-
-// standing. config.ts's validateConfig() refuses to start with
+// deployment. Deliberately its OWN flag, SUVEREN_SEED_DEV_USERS, tied to
+// nothing else: Postgres is durable, so a seeded row would outlive whatever
+// setting allowed it. config.ts's validateConfig() refuses to start with
 // SUVEREN_SEED_DEV_USERS=1 under SUVEREN_EDITION=self-hosted — master/prod
 // never sets this var. hap-e2e's ProcessManager sets it when spawning the
 // AS, and its authority-hardening.test.ts / identity-assurance.test.ts

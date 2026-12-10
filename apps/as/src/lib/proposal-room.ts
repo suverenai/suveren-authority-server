@@ -58,7 +58,7 @@ export async function findNoRoomRefusal(input: {
     if (fieldName === 'profile' || fieldName === 'path') continue;
     const kind = (fieldDef as ProfileBoundsField).boundType?.kind;
     if (kind !== 'cumulative_sum' && kind !== 'cumulative_count') continue;
-    if (!selectBound(fieldName, fieldDef as ProfileBoundsField, actionType, profileId).applies) continue;
+    if (!selectBound(fieldDef as ProfileBoundsField, actionType).applies) continue;
 
     const authValue = authBounds[fieldName];
     const groupCeiling = (groupCeilings as Record<string, unknown>)[fieldName];
@@ -119,7 +119,7 @@ export async function cumulativeUsageFor(record: AuthorizationRecord): Promise<C
       ? def.appliesTo
       : Array.isArray(registry) ? (registry as string[]) : [];
     for (const actionType of candidates) {
-      if (!selectBound(fieldName, def, actionType, record.profileId).applies) continue;
+      if (!selectBound(def, actionType).applies) continue;
       if (!windows.has(actionType)) {
         windows.set(actionType, await getWindowedConsumption(record.groupId, record.profileId, actionType));
       }
