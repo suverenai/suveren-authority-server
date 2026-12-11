@@ -75,7 +75,7 @@ phone approval app is served by the same container, on its own address.
    do it right after the install. The log on the Users page ("Administrator changes") lists every
    passkey registered.
    Then run `./install.sh` again: once the administrator has a passkey, it removes
-   `secrets/admin_api_key` from the server. (DRAFT)
+   `secrets/admin_api_key` from the server.
 
 ## Push notifications and the network
 
@@ -159,7 +159,7 @@ from what Caddy adds, to count login and approval attempts per caller.
      with the same number twice; `docker compose ps` must show `as` healthy; sign in.
   A restore into a scratch database (`createdb restore_check`, same `pg_restore` with
   `-d restore_check`, then `dropdb restore_check`) tests a dump without touching the server. Do it once.
-- **New or lost administrator key.** (DRAFT) The key is shown once and cannot be shown again. Make
+- **New or lost administrator key.** The key is shown once and cannot be shown again. Make
   a new one on the server:
   `docker compose exec as suveren-as rotate-admin-key --email <administrator's address>`.
   It prints the new key once; the old key stops working at once, and every sign-in made with it

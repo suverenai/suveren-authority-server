@@ -123,21 +123,21 @@ export const ADMIN_PASSKEY_CLI = {
   next: 'Next: the administrator signs in once with the API key and registers a new passkey.',
 } as const;
 
-/** The `suveren-as rotate-admin-key` command, and the key file after the first passkey (install.sh, admin pages). */
+/** The `suveren-as rotate-admin-key` command, and the key file after the first passkey (install.sh, admin pages). Texts approved by the owner (2026-12-11). */
 export const ADMIN_KEY_CLI = {
-  usage: 'Usage: suveren-as rotate-admin-key --email <email>', // DRAFT
-  newKey: (email: string) => `A new API key for ${email}:`, // DRAFT
+  usage: 'Usage: suveren-as rotate-admin-key --email <email>',
+  newKey: (email: string) => `A new API key for ${email}:`,
   ended: (n: number) =>
-    `The old key stopped working${n > 0 ? `, and ${n} sign-in${n === 1 ? '' : 's'} made with it ended` : ''}. The new key is shown once and cannot be recovered; store it now.`, // DRAFT
+    `The old key stopped working${n > 0 ? `, and ${n} sign-in${n === 1 ? '' : 's'} made with it ended` : ''}. The new key is shown once and cannot be recovered; store it now.`,
   gateways:
-    'A gateway that keeps its local data locked with the old key cannot open that data any more. A computer connected with Connect is not affected.', // DRAFT
-  retired: (email: string) => `${email} no longer signs in with an API key. Nothing changed.`, // DRAFT
-  statusUsage: 'Usage: suveren-as admin-key-status < <key file>', // DRAFT
+    'A gateway that keeps its local data locked with the old key cannot open that data any more. A computer connected with Connect is not affected.',
+  retired: (email: string) => `${email} no longer signs in with an API key. Nothing changed.`,
+  statusUsage: 'Usage: suveren-as admin-key-status < <key file>',
 } as const;
 
 /** Self-hosted, on the admin pages right after the first passkey is registered. */
 export const ADMIN_KEY_UI = {
-  logRotate: (whom: string, by: string) => `${by} made a new API key for ${whom}`, // DRAFT
+  logRotate: (whom: string, by: string) => `${by} made a new API key for ${whom}`,
   removeKeyFile:
-    'If the server keeps your API key in the file secrets/admin_api_key, it is not needed there any more: run ./install.sh again in the kit folder (it removes the file), or move the key into your password manager and delete the file.', // DRAFT
+    'If the server keeps your API key in the file secrets/admin_api_key, it is not needed there any more: run ./install.sh again in the kit folder (it removes the file), or move the key into your password manager and delete the file.',
 } as const;
