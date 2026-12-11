@@ -7,7 +7,7 @@
  */
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { MEMBER_UI as T } from '@/lib/member-texts';
+import { MEMBER_UI as T, ADMIN_UI as A } from '@/lib/member-texts';
 
 function until(expiresAtSec: number): string {
   return new Date(expiresAtSec * 1000).toLocaleString();
@@ -92,7 +92,7 @@ interface Added {
   team: { name: string };
   email_delivers: boolean;
   signin_code_available: boolean;
-  admin_setting?: string;
+  admin: boolean;
 }
 
 /** "Add a person": name and email; administrator only when ticked and confirmed. */
@@ -188,12 +188,7 @@ export function AddMemberForm() {
       {added && (
         <div role="status" style={{ marginTop: '1rem' }}>
           <p>{T.added(added.user.name, added.team.name)}</p>
-          {added.admin_setting && (
-            <>
-              <p className="text-sm">{T.adminSetting}</p>
-              <p><code className="mono" style={{ fontSize: '0.8rem' }}>{added.admin_setting}</code></p>
-            </>
-          )}
+          {added.admin && <p className="text-sm">{A.addedAdmin}</p>}
           <div style={{ display: 'flex', gap: '0.375rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
             {added.email_delivers && (
               <button className="btn btn-secondary btn-sm" onClick={sendEmail} disabled={loading || sent}>{sent ? T.sent : T.sendEmail}</button>
@@ -206,5 +201,35 @@ export function AddMemberForm() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * "Make administrator" / "Remove administrator" for one account, with a confirm. An administrator through the server
+ * setting ADMIN_USER_IDS gets no button: only that setting can change it.
+ */
+export function AdminRoleControl({ userId, name, granted, viaSetting }: { userId: string; name: string; granted: boolean; viaSetting: boolean }) {
+  const [loading, setLoading] = useState(false);
+  const router = useRouter();
+  if (viaSetting) return null;
+
+  async function change() {
+    if (!confirm(granted ? A.removeAdminConfirm(name) : A.makeAdminConfirm(name))) return;
+    setLoading(true);
+    try {
+      const r = await call(`/api/admin/users/${userId}/admin`, granted ? 'DELETE' : 'POST');
+      if (!r.ok) alert(typeof r.data.error === 'string' ? r.data.error : T.failed);
+      router.refresh();
+    } catch {
+      alert(T.failed);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <button className="btn btn-secondary btn-sm" onClick={change} disabled={loading}>
+      {loading ? '...' : granted ? A.removeAdmin : A.makeAdmin}
+    </button>
   );
 }

@@ -16,6 +16,7 @@ import { Nav } from '@/components/Nav';
 import { ensureInit } from '@/lib/init';
 import { validateSession } from '@/lib/session';
 import { getUserById } from '@/lib/users';
+import { isServerAdmin } from '@/lib/server-admins';
 
 export default async function AdminLayout({
   children,
@@ -35,8 +36,7 @@ export default async function AdminLayout({
   const user = await getUserById(session.userId);
   if (!user) redirect('/login');
 
-  const adminIds = (process.env.ADMIN_USER_IDS ?? '').split(',').map(s => s.trim()).filter(Boolean);
-  if (!adminIds.includes(user.id)) redirect('/dashboard');
+  if (!(await isServerAdmin(user.id))) redirect('/dashboard');
 
   return (
     <>

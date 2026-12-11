@@ -1,6 +1,6 @@
 /**
  * The admin of the override routes (a review finding): a `browser` dashboard
- * session (cookie kind 'browser') of a user in ADMIN_USER_IDS, nothing else. An
+ * session (cookie kind 'browser') of a server administrator (lib/server-admins.ts), nothing else. An
  * email-link session (anyone who reads the admin's mail), an account key (a script) and a
  * device session are all refused. lib/auth.ts is left as it is.
  */
@@ -10,6 +10,7 @@ import { getDb } from '../db';
 import { getUserById } from '../users';
 import { refuse } from './errors';
 import { keyOpenedSessionRefused } from '../session';
+import { isServerAdmin } from '../server-admins';
 
 /** The user of a `browser` dashboard session, nothing else (no email-link session, no API key, no device session). */
 export async function requireBrowserSession(request: NextRequest, opts: { allowEmailLink?: boolean } = {}): Promise<string> {
@@ -33,7 +34,6 @@ export async function requireBrowserSession(request: NextRequest, opts: { allowE
 
 export async function requireBrowserAdmin(request: NextRequest): Promise<string> {
   const userId = await requireBrowserSession(request);
-  const adminIds = (process.env.ADMIN_USER_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-  if (!adminIds.includes(userId)) refuse(403, 'ADMIN_REQUIRED', 'admin access required');
+  if (!(await isServerAdmin(userId))) refuse(403, 'ADMIN_REQUIRED', 'admin access required');
   return userId;
 }

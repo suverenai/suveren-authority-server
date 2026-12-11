@@ -683,7 +683,7 @@ hap-core):
 
 Each route's header comment in `apps/as/src/app/api/teams/` gives its body, answer and codes.
 
-**Admin** (`ADMIN_USER_IDS`; dashboard cookie or API key, never a device session):
+**Admin** (`ADMIN_USER_IDS`; self-hosted also the administrators granted in the database, see `server_admins`; dashboard cookie or API key, never a device session):
 `/api/admin/users/:userId` (`DELETE`), `.../activate`, `.../suspend`, `.../verify`;
 `/api/admin/waitlist`, `/api/admin/waitlist/:email` with `/approve` and `/reject`; `/api/admin/invites`;
 `/api/admin/pending/:email`; `/api/admin/profiles`; `/api/admin/backfill-content-index`. Two-person staff actions
@@ -694,8 +694,9 @@ in a browser session: `/api/admin/identity-resets/:id/override` (+ `/confirm`) a
 session and a gateway session are refused with `403 ADMIN_SIGNIN_REQUIRED`; same-origin): `POST
 /api/admin/users/:userId/send-login` (both editions; the dashboard's "Send Login"). Self-hosted only (`404` on
 suveren.ai, JSON): `POST /api/admin/members` adds a person to the company team (`{ name, email, admin? }` →
-`201 { user, team, email_delivers, signin_code_available, admin_setting? }`; `admin_setting` is the exact
-`ADMIN_USER_IDS=` line, because admin rights are read from that variable only); `POST`/`DELETE
+`201 { user, team, admin, email_delivers, signin_code_available }`; `admin: true` makes the person an
+administrator); `POST`/`DELETE /api/admin/users/:userId/admin` grants or removes administrator rights (`409 LAST_ADMIN`
+when no other active administrator would remain, `409 SET_ON_SERVER` for an id in `ADMIN_USER_IDS`; logged); `POST`/`DELETE
 /api/admin/users/:userId/signin-code` makes (`201 { code, expires_at }`, shown once) or cancels the one-time sign-in
 code a member types on the Connect page instead of the emailed code (device keys on only). See
 `apps/as/src/lib/member-signin-code.ts`.

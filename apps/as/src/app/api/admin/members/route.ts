@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
 import { isSelfHosted } from '@/lib/config';
 import { addTeamMember } from '@/lib/company-team';
+import { grantServerAdmin } from '@/lib/server-admins';
 import { adminInPerson, adminJson } from '@/lib/admin-in-person';
 import { emailDeliversToRecipient } from '@/lib/email';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
@@ -11,10 +12,8 @@ import { MEMBER_API } from '@/lib/member-texts';
  * POST /api/admin/members — self-hosted only: the administrator adds a person to the company team.
  *
  *   in   { name, email, admin?: boolean }   (JSON, from the admin dashboard)
- *   out  201 { user: { id, name, email }, team: { name }, email_delivers, signin_code_available,
- *              admin_setting? }   admin_setting: the exact `ADMIN_USER_IDS=...` line, only when `admin` is true.
- *        Admin rights are read from the environment variable ADMIN_USER_IDS only, so this route cannot grant them:
- *        it gives the line to put into the server settings.
+ *   out  201 { user: { id, name, email }, team: { name }, admin, email_delivers, signin_code_available }
+ *        `admin: true` makes the person an administrator (lib/server-admins.ts, logged as granted by this admin).
  *   refusals 400 (name/email), 401/403 (not the administrator in person: lib/admin-in-person.ts), 409 (the address
  *        already has an account; nothing made). 404 on suveren.ai.
  *
@@ -51,12 +50,15 @@ export async function POST(request: NextRequest) {
   const r = await addTeamMember(name, email);
   if (!r.ok) return adminJson({ error: MEMBER_API.exists }, 409);
 
-  const current = (process.env.ADMIN_USER_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (makeAdmin) {
+    const g = await grantServerAdmin(r.user.id, admin.userId);
+    if (!g.ok) return adminJson({ error: MEMBER_API.notFound }, 404);
+  }
   return adminJson({
     user: r.user,
     team: { name: r.team.group.name },
+    admin: makeAdmin,
     email_delivers: emailDeliversToRecipient(),
     signin_code_available: deviceKeysEnabled(),
-    ...(makeAdmin ? { admin_setting: `ADMIN_USER_IDS=${[...current, r.user.id].join(',')}` } : {}),
   }, 201);
 }

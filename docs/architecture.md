@@ -497,6 +497,20 @@ MOVES it.
   `src/lib/device-keys/connect-page.ts` (suveren.ai gets `CONNECT_SCRIPT`
   unchanged). Texts: `src/lib/member-texts.ts`. Table `member_signin_codes`
   (migration `043_member_signin_codes.sql`).
+- **Administrators** (owner decision 2026-12-11). `src/lib/server-admins.ts`:
+  `isServerAdmin` is what every admin check calls (`requireAdmin` in
+  `src/lib/auth.ts`, `requireBrowserAdmin` in
+  `src/lib/device-keys/admin-session.ts`, the admin and dashboard layouts, the
+  profiles route). Master: `ADMIN_USER_IDS` only, unchanged. Self-hosted:
+  `ADMIN_USER_IDS` OR a `server_admins` row; the setting is the emergency route
+  and cannot be taken away on the dashboard (`SET_ON_SERVER`).
+  `grantServerAdmin` / `removeServerAdmin` run under one advisory lock and log
+  to `server_admin_events` (`recentAdminEvents`, shown on the Users page);
+  `takeOutOfServiceUnlessLastAdmin` guards suspend and delete; the last active
+  administrator (both sources counted) is refused with `LAST_ADMIN`. Route
+  `api/admin/users/[userId]/admin` (administrator in person only).
+  `suveren-as create-user --admin` grants the role and still prints the
+  `ADMIN_USER_IDS=` line install.sh reads (migration `044_server_admins.sql`).
 
 ---
 

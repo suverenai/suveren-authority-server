@@ -20,7 +20,7 @@ import { getPublicKeyHex } from '../lib/keys';
 import { vapidKeys } from '../lib/device-keys/web-push';
 import { pushFetch, selectProxyUrl } from '../lib/device-keys/push-dispatch';
 import { createAdmin, teamLine } from '../../scripts/create-admin';
-import { MEMBER_CLI } from '../lib/member-texts';
+import { ADMIN_CLI, MEMBER_CLI } from '../lib/member-texts';
 
 export interface CliIo {
   out: (line: string) => void;
@@ -161,6 +161,17 @@ async function cmdCreateUser(args: string[], io: CliIo, admin: boolean): Promise
   const current = (process.env.ADMIN_USER_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   const next = [...current, r.userId!].join(',');
   io.out('The API key is shown once and cannot be recovered; store it now.');
+  if (isSelfHosted) {
+    // Self-hosted: the role is stored in the database (lib/server-admins.ts). The ADMIN_USER_IDS line stays, as the
+    // optional emergency route; install.sh reads it ("  ADMIN_USER_IDS=") and puts it into .env.
+    const { grantServerAdmin } = await import('../lib/server-admins');
+    await grantServerAdmin(r.userId!, null);
+    io.out(ADMIN_CLI.isAdmin);
+    io.out(ADMIN_CLI.emergency);
+    io.out(`  ADMIN_USER_IDS=${next}`);
+    io.out(MEMBER_CLI.adminCodeLater);
+    return 0;
+  }
   io.out(MEMBER_CLI.notAdminYet);
   io.out('Admin rights are not stored in the database: this server reads the list of admins from the environment variable ADMIN_USER_IDS.');
   io.out('Set it in the container environment (for example in the Compose file), then recreate the container:');

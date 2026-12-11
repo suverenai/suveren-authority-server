@@ -22,6 +22,7 @@ import { deviceKeysEnabled, apiKeyRetireEnabled } from './device-keys/flag';
 import { resolveDeviceAuth, touchPhoneSession } from './device-keys/device-session';
 import { DeviceRouteError } from './device-keys/errors';
 import { PASSKEY_TEXTS } from './device-keys/passkey-texts';
+import { isServerAdmin } from './server-admins';
 
 export interface AuthResult {
   userId: string;
@@ -214,8 +215,8 @@ export async function requireAdmin(request: NextRequest): Promise<AuthResult> {
   if (auth.authMode === 'device') {
     throw new AuthError('Admin access required');
   }
-  const adminIds = (process.env.ADMIN_USER_IDS ?? '').split(',').map(s => s.trim()).filter(Boolean);
-  if (!adminIds.includes(auth.userId)) {
+  // ADMIN_USER_IDS; self-hosted also the administrators granted in the database (lib/server-admins.ts).
+  if (!(await isServerAdmin(auth.userId))) {
     throw new AuthError('Admin access required');
   }
   return auth;

@@ -195,14 +195,15 @@ describe('self-hosted: members and the one-time sign-in code', () => {
     await dropThrowawayDb(url);
   });
 
-  it('create-admin says exactly what it made: an account that is no administrator until ADMIN_USER_IDS is set', async () => {
+  it('create-admin says exactly what it made: an administrator, with the optional ADMIN_USER_IDS emergency line', async () => {
     const c = capture();
     expect(await m.cli.runCli(['create-admin', '--email', 'second@acme.example'], c.io)).toBe(0);
     const id = c.out.find((l) => l.startsWith('  User id:'))!.split(/\s+/).pop()!;
     expect(c.out[0]).toBe('Account created: second@acme.example');
     expect(c.out).not.toContain('Admin account created.');
     expect(c.out.some((l) => /^ {2}API key: {2}\S+$/.test(l))).toBe(true);
-    expect(c.out).toContain('This account is not an administrator yet.');
+    expect(c.out).toContain('This account is an administrator.');
+    expect(c.out).not.toContain('This account is not an administrator yet.');
     expect(c.out).toContain(`  ADMIN_USER_IDS=${admin.id},${id}`);
     expect(codeOf(c.out)).toBe('');
     // create-user --admin is the same command
@@ -382,7 +383,7 @@ describe('self-hosted: members and the one-time sign-in code', () => {
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body).toMatchObject({ user: { name: 'Clara', email: 'clara@acme.example' }, team: { name: 'Acme GmbH' }, email_delivers: false, signin_code_available: true });
-    expect(body.admin_setting).toBeUndefined();
+    expect(body.admin).toBe(false);
     expect(await queryDb(url, 'select api_key_hash, status from users where id = $1', [body.user.id])).toEqual([{ api_key_hash: '', status: 'active' }]);
     const member = await queryDb<{ domains: string[] }>(url, 'select domains from group_members where user_id = $1', [body.user.id]);
     expect(member).toEqual([{ domains: [body.user.id] }]);
@@ -390,10 +391,10 @@ describe('self-hosted: members and the one-time sign-in code', () => {
 
     const asAdmin = await m.membersRoute.POST(adminReq('POST', '/api/admin/members', { cookie: admin.browser }, { name: 'Dora', email: 'dora@acme.example', admin: true }));
     const a = await asAdmin.json();
-    expect(a.admin_setting).toBe(`ADMIN_USER_IDS=${admin.id},${a.user.id}`);
-    // Not an administrator by this: the server reads ADMIN_USER_IDS only.
+    expect(a.admin).toBe(true);
+    // An administrator by this (lib/server-admins.ts): Dora can add people herself.
     const doraBrowser = await m.session.createSession(a.user.id, 'browser');
-    expect((await m.membersRoute.POST(adminReq('POST', '/api/admin/members', { cookie: doraBrowser }, { name: 'E', email: 'e@acme.example' }))).status).toBe(401);
+    expect((await m.membersRoute.POST(adminReq('POST', '/api/admin/members', { cookie: doraBrowser }, { name: 'E', email: 'e@acme.example' }))).status).toBe(201);
 
     const dup = await m.membersRoute.POST(adminReq('POST', '/api/admin/members', { cookie: admin.browser }, { name: 'Clara 2', email: 'CLARA@acme.example' }));
     expect(dup.status).toBe(409);

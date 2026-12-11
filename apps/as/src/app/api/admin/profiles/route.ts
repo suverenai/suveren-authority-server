@@ -1,3 +1,4 @@
+import { isServerAdmin } from '@/lib/server-admins';
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
 import { requireAuth, AuthError, unauthorizedResponse, authErrorOr401 } from '@/lib/auth';
@@ -27,8 +28,7 @@ export async function POST(request: NextRequest) {
     const user = await getUserById(auth.userId);
     if (!user) return unauthorizedResponse();
 
-    const adminIds = (process.env.ADMIN_USER_IDS ?? '').split(',').map(s => s.trim()).filter(Boolean);
-    if (!adminIds.includes(user.id)) {
+    if (!(await isServerAdmin(user.id))) {
       return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
     }
 

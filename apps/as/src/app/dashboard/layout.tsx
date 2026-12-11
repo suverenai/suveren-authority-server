@@ -1,5 +1,6 @@
 import { NOINDEX } from '@/shared/seo';
 import type { Metadata } from 'next';
+import { isServerAdmin } from '@/lib/server-admins';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
@@ -54,8 +55,7 @@ export default async function DashboardLayout({
     redirect('/login');
   }
 
-  const adminIds = (process.env.ADMIN_USER_IDS ?? '').split(',').map(s => s.trim()).filter(Boolean);
-  const isAdmin = adminIds.includes(user.id);
+  const isAdmin = await isServerAdmin(user.id);
 
   // Singleton: at most one active team membership. Link the Team nav item
   // straight to the team page when the user is in one; otherwise fall back

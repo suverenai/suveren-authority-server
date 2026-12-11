@@ -16,8 +16,6 @@ export const MEMBER_UI = {
   adminConfirm: 'Make this person an administrator? They can then manage this server and everyone on it.',
   addButton: 'Add',
   added: (name: string, team: string) => `${name} is now in ${team}.`,
-  adminSetting:
-    "Not an administrator yet. Put this line into the server's .env file, then run docker compose up -d --force-recreate as:",
   sendEmail: 'Send sign-in email',
   sent: 'Sent',
   showCode: 'Show one-time code',
@@ -58,4 +56,30 @@ export const MEMBER_CLI = {
     'To connect a computer for this account without email, sign in to the admin dashboard and use "Sign-in code" on the Users page.',
   memberExists: (email: string, id: string) =>
     `Refusing: ${email} already has an account (id ${id}). For a new sign-in code use "Sign-in code" on the Users page of the admin dashboard.`,
+} as const;
+
+/** Administrator rights on the dashboard (self-hosted). */
+export const ADMIN_UI = {
+  addedAdmin: 'They are an administrator now.', // DRAFT
+  badgeSetting: 'admin (server setting)', // DRAFT
+  makeAdmin: 'Make administrator', // DRAFT
+  makeAdminConfirm: (name: string) => `Make ${name} an administrator? They can then manage this server and everyone on it.`, // DRAFT
+  removeAdmin: 'Remove administrator', // DRAFT
+  removeAdminConfirm: (name: string) => `Take administrator rights away from ${name}?`, // DRAFT
+  lastAdmin: 'This is the last administrator. Make someone else an administrator first.', // DRAFT
+  setOnServer: 'This person is an administrator through the server setting ADMIN_USER_IDS. Only that setting can change it.', // DRAFT
+  logTitle: 'Administrator changes', // DRAFT
+  logEmpty: 'No changes yet.', // DRAFT
+  logWhen: 'When', // DRAFT
+  logChange: 'Change', // DRAFT
+  logGrant: (whom: string, by: string) => `${by} made ${whom} an administrator`, // DRAFT
+  logRemove: (whom: string, by: string) => `${by} took administrator rights away from ${whom}`, // DRAFT
+  byCommand: 'The suveren-as command', // DRAFT
+} as const;
+
+/** The `suveren-as create-user --admin` command on a self-hosted server. */
+export const ADMIN_CLI = {
+  isAdmin: 'This account is an administrator.', // DRAFT
+  emergency:
+    'Emergency access (optional): with this line in the server settings the account stays an administrator even if it is removed on the dashboard:', // DRAFT
 } as const;
