@@ -6,7 +6,7 @@ import { Nav } from '@/components/Nav';
 import { RegisterForm } from '@/shared/components/RegisterForm';
 import { validateSession } from '@/lib/session';
 import { getUserById } from '@/lib/users';
-import { ALLOW_REGISTRATION, isSelfHosted } from '@/lib/config';
+import { ALLOW_REGISTRATION, isSelfHosted, SITE_URL } from '@/lib/config';
 import { GetStartedFlow } from './GetStartedFlow';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
 
@@ -70,6 +70,8 @@ export default async function GetStartedPage({
         hasApiKey={!!user?.apiKeyHash}
         isLoggedIn={!!user}
         isSelfHosted={isSelfHosted}
+        // Only in self-hosted, so the hosted page (including the props sent to the browser) stays byte-identical.
+        {...(isSelfHosted ? { asUrl: SITE_URL } : {})}
         connectFlow={deviceKeysEnabled()}
         userEmail={user?.email ?? null}
         allowRegistration={allowRegistration}

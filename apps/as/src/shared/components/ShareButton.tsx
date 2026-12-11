@@ -7,7 +7,7 @@ import { QRCodeSVG } from 'qrcode.react';
  * Mobile-only share button. Opens a popup with a QR code that links to the
  * page currently open, with the page title shown above the code.
  */
-export function ShareButton() {
+export function ShareButton({ isSelfHosted = false }: { isSelfHosted?: boolean }) {
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
@@ -72,7 +72,8 @@ export function ShareButton() {
             >
               ×
             </button>
-            <div className="share-brand">Suveren.ai</div>
+            {/* A company's own server is not at suveren.ai: the product name only (approved 2026-12-10). Hosted: unchanged. */}
+            <div className="share-brand">{isSelfHosted ? 'Suveren' : 'Suveren.ai'}</div>
             {title && <div className="share-title">{title}</div>}
             <div className="share-qr">
               {url && (
