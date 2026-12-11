@@ -67,6 +67,14 @@ phone approval app is served by the same container, on its own address.
 6. **Keep the administrator's API key.** Move `secrets/admin_api_key` into your password manager,
    then delete the file. It cannot be recovered.
 
+7. **Register your passkey now.** Open `https://<AS_HOST>` in your browser, choose "Sign in with an
+   API key instead" and paste the key. You land on "Register your passkey": register one with
+   Touch ID, Face ID, Windows Hello or a security key, then sign in with it. Administrator actions
+   (adding people, sign-in codes, administrator rights) need a passkey sign-in; the API key alone
+   never reaches them. Until you register, whoever has the key can register the first passkey, so
+   do it right after the install. The log on the Users page ("Administrator changes") lists every
+   passkey registered. (DRAFT)
+
 ## Push notifications and the network
 
 Push is on by default. The server then needs a way out, only for push, to:
@@ -159,6 +167,12 @@ from what Caddy adds, to count login and approval attempts per caller.
   `ADMIN_USER_IDS` to take the old account's administrator rights away.
   If install.sh stopped half way, run it again: it finishes the job (it keeps the answer of
   `create-admin` in `secrets/.admin-create.out` until the key file is saved).
+- **Lost administrator passkey.** (DRAFT) Another administrator signs in with their passkey, opens
+  the Users page and presses "Remove passkeys" on your account. If no administrator can sign in
+  with a passkey any more, run on the server
+  `docker compose exec as suveren-as reset-admin-passkey --email <your address>`
+  (it needs access to the server itself). Both end your passkey sign-ins and are logged. Then sign
+  in once with your API key and register a new passkey (step 7 of the install).
 - **Update:** make a backup, set the new `AS_IMAGE` in `.env`, run `docker compose up -d`.
   Go back only by restoring the backup taken before and starting the previous image.
 - **Postgres major version.** The bundled database is `postgres:16.x`, pinned by digest in

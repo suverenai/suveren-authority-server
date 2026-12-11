@@ -10,7 +10,8 @@ import { sendWelcomeEmail, buildWelcomeUrl, emailDeliversToRecipient, SEND_LOGIN
 /**
  * POST /api/admin/users/:userId/send-login — a one-time dashboard login link for the account: by email, or, when
  * email does not deliver, in the answer for the admin to copy. Needs the administrator's own dashboard sign-in, like
- * the member routes (lib/admin-in-person.ts): a browser session, sent from this server's own pages. Other callers:
+ * the member routes (lib/admin-in-person.ts): a browser session opened with a passkey, sent from this server's own
+ * pages. Other callers:
  * 403 `{ error, code: 'ADMIN_SIGNIN_REQUIRED' }` or `{ error, code: 'CROSS_SITE' }`. Every other answer is unchanged.
  */
 export async function POST(

@@ -56,6 +56,11 @@ const EXPECTED = {
     'isServerAdmin', 'grantServerAdmin', 'removeServerAdmin', 'takeOutOfServiceUnlessLastAdmin', 'recentAdminEvents',
   ],
   'suveren-authority-server/apps/as/src/lib/device-keys/admin-session.ts': ['requireBrowserAdmin'],
+  'suveren-authority-server/apps/as/src/lib/admin-passkey.ts': [
+    'adminGate', 'hasSignInPasskey', 'startAdminPasskey', 'finishAdminPasskey', 'resetAdminPasskeys',
+  ],
+  'suveren-authority-server/apps/as/src/lib/admin-passkey-route.ts': ['adminPasskeyCaller'],
+  'suveren-authority-server/apps/as/src/app/admin/AdminPasskeyGate.tsx': ['AdminPasskeyGate'],
   'suveren-authority-server/apps/as/src/lib/auth.ts': ['requireAdminInPerson'],
   'suveren-authority-server/apps/as/src/lib/company-team.ts': ['addTeamMember', 'provisionWorkspace'],
   'suveren-authority-server/apps/as/src/lib/device-keys/connect-page.ts': ['connectScript', 'CONNECT_SCRIPT'],

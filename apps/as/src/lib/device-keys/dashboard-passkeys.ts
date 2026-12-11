@@ -22,7 +22,9 @@
  * `verifyCheck` (relying party, UP+UV, `webauthn.get`, challenge, ES256), and the AS checks the origin itself
  * (verifyCheck does not). The passkey signs in only while the device that approved it is active in the
  * account's verified chain: a `reset` (new devices) or removing that device ends it. The answer is an
- * ordinary `browser` dashboard session (24 hours).
+ * ordinary `browser` dashboard session (24 hours, `opened_by` 'passkey'). Sign-in also accepts an administrator's own
+ * passkey (kind 'admin', lib/admin-passkey.ts): no device approved it, so it signs in only while the account is an
+ * administrator.
  *
  * The device side: a device lists the waiting requests (`pendingRegistrations`, GET /api/passkeys/register/pending)
  * and shows each with the short code the dashboard shows (`registrationCode`); the person compares the code and
@@ -42,6 +44,7 @@ import { parseAppOrigin, type AppAddress } from './app-origin';
 import { parseRegistration } from './passkey-registration';
 import { refuse } from './errors';
 import { apiKeyRetireEnabled } from './flag';
+import { isServerAdmin } from '../server-admins';
 
 export const PASSKEY_REGISTER_TYP = 'suveren-passkey-register';
 export const REGISTRATION_TTL = 10 * 60;
@@ -62,7 +65,7 @@ export function dashboardAddress(): AppAddress | null {
   return parseAppOrigin(process.env.SUVEREN_DASHBOARD_ORIGIN);
 }
 
-function requireDashboardAddress(): AppAddress {
+export function requireDashboardAddress(): AppAddress {
   const a = dashboardAddress();
   if (!a) refuse(503, 'DASHBOARD_ORIGIN_NOT_CONFIGURED', 'this Authority Server was not told the dashboard address, so it offers no dashboard passkey');
   // Two passkeys on two addresses. The same origin for both would make them one.
@@ -334,8 +337,9 @@ export async function login(body: Record<string, unknown>): Promise<{ userId: st
   if (challengeBytes.length !== 32) refused('the sign-in challenge is unknown, used or expired; try again');
 
   // The account is the one the assertion's user handle names (credential ids are unique per account only, 030).
-  const { rows } = await sql<{ user_id: string; public_key: string; registered_by_key_id: string }>`
-    select user_id, public_key, registered_by_key_id from passkeys where credential_id = ${body.cred_id as string} and kind = 'dashboard'
+  // Kind 'admin': an administrator's own passkey (lib/admin-passkey.ts), made on the admin dashboard, no device behind it.
+  const { rows } = await sql<{ user_id: string; kind: string; public_key: string; registered_by_key_id: string | null }>`
+    select user_id, kind, public_key, registered_by_key_id from passkeys where credential_id = ${body.cred_id as string} and kind in ('dashboard', 'admin')
   `.execute(getDb());
   const found = rows.find((r) => userHandleOf(r.user_id) === body.user_handle);
   if (!found) return refused();
@@ -358,9 +362,14 @@ export async function login(body: Record<string, unknown>): Promise<{ userId: st
 
   const user = await getUserById(pk.user_id);
   if (!user || user.status === 'suspended') refused();
-  // The passkey lives as long as the device that approved it is active in the account's verified chain.
-  const verified = await verifiedStateOf(pk.user_id);
-  if (!verified || !isActive(verified.state, pk.registered_by_key_id)) refused('the device that approved this passkey is no longer one of your devices; register the passkey again');
+  if (pk.kind === 'admin') {
+    // An administrator's passkey signs in only while the account is an administrator.
+    if (!(await isServerAdmin(pk.user_id))) refused();
+  } else {
+    // The passkey lives as long as the device that approved it is active in the account's verified chain.
+    const verified = await verifiedStateOf(pk.user_id);
+    if (!verified || !pk.registered_by_key_id || !isActive(verified.state, pk.registered_by_key_id)) refused('the device that approved this passkey is no longer one of your devices; register the passkey again');
+  }
 
   const authData = b64uDecode(body.authenticator_data as string);
   const signCount = authData.length >= 37 ? ((authData[33] << 24) >>> 0) + (authData[34] << 16) + (authData[35] << 8) + authData[36] : 0;

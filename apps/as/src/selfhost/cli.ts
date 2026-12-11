@@ -20,7 +20,7 @@ import { getPublicKeyHex } from '../lib/keys';
 import { vapidKeys } from '../lib/device-keys/web-push';
 import { pushFetch, selectProxyUrl } from '../lib/device-keys/push-dispatch';
 import { createAdmin, teamLine } from '../../scripts/create-admin';
-import { ADMIN_CLI, MEMBER_CLI } from '../lib/member-texts';
+import { ADMIN_CLI, ADMIN_PASSKEY_CLI, MEMBER_CLI } from '../lib/member-texts';
 
 export interface CliIo {
   out: (line: string) => void;
@@ -36,6 +36,9 @@ const USAGE = `Usage: suveren-as <command>
                                 --admin: an administrator instead (prints its API key and the ADMIN_USER_IDS line, no code)
   create-admin --email <email> [--name <name>]
                                 the same as create-user --admin
+  reset-admin-passkey --email <email>
+                                break-glass: remove an administrator's passkeys; they then sign in once with
+                                their API key and register a new passkey
   key-fingerprint               fingerprint of the signing public key (what a gateway shows when it pairs)
   generate-signing-key <path>   write a new signing key file (mode 0400); refuses to overwrite
   generate-vapid-key <path>     write a new push (VAPID) key file (mode 0400); refuses to overwrite
@@ -180,6 +183,36 @@ async function cmdCreateUser(args: string[], io: CliIo, admin: boolean): Promise
   return 0;
 }
 
+/**
+ * Break-glass (lib/admin-passkey.ts): when no administrator who can sign in with a passkey is left, the server's own
+ * command removes an administrator's sign-in passkeys. It needs access to the server itself, which an API key does not
+ * give. Logged as the command.
+ */
+async function cmdResetAdminPasskey(args: string[], io: CliIo): Promise<number> {
+  const email = flag(args, '--email')?.trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    io.err(ADMIN_PASSKEY_CLI.usage);
+    return 2;
+  }
+  const state = await assertNoUnknownMigrations(getDb());
+  if (state.pending.length > 0) {
+    io.err(`The database is not migrated (${state.pending.length} pending). Run: suveren-as migrate`);
+    return 1;
+  }
+  const { getUserByEmailCaseInsensitive } = await import('../lib/users');
+  const { resetAdminPasskeys } = await import('../lib/admin-passkey');
+  const user = await getUserByEmailCaseInsensitive(email);
+  if (!user) { io.err(ADMIN_PASSKEY_CLI.notFound(email)); return 1; }
+  const r = await resetAdminPasskeys(user.id, null);
+  if (!r.ok) {
+    io.err(r.refusal === 'NOT_ADMIN' ? ADMIN_PASSKEY_CLI.notAdmin(email) : ADMIN_PASSKEY_CLI.notFound(email));
+    return 1;
+  }
+  io.out(ADMIN_PASSKEY_CLI.done(email, r.removed));
+  io.out(ADMIN_PASSKEY_CLI.next);
+  return 0;
+}
+
 async function cmdKeyFingerprint(io: CliIo): Promise<number> {
   const pub = await getPublicKeyHex();
   io.out(`Signing public key: ${pub}`);
@@ -272,6 +305,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       case 'schema-status': return await cmdSchemaStatus(io);
       case 'create-user': return await cmdCreateUser(args.filter((a) => a !== '--admin'), io, args.includes('--admin'));
       case 'create-admin': return await cmdCreateUser(args, io, true);
+      case 'reset-admin-passkey': return await cmdResetAdminPasskey(args, io);
       case 'key-fingerprint': return await cmdKeyFingerprint(io);
       case 'generate-signing-key': return cmdGenerateSigningKey(args, io);
       case 'generate-vapid-key': return cmdGenerateVapidKey(args, io);

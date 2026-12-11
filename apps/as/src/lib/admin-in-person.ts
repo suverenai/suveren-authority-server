@@ -1,8 +1,9 @@
 /**
  * The guard of the admin routes that let a person in (self-hosted: add a member, one-time sign-in code).
  *
- * The administrator in person only: a dashboard session the admin opened in a browser (`requireAdminInPerson`), sent
- * from this server's own pages (`refuseCrossSite`, JSON body). The API key, a device session and a gateway session are
+ * The administrator in person only: a dashboard session the admin opened in a browser WITH A PASSKEY
+ * (`requireAdminInPerson`, lib/admin-passkey.ts), sent from this server's own pages (`refuseCrossSite`, JSON body). The
+ * API key, a browser session opened with the API key or an email link, a device session and a gateway session are
  * refused, so no program holding a key (an AI agent among them) reaches these actions. Answers `{ error }` like the
  * other admin routes, with `no-store`.
  */

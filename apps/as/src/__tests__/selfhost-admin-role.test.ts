@@ -99,7 +99,7 @@ describe('self-hosted: administrator rights in the database', () => {
 
   it('create-user --admin stores the role, logs it as the command, and still prints the lines install.sh reads', async () => {
     const r = await cliUser(m, 'ops@acme.example', true);
-    ops = { id: r.id, apiKey: r.apiKey, browser: await m.session.createSession(r.id, 'browser') };
+    ops = { id: r.id, apiKey: r.apiKey, browser: await m.session.createSession(r.id, 'browser', 'passkey') };
     expect(r.out).toContain('This account is an administrator.');
     expect(r.out.some((l) => /^ {2}API key: {2}\S+$/.test(l))).toBe(true);
     expect(r.out).toContain(`  ADMIN_USER_IDS=${r.id}`);
@@ -114,7 +114,7 @@ describe('self-hosted: administrator rights in the database', () => {
 
   it('a member is no administrator; an administrator in person grants the role on the dashboard; it is logged', async () => {
     const r = await cliUser(m, 'bea@acme.example', false);
-    bea = { id: r.id, browser: await m.session.createSession(r.id, 'browser') };
+    bea = { id: r.id, browser: await m.session.createSession(r.id, 'browser', 'passkey') };
     expect(await m.admins.isServerAdmin(bea.id)).toBe(false);
     // Bea cannot make herself an administrator.
     expect((await grant(bea.browser, bea.id)).status).toBe(401);
@@ -131,10 +131,12 @@ describe('self-hosted: administrator rights in the database', () => {
   it('only the administrator in person: the API key, a gateway session and another site are refused and change nothing', async () => {
     const r = await cliUser(m, 'cem@acme.example', false);
     const gateway = (await m.session.createGatewaySession(ops.id)).token;
+    const keyOpened = await m.session.createSession(ops.id, 'browser', 'apikey');
     const before = await queryDb(url, 'select count(*)::int n from server_admin_events');
     for (const [who, auth, status] of [
       ['API key', { apiKey: ops.apiKey }, 403],
       ['gateway session', { cookie: gateway }, 403],
+      ['browser session opened with the API key', { cookie: keyOpened }, 403],
       ['another site', { cookie: ops.browser, origin: 'https://evil.example' }, 403],
       ['nobody', {}, 401],
     ] as const) {
@@ -201,7 +203,7 @@ describe('self-hosted: administrator rights in the database', () => {
       const s = await m.suspendRoute.POST(req('POST', `/api/admin/users/${eve.id}/suspend`, { apiKey: eveKey }), { params: { userId: eve.id } });
       expect(s.status).toBe(409);
       // Eve grants Ops again on the dashboard.
-      const eveBrowser = await m.session.createSession(eve.id, 'browser');
+      const eveBrowser = await m.session.createSession(eve.id, 'browser', 'passkey');
       expect((await grant(eveBrowser, ops.id)).status).toBe(200);
     } finally {
       delete process.env.ADMIN_USER_IDS;

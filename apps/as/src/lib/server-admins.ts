@@ -79,7 +79,16 @@ async function emailOf(trx: Executor, userId: string | null): Promise<string | n
   return rows[0]?.email ?? null;
 }
 
-async function log(trx: Executor, action: 'grant' | 'remove', userId: string, userEmail: string, by: string | null): Promise<void> {
+/** What the administrator log records: rights granted or removed (044), a passkey registered or reset (045). */
+export type AdminEventAction = 'grant' | 'remove' | 'passkey-add' | 'passkey-reset';
+
+/** One line in `server_admin_events`. Self-hosted only (suveren.ai never writes the table). */
+export async function logAdminEvent(trx: Executor, action: AdminEventAction, userId: string, userEmail: string, by: string | null): Promise<void> {
+  if (!isSelfHosted) return;
+  await log(trx, action, userId, userEmail, by);
+}
+
+async function log(trx: Executor, action: AdminEventAction, userId: string, userEmail: string, by: string | null): Promise<void> {
   await sql`
     insert into server_admin_events (action, user_id, user_email, by_user_id, by_email, at)
     values (${action}, ${userId}, ${userEmail}, ${by}, ${await emailOf(trx, by)}, ${nowSec()})
@@ -156,7 +165,7 @@ export async function takeOutOfServiceUnlessLastAdmin(userId: string): Promise<b
 }
 
 export interface AdminEvent {
-  action: 'grant' | 'remove';
+  action: AdminEventAction;
   userEmail: string;
   byEmail: string | null;
   at: number;
@@ -165,7 +174,7 @@ export interface AdminEvent {
 /** The latest grants and removals, newest first. Self-hosted only (master: none). */
 export async function recentAdminEvents(limit = 50): Promise<AdminEvent[]> {
   if (!isSelfHosted) return [];
-  const { rows } = await sql<{ action: 'grant' | 'remove'; user_email: string; by_email: string | null; by_user_id: string | null; at: string }>`
+  const { rows } = await sql<{ action: AdminEventAction; user_email: string; by_email: string | null; by_user_id: string | null; at: string }>`
     select action, user_email, by_email, by_user_id, at from server_admin_events order by at desc, id desc limit ${limit}
   `.execute(getDb());
   return rows.map((r) => ({ action: r.action, userEmail: r.user_email, byEmail: r.by_email, at: Number(r.at) }));

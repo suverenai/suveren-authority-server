@@ -7,7 +7,7 @@
  */
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { MEMBER_UI as T, ADMIN_UI as A } from '@/lib/member-texts';
+import { MEMBER_UI as T, ADMIN_UI as A, ADMIN_PASSKEY as P } from '@/lib/member-texts';
 
 function until(expiresAtSec: number): string {
   return new Date(expiresAtSec * 1000).toLocaleString();
@@ -230,6 +230,35 @@ export function AdminRoleControl({ userId, name, granted, viaSetting }: { userId
   return (
     <button className="btn btn-secondary btn-sm" onClick={change} disabled={loading}>
       {loading ? '...' : granted ? A.removeAdmin : A.makeAdmin}
+    </button>
+  );
+}
+
+/**
+ * Break-glass, both editions: "Remove passkeys" for another administrator who lost theirs (lib/admin-passkey.ts
+ * `resetAdminPasskeys`). They then sign in once with their API key and register a new passkey.
+ */
+export function PasskeyResetControl({ userId, name }: { userId: string; name: string }) {
+  const [loading, setLoading] = useState(false);
+  const router = useRouter();
+
+  async function reset() {
+    if (!confirm(P.resetConfirm(name))) return;
+    setLoading(true);
+    try {
+      const r = await call(`/api/admin/users/${userId}/passkeys`, 'DELETE');
+      if (!r.ok) alert(typeof r.data.error === 'string' ? r.data.error : T.failed);
+      router.refresh();
+    } catch {
+      alert(T.failed);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <button className="btn btn-secondary btn-sm" onClick={reset} disabled={loading}>
+      {loading ? '...' : P.resetButton}
     </button>
   );
 }

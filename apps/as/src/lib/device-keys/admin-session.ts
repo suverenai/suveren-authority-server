@@ -1,8 +1,9 @@
 /**
  * The admin of the override routes (a review finding): a `browser` dashboard
- * session (cookie kind 'browser') of a server administrator (lib/server-admins.ts), nothing else. An
- * email-link session (anyone who reads the admin's mail), an account key (a script) and a
- * device session are all refused. lib/auth.ts is left as it is.
+ * session (cookie kind 'browser') of a server administrator (lib/server-admins.ts), opened with a passkey
+ * (owner decision 2026-12-11, lib/admin-passkey.ts), nothing else. An email-link session (anyone who reads the admin's
+ * mail), an account key (a script), a browser session opened with the account key and a device session are all
+ * refused.
  */
 import { sql } from 'kysely';
 import { NextRequest } from 'next/server';
@@ -11,9 +12,14 @@ import { getUserById } from '../users';
 import { refuse } from './errors';
 import { keyOpenedSessionRefused } from '../session';
 import { isServerAdmin } from '../server-admins';
+import { ADMIN_PASSKEY } from '../member-texts';
 
 /** The user of a `browser` dashboard session, nothing else (no email-link session, no API key, no device session). */
 export async function requireBrowserSession(request: NextRequest, opts: { allowEmailLink?: boolean } = {}): Promise<string> {
+  return (await browserSession(request, opts)).userId;
+}
+
+async function browserSession(request: NextRequest, opts: { allowEmailLink?: boolean }): Promise<{ userId: string; openedBy: string | null }> {
   const token = request.cookies.get('hap-session')?.value;
   if (!token) refuse(401, 'BROWSER_SESSION_REQUIRED', 'sign in to the dashboard');
   const { rows } = await sql<{ user_id: string; expires_at: number; kind: string; opened_by: string | null }>`
@@ -29,11 +35,12 @@ export async function requireBrowserSession(request: NextRequest, opts: { allowE
   if (!user || user.status === 'suspended') refuse(401, 'BROWSER_SESSION_REQUIRED', 'sign in to the dashboard');
   // A retired account's key-opened session never gets here (validateSession's rule, same function).
   if (await keyOpenedSessionRefused(row.user_id, row.kind, row.opened_by)) refuse(401, 'BROWSER_SESSION_REQUIRED', 'sign in to the dashboard');
-  return user.id;
+  return { userId: user.id, openedBy: row.opened_by };
 }
 
 export async function requireBrowserAdmin(request: NextRequest): Promise<string> {
-  const userId = await requireBrowserSession(request);
+  const { userId, openedBy } = await browserSession(request, {});
   if (!(await isServerAdmin(userId))) refuse(403, 'ADMIN_REQUIRED', 'admin access required');
+  if (openedBy !== 'passkey') refuse(403, 'ADMIN_SIGNIN_REQUIRED', ADMIN_PASSKEY.inPerson);
   return userId;
 }

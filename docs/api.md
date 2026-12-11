@@ -687,12 +687,17 @@ Each route's header comment in `apps/as/src/app/api/teams/` gives its body, answ
 `/api/admin/users/:userId` (`DELETE`), `.../activate`, `.../suspend`, `.../verify`;
 `/api/admin/waitlist`, `/api/admin/waitlist/:email` with `/approve` and `/reject`; `/api/admin/invites`;
 `/api/admin/pending/:email`; `/api/admin/profiles`; `/api/admin/backfill-content-index`. Two-person staff actions
-in a browser session: `/api/admin/identity-resets/:id/override` (+ `/confirm`) and
+in a browser session opened with a passkey (a key-opened one: `403 ADMIN_SIGNIN_REQUIRED`):
+`/api/admin/identity-resets/:id/override` (+ `/confirm`) and
 `/api/admin/groups/:id/members/:userId/identity-confirmation` (+ `/confirm`).
 
-**Admin in person** (`ADMIN_USER_IDS` and a dashboard session the admin opened in a browser; the API key, a device
-session and a gateway session are refused with `403 ADMIN_SIGNIN_REQUIRED`; same-origin): `POST
-/api/admin/users/:userId/send-login` (both editions; the dashboard's "Send Login"). Self-hosted only (`404` on
+**Admin in person** (an administrator, and a dashboard session the admin opened in a browser **with a passkey**,
+`opened_by` `passkey` from `/api/passkeys/login`; both editions. Refused with `403 ADMIN_SIGNIN_REQUIRED`: the API
+key, a browser session opened with the API key or from an email link, a device session and a gateway session;
+same-origin. See `apps/as/src/lib/admin-passkey.ts`): `POST /api/admin/users/:userId/send-login` (both editions; the
+dashboard's "Send Login"); `DELETE /api/admin/users/:userId/passkeys` removes another administrator's sign-in
+passkeys and ends their passkey sessions (break-glass; `200 { removed }`, `409 OWN`, `409 NOT_ADMIN`, `404`; both
+editions; logged self-hosted). Self-hosted only (`404` on
 suveren.ai, JSON): `POST /api/admin/members` adds a person to the company team (`{ name, email, admin? }` →
 `201 { user, team, admin, email_delivers, signin_code_available }`; `admin: true` makes the person an
 administrator); `POST`/`DELETE /api/admin/users/:userId/admin` grants or removes administrator rights (`409 LAST_ADMIN`
@@ -700,6 +705,18 @@ when no other active administrator would remain, `409 SET_ON_SERVER` for an id i
 /api/admin/users/:userId/signin-code` makes (`201 { code, expires_at }`, shown once) or cancels the one-time sign-in
 code a member types on the Connect page instead of the emailed code (device keys on only). See
 `apps/as/src/lib/member-signin-code.ts`.
+
+**Administrator passkey** (both editions; device keys on and `SUVEREN_DASHBOARD_ORIGIN` set, else `404` / `503
+DASHBOARD_ORIGIN_NOT_CONFIGURED`): an administrator's `browser` dashboard session from this site, opened with the API key
+while the account has no sign-in passkey yet (the bootstrap), or opened with a passkey (adding another). `POST
+/api/admin/passkey/options` → `201 { request_id, expires_at, publicKey }` (WebAuthn creation options); `POST
+/api/admin/passkey/credential` `{ request_id, registration }` → `200 { cred_id }`, stored as a `passkeys` row of kind
+`admin` that signs in through `/api/passkeys/login` while the account is an administrator. Refusals in the
+device-route envelope: `409 ADMIN_PASSKEY_EXISTS` (a key-opened session of an account that has a passkey),
+`403 ADMIN_REQUIRED`, `401 BROWSER_SESSION_REQUIRED` (API key header, email-link, device or gateway session),
+`403 CROSS_SITE`, and the registration checks of a dashboard passkey. `POST /api/auth/session` from a browser (no
+gateway header) adds `next: "/admin/users"` when an administrator without a passkey could register one; a gateway's
+answer is unchanged.
 
 ---
 

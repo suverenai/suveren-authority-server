@@ -1,9 +1,12 @@
 import { ensureInit } from '@/lib/init';
 import { getAllUsers } from '@/lib/users';
 import { SendLoginButton, SuspendButton, DeleteUserButton, VerifyButton } from './UserActions';
-import { AddMemberForm, AdminRoleControl, SigninCodeControl } from './MemberActions';
+import { AddMemberForm, AdminRoleControl, PasskeyResetControl, SigninCodeControl } from './MemberActions';
 import { adminSources, isAdminIn, recentAdminEvents } from '@/lib/server-admins';
-import { ADMIN_UI } from '@/lib/member-texts';
+import { ADMIN_UI, ADMIN_PASSKEY } from '@/lib/member-texts';
+import { usersWithSignInPasskey } from '@/lib/admin-passkey';
+import { cookies } from 'next/headers';
+import { validateSession } from '@/lib/session';
 import { isSelfHosted } from '@/lib/config';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
 import { openMemberSigninCodes } from '@/lib/member-signin-code';
@@ -20,6 +23,11 @@ export default async function AdminUsersPage() {
   const sorted = users.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
   // Self-hosted: add a person; with Connect on, the one-time sign-in code. suveren.ai renders neither.
   const codes = isSelfHosted && deviceKeysEnabled() ? await openMemberSigninCodes() : null;
+  // Break-glass: "Remove passkeys" on another administrator who has one (the admin layout already let only a passkey
+  // session of an administrator in).
+  const withPasskey = await usersWithSignInPasskey();
+  const token = cookies().get('hap-session')?.value;
+  const me = token ? (await validateSession(token))?.userId : undefined;
 
   return (
     <>
@@ -79,6 +87,9 @@ export default async function AdminUsersPage() {
                       {isSelfHosted && (
                         <AdminRoleControl userId={u.id} name={u.name} granted={admins.db.has(u.id)} viaSetting={admins.env.has(u.id)} />
                       )}
+                      {isAdminIn(admins, u.id) && u.id !== me && withPasskey.has(u.id) && (
+                        <PasskeyResetControl userId={u.id} name={u.name} />
+                      )}
                       <VerifyButton userId={u.id} defaultName={u.name} verifiedName={u.identity?.verified_name} />
                       {!isAdminIn(admins, u.id) && (
                         <>
@@ -116,7 +127,11 @@ export default async function AdminUsersPage() {
                       <td className="text-sm">
                         {e.action === 'grant'
                           ? ADMIN_UI.logGrant(e.userEmail, e.byEmail ?? ADMIN_UI.byCommand)
-                          : ADMIN_UI.logRemove(e.userEmail, e.byEmail ?? ADMIN_UI.byCommand)}
+                          : e.action === 'remove'
+                            ? ADMIN_UI.logRemove(e.userEmail, e.byEmail ?? ADMIN_UI.byCommand)
+                            : e.action === 'passkey-add'
+                              ? ADMIN_PASSKEY.logAdd(e.userEmail)
+                              : ADMIN_PASSKEY.logReset(e.userEmail, e.byEmail ?? ADMIN_UI.byCommand)}
                       </td>
                     </tr>
                   ))}

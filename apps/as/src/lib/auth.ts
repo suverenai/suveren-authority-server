@@ -23,6 +23,7 @@ import { resolveDeviceAuth, touchPhoneSession } from './device-keys/device-sessi
 import { DeviceRouteError } from './device-keys/errors';
 import { PASSKEY_TEXTS } from './device-keys/passkey-texts';
 import { isServerAdmin } from './server-admins';
+import { ADMIN_PASSKEY } from './member-texts';
 
 export interface AuthResult {
   userId: string;
@@ -223,17 +224,19 @@ export async function requireAdmin(request: NextRequest): Promise<AuthResult> {
 }
 
 /**
- * The administrator in person: `requireAdmin` AND a dashboard session the admin opened in a browser (kind 'browser' or
- * 'email-link'). Refused: the API key (a program, possibly an AI agent, can hold it), a device session and a gateway's
- * session. For the actions that let a person in (adding a member, a one-time sign-in code): no AI agent may reach them.
+ * The administrator in person: `requireAdmin` AND a `browser` dashboard session opened with a passkey
+ * (`opened_by` 'passkey', api/passkeys/login). Owner decision 2026-12-11, both editions (lib/admin-passkey.ts).
+ * Refused with 403 ADMIN_SIGNIN_REQUIRED: the API key header, a browser session opened with the API key (before or after
+ * the account has a passkey), an email-link session (whoever reads the administrator's mail), a session from before
+ * migration 037 (origin unknown), a device session and a gateway's session. A passkey needs the person's own device,
+ * so no program holding the key (an AI agent among them) reaches these actions.
  */
 export async function requireAdminInPerson(request: NextRequest): Promise<AuthResult> {
   const auth = await requireAdmin(request);
-  if (auth.authMode !== 'session' || (auth.sessionKind !== 'browser' && auth.sessionKind !== 'email-link')) {
+  if (auth.authMode !== 'session' || auth.sessionKind !== 'browser' || auth.openedBy !== 'passkey') {
     throw new AuthError(ADMIN_IN_PERSON_TEXT, 'ADMIN_SIGNIN_REQUIRED');
   }
   return auth;
 }
 
-// Approved by the owner (2026-12-11).
-export const ADMIN_IN_PERSON_TEXT = 'Sign in to the admin dashboard in your browser to do this.';
+export const ADMIN_IN_PERSON_TEXT = ADMIN_PASSKEY.inPerson;

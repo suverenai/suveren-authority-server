@@ -17,6 +17,8 @@ import { ensureInit } from '@/lib/init';
 import { validateSession } from '@/lib/session';
 import { getUserById } from '@/lib/users';
 import { isServerAdmin } from '@/lib/server-admins';
+import { adminGate } from '@/lib/admin-passkey';
+import { AdminPasskeyGate } from './AdminPasskeyGate';
 
 export default async function AdminLayout({
   children,
@@ -37,6 +39,10 @@ export default async function AdminLayout({
   if (!user) redirect('/login');
 
   if (!(await isServerAdmin(user.id))) redirect('/dashboard');
+
+  // Administrators act only after a passkey sign-in (lib/admin-passkey.ts). A session opened with the API key or an
+  // email link sees one thing here: register a passkey (none yet) or sign in with it.
+  const gate = await adminGate(user.id, session.openedBy);
 
   return (
     <>
@@ -60,7 +66,7 @@ export default async function AdminLayout({
             </ul>
           </aside>
           <div className="dashboard-content">
-            {children}
+            {gate === 'ok' ? children : <AdminPasskeyGate gate={gate} />}
           </div>
         </div>
       </div>

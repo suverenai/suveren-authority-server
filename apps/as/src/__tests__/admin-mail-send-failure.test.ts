@@ -74,7 +74,7 @@ describe('POST /api/admin/users/:id/send-login — the email cannot be sent', ()
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const res = await sendLogin.POST(
-      new NextRequest(`http://localhost/api/admin/users/${target.user.id}/send-login`, { method: 'POST', headers: { cookie: `hap-session=${await createSession(admin.user.id, 'browser')}` } }),
+      new NextRequest(`http://localhost/api/admin/users/${target.user.id}/send-login`, { method: 'POST', headers: { cookie: `hap-session=${await createSession(admin.user.id, 'browser', 'passkey')}` } }),
       { params: { userId: target.user.id } },
     );
     const body = await res.json();
@@ -95,7 +95,7 @@ describe('POST /api/admin/users/:id/send-login — the email cannot be sent', ()
     process.env.ADMIN_USER_IDS = admin.user.id;
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const res = await sendLogin.POST(
-      new NextRequest(`http://localhost/api/admin/users/${target.user.id}/send-login`, { method: 'POST', headers: { cookie: `hap-session=${await createSession(admin.user.id, 'browser')}` } }),
+      new NextRequest(`http://localhost/api/admin/users/${target.user.id}/send-login`, { method: 'POST', headers: { cookie: `hap-session=${await createSession(admin.user.id, 'browser', 'passkey')}` } }),
       { params: { userId: target.user.id } },
     );
     logSpy.mockRestore();

@@ -511,6 +511,22 @@ MOVES it.
   `api/admin/users/[userId]/admin` (administrator in person only).
   `suveren-as create-user --admin` grants the role and still prints the
   `ADMIN_USER_IDS=` line install.sh reads (migration `044_server_admins.sql`).
+- **Administrators act only after a passkey sign-in** (owner decision
+  2026-12-11, both editions). `src/lib/admin-passkey.ts`. `requireAdminInPerson`
+  (`src/lib/auth.ts`), `requireBrowserAdmin`
+  (`src/lib/device-keys/admin-session.ts`) and the admin layout
+  (`adminGate`, screen `src/app/admin/AdminPasskeyGate.tsx`) accept only a
+  `browser` session with `opened_by = 'passkey'`. Bootstrap: a key-opened
+  session of an administrator without a sign-in passkey reaches only
+  `startAdminPasskey` / `finishAdminPasskey` (routes `api/admin/passkey/*`,
+  caller check `src/lib/admin-passkey-route.ts`), which store a `passkeys` row
+  of kind 'admin' (no device behind it; `login` in
+  `src/lib/device-keys/dashboard-passkeys.ts` accepts it while the account is an
+  administrator); the check runs again under a row lock on the account.
+  Break-glass `resetAdminPasskeys`: route `api/admin/users/[userId]/passkeys`
+  (another administrator in person) and `suveren-as reset-admin-passkey`.
+  Logged as 'passkey-add' / 'passkey-reset' in `server_admin_events`
+  (self-hosted; migration `045_admin_passkeys.sql`).
 
 ---
 

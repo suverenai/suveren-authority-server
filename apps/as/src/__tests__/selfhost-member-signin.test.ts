@@ -148,7 +148,10 @@ function codeOf(out: string[]): string {
  */
 async function sendLoginCases(url: string, m: Edition, adminId: string, adminKey: string, target: { id: string; email: string }) {
   process.env.ADMIN_USER_IDS = adminId;
-  const browser = await m.session.createSession(adminId, 'browser');
+  // Administrators act only after a passkey sign-in (lib/admin-passkey.ts).
+  const browser = await m.session.createSession(adminId, 'browser', 'passkey');
+  const keyOpened = await m.session.createSession(adminId, 'browser', 'apikey');
+  const emailLink = await m.session.createSession(adminId, 'email-link');
   const gateway = (await m.session.createGatewaySession(adminId)).token;
   const call = (auth: { cookie?: string; apiKey?: string; origin?: string }) =>
     m.sendLoginRoute.POST(adminReq('POST', `/api/admin/users/${target.id}/send-login`, auth), { params: { userId: target.id } });
@@ -161,6 +164,8 @@ async function sendLoginCases(url: string, m: Edition, adminId: string, adminKey
   for (const [who, auth, status, code] of [
     ['admin API key', { apiKey: adminKey }, 403, 'ADMIN_SIGNIN_REQUIRED'],
     ['admin gateway session', { cookie: gateway }, 403, 'ADMIN_SIGNIN_REQUIRED'],
+    ['admin browser session opened with the API key', { cookie: keyOpened }, 403, 'ADMIN_SIGNIN_REQUIRED'],
+    ['admin email-link session', { cookie: emailLink }, 403, 'ADMIN_SIGNIN_REQUIRED'],
     ['the admin, from another site', { cookie: browser, origin: 'https://evil.example' }, 403, 'CROSS_SITE'],
   ] as const) {
     const res = await call(auth);
@@ -187,7 +192,7 @@ describe('self-hosted: members and the one-time sign-in code', () => {
     const id = c.out.find((l) => l.startsWith('  User id:'))!.split(/\s+/).pop()!;
     const apiKey = c.out.find((l) => l.startsWith('  API key:'))!.split(/\s+/).pop()!;
     process.env.ADMIN_USER_IDS = id;
-    admin = { id, apiKey, browser: await m.session.createSession(id, 'browser') };
+    admin = { id, apiKey, browser: await m.session.createSession(id, 'browser', 'passkey') };
   }, 60_000);
   afterAll(async () => {
     await m.db.closeDb();
@@ -321,6 +326,7 @@ describe('self-hosted: members and the one-time sign-in code', () => {
     const cases: Array<[string, { cookie?: string; apiKey?: string; origin?: string }, number]> = [
       ['admin API key', { apiKey: admin.apiKey }, 403],
       ['admin gateway session', { cookie: gateway }, 403],
+      ['admin browser session opened with the API key', { cookie: await m.session.createSession(admin.id, 'browser', 'apikey') }, 403],
       ['a member in the browser', { cookie: annaBrowser }, 401],
       ['nobody', {}, 401],
       ['the admin, from another site', { cookie: admin.browser, origin: 'https://evil.example' }, 403],
@@ -393,7 +399,7 @@ describe('self-hosted: members and the one-time sign-in code', () => {
     const a = await asAdmin.json();
     expect(a.admin).toBe(true);
     // An administrator by this (lib/server-admins.ts): Dora can add people herself.
-    const doraBrowser = await m.session.createSession(a.user.id, 'browser');
+    const doraBrowser = await m.session.createSession(a.user.id, 'browser', 'passkey');
     expect((await m.membersRoute.POST(adminReq('POST', '/api/admin/members', { cookie: doraBrowser }, { name: 'E', email: 'e@acme.example' }))).status).toBe(201);
 
     const dup = await m.membersRoute.POST(adminReq('POST', '/api/admin/members', { cookie: admin.browser }, { name: 'Clara 2', email: 'CLARA@acme.example' }));
