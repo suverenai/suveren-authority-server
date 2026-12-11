@@ -5,7 +5,7 @@
  * The container's own environment applies (SUVEREN_DB_URL, SUVEREN_SIGNING_KEY_FILE, ...), so a command sees
  * exactly what the running server sees. Secret key material is never printed: key commands print the public key
  * and its fingerprint only. The secrets shown, once each: a new admin's API key (as scripts/create-admin.ts does) and a new
- * member's one-time sign-in code (create-user).
+ * member's one-time sign-in code (create-user), and an administrator's new API key (rotate-admin-key).
  *
  * `runCli` returns the exit code and writes through `io`, so tests run it without a child process.
  */
@@ -20,11 +20,19 @@ import { getPublicKeyHex } from '../lib/keys';
 import { vapidKeys } from '../lib/device-keys/web-push';
 import { pushFetch, selectProxyUrl } from '../lib/device-keys/push-dispatch';
 import { createAdmin, teamLine } from '../../scripts/create-admin';
-import { ADMIN_CLI, ADMIN_PASSKEY_CLI, MEMBER_CLI } from '../lib/member-texts';
+import { ADMIN_CLI, ADMIN_KEY_CLI, ADMIN_PASSKEY_CLI, MEMBER_CLI } from '../lib/member-texts';
 
 export interface CliIo {
   out: (line: string) => void;
   err: (line: string) => void;
+  /** Standard input, read whole (admin-key-status). Default: the process's stdin. */
+  stdin?: () => Promise<string>;
+}
+
+async function readProcessStdin(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const c of process.stdin) chunks.push(Buffer.from(c));
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 const USAGE = `Usage: suveren-as <command>
@@ -39,6 +47,10 @@ const USAGE = `Usage: suveren-as <command>
   reset-admin-passkey --email <email>
                                 break-glass: remove an administrator's passkeys; they then sign in once with
                                 their API key and register a new passkey
+  rotate-admin-key --email <email>
+                                a new API key for an administrator, printed once; the old key stops working at once
+  admin-key-status              read an API key on stdin; print 'passkey: yes', 'passkey: no' or 'key: unknown'
+                                (install.sh removes the key file once its administrator has a passkey)
   key-fingerprint               fingerprint of the signing public key (what a gateway shows when it pairs)
   generate-signing-key <path>   write a new signing key file (mode 0400); refuses to overwrite
   generate-vapid-key <path>     write a new push (VAPID) key file (mode 0400); refuses to overwrite
@@ -213,6 +225,44 @@ async function cmdResetAdminPasskey(args: string[], io: CliIo): Promise<number> 
   return 0;
 }
 
+/** A new API key for an administrator (lib/admin-key.ts), printed once with the line install.sh's format uses ("  API key:  "). Logged as the command. */
+async function cmdRotateAdminKey(args: string[], io: CliIo): Promise<number> {
+  const email = flag(args, '--email')?.trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    io.err(ADMIN_KEY_CLI.usage);
+    return 2;
+  }
+  const state = await assertNoUnknownMigrations(getDb());
+  if (state.pending.length > 0) {
+    io.err(`The database is not migrated (${state.pending.length} pending). Run: suveren-as migrate`);
+    return 1;
+  }
+  const { getUserByEmailCaseInsensitive } = await import('../lib/users');
+  const { rotateAdminKey } = await import('../lib/admin-key');
+  const user = await getUserByEmailCaseInsensitive(email);
+  if (!user) { io.err(ADMIN_PASSKEY_CLI.notFound(email)); return 1; }
+  const r = await rotateAdminKey(user.id, null);
+  if (!r.ok) {
+    io.err(r.refusal === 'NOT_ADMIN' ? ADMIN_PASSKEY_CLI.notAdmin(email) : r.refusal === 'KEY_RETIRED' ? ADMIN_KEY_CLI.retired(email) : ADMIN_PASSKEY_CLI.notFound(email));
+    return 1;
+  }
+  io.out(ADMIN_KEY_CLI.newKey(user.email));
+  io.out(`  API key:  ${r.apiKey}`);
+  io.out(ADMIN_KEY_CLI.ended(r.endedSessions));
+  io.out(ADMIN_KEY_CLI.gateways);
+  return 0;
+}
+
+/** For install.sh: an API key on stdin; one line, never the key: 'passkey: yes', 'passkey: no' or 'key: unknown'. */
+async function cmdAdminKeyStatus(io: CliIo): Promise<number> {
+  const key = (await (io.stdin ?? readProcessStdin)()).trim();
+  if (!key) { io.err(ADMIN_KEY_CLI.statusUsage); return 2; }
+  const { adminKeyStatus } = await import('../lib/admin-key');
+  const s = await adminKeyStatus(key);
+  io.out(s === 'unknown' ? 'key: unknown' : s === 'passkey' ? 'passkey: yes' : 'passkey: no');
+  return 0;
+}
+
 async function cmdKeyFingerprint(io: CliIo): Promise<number> {
   const pub = await getPublicKeyHex();
   io.out(`Signing public key: ${pub}`);
@@ -306,6 +356,8 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       case 'create-user': return await cmdCreateUser(args.filter((a) => a !== '--admin'), io, args.includes('--admin'));
       case 'create-admin': return await cmdCreateUser(args, io, true);
       case 'reset-admin-passkey': return await cmdResetAdminPasskey(args, io);
+      case 'rotate-admin-key': return await cmdRotateAdminKey(args, io);
+      case 'admin-key-status': return await cmdAdminKeyStatus(io);
       case 'key-fingerprint': return await cmdKeyFingerprint(io);
       case 'generate-signing-key': return cmdGenerateSigningKey(args, io);
       case 'generate-vapid-key': return cmdGenerateVapidKey(args, io);

@@ -60,6 +60,7 @@ const EXPECTED = {
     'adminGate', 'hasSignInPasskey', 'startAdminPasskey', 'finishAdminPasskey', 'resetAdminPasskeys',
   ],
   'suveren-authority-server/apps/as/src/lib/admin-passkey-route.ts': ['adminPasskeyCaller'],
+  'suveren-authority-server/apps/as/src/lib/admin-key.ts': ['rotateAdminKey', 'adminKeyStatus'],
   'suveren-authority-server/apps/as/src/app/admin/AdminPasskeyGate.tsx': ['AdminPasskeyGate'],
   'suveren-authority-server/apps/as/src/lib/auth.ts': ['requireAdminInPerson'],
   'suveren-authority-server/apps/as/src/lib/company-team.ts': ['addTeamMember', 'provisionWorkspace'],

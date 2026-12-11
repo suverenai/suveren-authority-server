@@ -527,6 +527,15 @@ MOVES it.
   (another administrator in person) and `suveren-as reset-admin-passkey`.
   Logged as 'passkey-add' / 'passkey-reset' in `server_admin_events`
   (self-hosted; migration `045_admin_passkeys.sql`).
+- **An administrator's API key after the passkey.** `src/lib/admin-key.ts`,
+  run only from the server's own command (no dashboard button).
+  `rotateAdminKey` (`suveren-as rotate-admin-key`): a new key printed once; in
+  one transaction the old hash is replaced, the gateway sessions and the
+  browser sessions the old key opened (or of unknown origin) end, and
+  'key-rotate' is logged (self-hosted; migration `046_admin_key_rotate.sql`).
+  `adminKeyStatus` (`suveren-as admin-key-status`, the key on stdin): what
+  install.sh asks on a rerun before it removes `secrets/admin_api_key` once the
+  key's administrator has a sign-in passkey.
 
 ---
 
