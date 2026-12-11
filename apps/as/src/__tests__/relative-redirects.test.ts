@@ -96,3 +96,64 @@ describe('the dashboard guard through Next\'s middleware wrapper', () => {
     })).rejects.toThrow(/Invalid URL/);
   });
 });
+
+/**
+ * Self-hosted: the image runs Next's standalone server, which hands the middleware the address it LISTENS on
+ * (`http://0.0.0.0:3000/...`), not the one the browser asked for. A signed-out /dashboard was sent to
+ * `https://0.0.0.0:3000/login`. Self-hosted redirects now use SUVEREN_PUBLIC_URL and read no client header; hosted
+ * output stays byte-identical (the twin below).
+ */
+describe('the dashboard guard in the self-hosted edition', () => {
+  const saved = { edition: process.env.SUVEREN_EDITION, pub: process.env.SUVEREN_PUBLIC_URL };
+  const restore = () => {
+    if (saved.edition === undefined) delete process.env.SUVEREN_EDITION; else process.env.SUVEREN_EDITION = saved.edition;
+    if (saved.pub === undefined) delete process.env.SUVEREN_PUBLIC_URL; else process.env.SUVEREN_PUBLIC_URL = saved.pub;
+  };
+  // What the standalone server builds: the listen address, whatever Host the browser sent.
+  const asStandalone = (path: string, host = 'as.company.example') => new NextRequest(`http://0.0.0.0:3000${path}`, { headers: { host } });
+
+  it('redirects to the configured public address, never the listen address', async () => {
+    process.env.SUVEREN_EDITION = 'self-hosted';
+    process.env.SUVEREN_PUBLIC_URL = 'https://as.company.example/';
+    try {
+      const r = await middleware(asStandalone('/dashboard'));
+      expect(r?.status).toBe(307);
+      expect(location(r!)).toBe('https://as.company.example/login');
+      const m = await middleware(asStandalone('/dashboard/mandates'));
+      expect(location(m!)).toBe('https://as.company.example/login');
+    } finally { restore(); }
+  });
+  it('reads no client header: a forged Host or X-Forwarded-Host does not move the redirect', async () => {
+    process.env.SUVEREN_EDITION = 'self-hosted';
+    process.env.SUVEREN_PUBLIC_URL = 'https://as.company.example';
+    try {
+      const r = await middleware(new NextRequest('http://evil.example/dashboard', { headers: { host: 'evil.example', 'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'http' } }));
+      expect(location(r!)).toBe('https://as.company.example/login');
+    } finally { restore(); }
+  });
+  it('a loopback public address (a local install, e2e) keeps its scheme and port', async () => {
+    process.env.SUVEREN_EDITION = 'self-hosted';
+    process.env.SUVEREN_PUBLIC_URL = 'http://localhost:19100';
+    try {
+      const r = await middleware(asStandalone('/dashboard', 'localhost:19100'));
+      expect(location(r!)).toBe('http://localhost:19100/login');
+    } finally { restore(); }
+  });
+  it('without a valid public address it fails (a 500), never points at the listen address', async () => {
+    process.env.SUVEREN_EDITION = 'self-hosted';
+    delete process.env.SUVEREN_PUBLIC_URL;
+    try {
+      expect(() => middleware(asStandalone('/dashboard'))).toThrow(/SUVEREN_PUBLIC_URL/);
+    } finally { restore(); }
+  });
+  it('hosted twin: the same requests give exactly the old Location (SUVEREN_PUBLIC_URL is ignored)', async () => {
+    delete process.env.SUVEREN_EDITION;
+    process.env.SUVEREN_PUBLIC_URL = 'https://as.company.example';
+    try {
+      expect(location((await middleware(behindProxy('/dashboard')))!)).toBe('https://as.example.test:8443/login');
+      expect(location((await middleware(new NextRequest('https://suveren.ai/dashboard/mandates')))!)).toBe('https://suveren.ai/login');
+      expect(location((await middleware(new NextRequest('http://localhost:4100/dashboard')))!)).toBe('http://localhost:4100/login');
+      expect(location((await middleware(asStandalone('/dashboard')))!)).toBe('https://0.0.0.0:3000/login');
+    } finally { restore(); }
+  });
+});
