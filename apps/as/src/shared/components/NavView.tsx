@@ -21,12 +21,15 @@ export function NavView({
   hasSession,
   firstName,
   brand,
+  isSelfHosted = false,
 }: {
   lang?: Lang;
   context?: 'public' | 'dashboard';
   hasSession: boolean;
   firstName: string | null;
   brand: string;
+  /** Self-hosted edition (only the share popup's brand line changes). Default false = hosted, unchanged. */
+  isSelfHosted?: boolean;
 }) {
   const signOutLabel = firstName ? `Sign out (${firstName})` : 'Sign out';
   const homeHref = lang === 'de' ? '/de' : '/';
@@ -64,7 +67,8 @@ export function NavView({
         )}
       </div>
 
-      <ShareButton />
+      {/* The prop is passed only when true, so the hosted page (including the props React sends to the browser) stays byte-identical. */}
+      <ShareButton {...(isSelfHosted ? { isSelfHosted: true } : {})} />
 
       <MobileMenu>
         {hasSession && (

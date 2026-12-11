@@ -17,6 +17,8 @@ export const PASSKEY_TEXTS = {
   pageTitle: 'Passkey for this dashboard',
   // Approved 2026-11-30 (copy-final B9/E8).
   pageIntro: 'With this passkey you sign in to your suveren.ai dashboard without typing a password. It works as long as the device that approved it stays one of your devices.',
+  // Self-hosted edition, approved 2026-12-10: the same sentence without the suveren.ai name.
+  pageIntroSelfHosted: 'With this passkey you sign in to this dashboard without typing a password. It works as long as the device that approved it stays one of your devices.',
   // DRAFT
   createButton: 'Create a passkey',
   // DRAFT

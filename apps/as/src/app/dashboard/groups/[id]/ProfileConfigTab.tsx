@@ -87,6 +87,19 @@ interface CopySource {
   fields: Record<string, BoundsField>;
 }
 
+/**
+ * The JSON body of an OK answer, else null — and the body of a refusal is READ (and dropped) too. The self-hosted
+ * edition sends `Cache-Control: no-store` on every /api answer (middleware.ts), and Chromium keeps a no-store answer
+ * whose body the page never reads open as a pending request: the Profiles tab's 404s ("not enabled") never finished,
+ * so the page never went network-idle. A cacheable answer is drained by the browser's cache, which is why hosted
+ * did not show it.
+ */
+async function jsonIfOk(res: Response): Promise<any> {
+  if (res.ok) return res.json();
+  await res.text().catch(() => undefined);
+  return null;
+}
+
 function capFieldsOf(profile: ProfileInfo | undefined): Record<string, BoundsField> {
   const out: Record<string, BoundsField> = {};
   for (const [k, f] of Object.entries(profile?.boundsSchema?.fields ?? {})) {
@@ -368,9 +381,8 @@ function ProfileCard({
   // deletion just opened. Re-fetch rather than assume null.
   async function refetchEffectiveConfig(): Promise<{ config: ProfileConfig | null; inheritedFrom: string | null }> {
     const res = await fetch(`/api/groups/${groupId}/profile-config/${encodeURIComponent(profile.id)}`);
-    if (res.status === 404) return { config: null, inheritedFrom: null };
-    if (!res.ok) return { config: null, inheritedFrom: null };
-    const data = await res.json();
+    const data = await jsonIfOk(res);
+    if (!data) return { config: null, inheritedFrom: null };
     return { config: data.config ?? null, inheritedFrom: data.inheritedFrom ?? null };
   }
 
@@ -956,7 +968,7 @@ export function ProfileConfigTab({
           Promise.all(
             profileList.map((p) =>
               fetch(`/api/profiles/${encodeURIComponent(p.id)}`)
-                .then((r) => (r.ok ? r.json() : null))
+                .then(jsonIfOk)
                 .then((full) => (full ? ([p.id, full] as const) : null))
                 .catch(() => null),
             ),
@@ -969,7 +981,7 @@ export function ProfileConfigTab({
           Promise.all(
             profileList.map((p) =>
               fetch(`/api/groups/${groupId}/profile-config/${encodeURIComponent(p.id)}`)
-                .then((r) => (r.ok ? r.json() : null))
+                .then(jsonIfOk)
                 .then(
                   (data) =>
                     [p.id, data ? data.config : null, data?.inheritedFrom ?? null] as const,
