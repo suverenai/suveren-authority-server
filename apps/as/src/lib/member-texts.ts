@@ -60,26 +60,26 @@ export const MEMBER_CLI = {
 
 /** Administrator rights on the dashboard (self-hosted). */
 export const ADMIN_UI = {
-  addedAdmin: 'They are an administrator now.', // DRAFT
-  badgeSetting: 'admin (server setting)', // DRAFT
-  makeAdmin: 'Make administrator', // DRAFT
-  makeAdminConfirm: (name: string) => `Make ${name} an administrator? They can then manage this server and everyone on it.`, // DRAFT
-  removeAdmin: 'Remove administrator', // DRAFT
-  removeAdminConfirm: (name: string) => `Take administrator rights away from ${name}?`, // DRAFT
-  lastAdmin: 'This is the last administrator. Make someone else an administrator first.', // DRAFT
-  setOnServer: 'This person is an administrator through the server setting ADMIN_USER_IDS. Only that setting can change it.', // DRAFT
-  logTitle: 'Administrator changes', // DRAFT
-  logEmpty: 'No changes yet.', // DRAFT
-  logWhen: 'When', // DRAFT
-  logChange: 'Change', // DRAFT
-  logGrant: (whom: string, by: string) => `${by} made ${whom} an administrator`, // DRAFT
-  logRemove: (whom: string, by: string) => `${by} took administrator rights away from ${whom}`, // DRAFT
-  byCommand: 'The suveren-as command', // DRAFT
+  addedAdmin: 'They are an administrator now.',
+  badgeSetting: 'admin (server setting)',
+  makeAdmin: 'Make administrator',
+  makeAdminConfirm: (name: string) => `Make ${name} an administrator? They can then manage this server and everyone on it.`,
+  removeAdmin: 'Remove administrator',
+  removeAdminConfirm: (name: string) => `Take administrator rights away from ${name}?`,
+  lastAdmin: 'This is the last administrator. Make someone else an administrator first.',
+  setOnServer: 'This person is an administrator through the server setting ADMIN_USER_IDS. Only that setting can change it.',
+  logTitle: 'Administrator changes',
+  logEmpty: 'No changes yet.',
+  logWhen: 'When',
+  logChange: 'Change',
+  logGrant: (whom: string, by: string) => `${by} made ${whom} an administrator`,
+  logRemove: (whom: string, by: string) => `${by} took administrator rights away from ${whom}`,
+  byCommand: 'The suveren-as command',
 } as const;
 
 /** The `suveren-as create-user --admin` command on a self-hosted server. */
 export const ADMIN_CLI = {
-  isAdmin: 'This account is an administrator.', // DRAFT
+  isAdmin: 'This account is an administrator.',
   emergency:
-    'Emergency access (optional): with this line in the server settings the account stays an administrator even if it is removed on the dashboard:', // DRAFT
+    'Emergency access (optional): with this line in the server settings the account stays an administrator even if it is removed on the dashboard:',
 } as const;
