@@ -87,38 +87,38 @@ export const ADMIN_CLI = {
 /**
  * Administrators act only after a passkey sign-in (owner decision 2026-12-11): the admin pages, the refusals of the
  * administrator-in-person routes, removing an administrator's passkeys, and the `suveren-as reset-admin-passkey`
- * command. Both editions.
+ * command. Both editions. Texts approved by the owner (2026-12-11).
  */
 export const ADMIN_PASSKEY = {
-  inPerson: 'Sign in to the admin dashboard with your passkey to do this.', // DRAFT (was: 'Sign in to the admin dashboard in your browser to do this.')
-  signinTitle: 'Sign in with your passkey', // DRAFT
+  inPerson: 'Sign in to the admin dashboard with your passkey to do this.',
+  signinTitle: 'Sign in with your passkey',
   signinLead:
-    'Administrator actions need a passkey sign-in. You are signed in another way, for example with the API key. Sign in with your passkey to go on.', // DRAFT
-  registerTitle: 'Register your passkey', // DRAFT
+    'Administrator actions need a passkey sign-in. You are signed in another way, for example with the API key. Sign in with your passkey to go on.',
+  registerTitle: 'Register your passkey',
   registerLead:
-    'Administrator actions need a passkey sign-in. A passkey stays on your own device and needs you there: Touch ID, Face ID, Windows Hello or a security key. Register one now. From then on you sign in with it; the API key no longer opens the admin pages.', // DRAFT
-  registerButton: 'Register a passkey', // DRAFT
-  registering: 'Waiting for your passkey…', // DRAFT
-  registered: 'Your passkey is registered. Now sign in with it.', // DRAFT
-  registerFailed: 'The passkey could not be registered.', // DRAFT
+    'Administrator actions need a passkey sign-in. A passkey stays on your own device and needs you there: Touch ID, Face ID, Windows Hello or a security key. Register one now. From then on you sign in with it; the API key no longer opens the admin pages.',
+  registerButton: 'Register a passkey',
+  registering: 'Waiting for your passkey…',
+  registered: 'Your passkey is registered. Now sign in with it.',
+  registerFailed: 'The passkey could not be registered.',
   unavailable:
-    'Administrator actions need a passkey sign-in, and this server has no passkey sign-in set up. Set SUVEREN_DEVICE_KEYS=on and SUVEREN_DASHBOARD_ORIGIN in the server settings.', // DRAFT
-  exists: 'This account already has a passkey. Sign in with it. If you did not register it, ask another administrator to remove it.', // DRAFT
-  resetButton: 'Remove passkeys', // DRAFT
+    'Administrator actions need a passkey sign-in, and this server has no passkey sign-in set up. Set SUVEREN_DEVICE_KEYS=on and SUVEREN_DASHBOARD_ORIGIN in the server settings.',
+  exists: 'This account already has a passkey. Sign in with it. If you did not register it, ask another administrator to remove it.',
+  resetButton: 'Remove passkeys',
   resetConfirm: (name: string) =>
-    `Remove ${name}'s passkeys? Their passkey sign-ins end. They then sign in once with their API key and register a new passkey.`, // DRAFT
-  resetOwn: 'You cannot remove your own passkeys. Ask another administrator.', // DRAFT
-  notAdmin: 'This person is not an administrator.', // DRAFT
-  logAdd: (whom: string) => `${whom} registered a passkey`, // DRAFT
-  logReset: (whom: string, by: string) => `${by} removed the passkeys of ${whom}`, // DRAFT
+    `Remove ${name}'s passkeys? Their passkey sign-ins end. They then sign in once with their API key and register a new passkey.`,
+  resetOwn: 'You cannot remove your own passkeys. Ask another administrator.',
+  notAdmin: 'This person is not an administrator.',
+  logAdd: (whom: string) => `${whom} registered a passkey`,
+  logReset: (whom: string, by: string) => `${by} removed the passkeys of ${whom}`,
 } as const;
 
 /** The `suveren-as reset-admin-passkey` command. */
 export const ADMIN_PASSKEY_CLI = {
-  usage: 'Usage: suveren-as reset-admin-passkey --email <email>', // DRAFT
-  notFound: (email: string) => `No account has the address ${email}.`, // DRAFT
-  notAdmin: (email: string) => `${email} is not an administrator. Nothing changed.`, // DRAFT
+  usage: 'Usage: suveren-as reset-admin-passkey --email <email>',
+  notFound: (email: string) => `No account has the address ${email}.`,
+  notAdmin: (email: string) => `${email} is not an administrator. Nothing changed.`,
   done: (email: string, n: number) =>
-    `Removed ${n} passkey${n === 1 ? '' : 's'} of ${email} and ended its passkey sign-ins.`, // DRAFT
-  next: 'Next: the administrator signs in once with the API key and registers a new passkey.', // DRAFT
+    `Removed ${n} passkey${n === 1 ? '' : 's'} of ${email} and ended its passkey sign-ins.`,
+  next: 'Next: the administrator signs in once with the API key and registers a new passkey.',
 } as const;

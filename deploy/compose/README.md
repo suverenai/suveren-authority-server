@@ -73,7 +73,7 @@ phone approval app is served by the same container, on its own address.
    (adding people, sign-in codes, administrator rights) need a passkey sign-in; the API key alone
    never reaches them. Until you register, whoever has the key can register the first passkey, so
    do it right after the install. The log on the Users page ("Administrator changes") lists every
-   passkey registered. (DRAFT)
+   passkey registered.
 
 ## Push notifications and the network
 
@@ -167,7 +167,7 @@ from what Caddy adds, to count login and approval attempts per caller.
   `ADMIN_USER_IDS` to take the old account's administrator rights away.
   If install.sh stopped half way, run it again: it finishes the job (it keeps the answer of
   `create-admin` in `secrets/.admin-create.out` until the key file is saved).
-- **Lost administrator passkey.** (DRAFT) Another administrator signs in with their passkey, opens
+- **Lost administrator passkey.** Another administrator signs in with their passkey, opens
   the Users page and presses "Remove passkeys" on your account. If no administrator can sign in
   with a passkey any more, run on the server
   `docker compose exec as suveren-as reset-admin-passkey --email <your address>`

@@ -3,7 +3,7 @@
 /**
  * What the admin pages show to an administrator whose session was not opened with a passkey (lib/admin-passkey.ts
  * `adminGate`): register a passkey (the bootstrap, right after the first sign-in with the API key), or sign in with
- * the passkey the account has. Texts DRAFT (lib/member-texts.ts ADMIN_PASSKEY).
+ * the passkey the account has. Texts: lib/member-texts.ts ADMIN_PASSKEY (approved by the owner 2026-12-11).
  */
 import { useState } from 'react';
 import { ADMIN_PASSKEY as T } from '@/lib/member-texts';
