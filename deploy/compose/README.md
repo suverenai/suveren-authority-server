@@ -81,6 +81,8 @@ phone approval app is served by the same container, on its own address.
    (scan the QR code the browser shows; Bluetooth on), or a security key. Use the one your company's
    security rules allow.
 
+   If the Windows Security window doesn't appear, click its flashing icon in the taskbar.
+
 ## Push notifications and the network
 
 Push is on by default. The server then needs a way out, only for push, to:
