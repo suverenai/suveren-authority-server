@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
-import { requireAdmin, AuthError, authErrorOr401 } from '@/lib/auth';
+import { AuthError, authErrorOr401 } from '@/lib/auth';
+import { adminChange } from '@/lib/admin-in-person';
 import { getWaitlistEntry, updateWaitlistEntry } from '@/lib/registration-store';
 
 export async function POST(
@@ -9,12 +10,14 @@ export async function POST(
 ) {
   await ensureInit();
 
+  let admin;
   try {
-    await requireAdmin(request);
+    admin = await adminChange(request);
   } catch (e) {
     if (e instanceof AuthError) return authErrorOr401(e, e.message);
     throw e;
   }
+  if (admin instanceof NextResponse) return admin;
 
   const email = decodeURIComponent(params.email).toLowerCase();
   const entry = await getWaitlistEntry(email);

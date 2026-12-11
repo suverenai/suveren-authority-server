@@ -492,6 +492,11 @@ finish_admin() {
 
 if [ -n "$ADMIN_USER_IDS" ]; then
   say "administrator: already created (ADMIN_USER_IDS is set), kept."
+  # Once the key's administrator has a passkey, the key file is not needed here any more (the key goes on stdin, never into a log).
+  if [ -e "$ADMIN_KEY_FILE" ] && docker compose exec -T as suveren-as admin-key-status < "$ADMIN_KEY_FILE" 2>/dev/null | grep -qx 'passkey: yes'; then
+    rm -f "$ADMIN_KEY_FILE"
+    say "administrator: has a passkey, so ./$ADMIN_KEY_FILE is removed. A new key if ever needed: docker compose exec as suveren-as rotate-admin-key --email <address>"
+  fi
 elif [ -e "$ADMIN_RAW" ]; then
   say "an earlier run stopped while creating the administrator: finishing it ..."
   finish_admin

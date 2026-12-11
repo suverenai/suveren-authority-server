@@ -114,6 +114,68 @@ jobs:
         run: npm run build --workspace=@suveren/as
 
 
+  # Passkeys on Windows: an administrator registers a passkey and signs in with it, in Google Chrome and in Microsoft
+  # Edge on a Windows runner, against this checkout's production build (self-hosted edition, the Postgres the runner
+  # image ships). The browsers' DevTools virtual authenticator stands in for the person's device: ES256 as offered,
+  # RS256 (what Windows Hello often makes) and EdDSA made by the browser, and an RSA key added as PKCS#8. It shows the
+  # browsers' WebAuthn handling on Windows and this server's code; it does NOT show the Windows Hello dialog and its
+  # TPM, a phone by QR code or a real security key. Only apps/as/e2e-passkey/ (playwright.passkey.config.ts).
+  passkey-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      SUVEREN_DB_URL: postgres://postgres:root@localhost:5432/passkey_check
+      PASSKEY_BROWSERS: chrome,msedge
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      # The runner image ships PostgreSQL as a stopped Windows service (user postgres, password root).
+      - name: Start the runner's Postgres, make the check's database
+        shell: pwsh
+        run: |
+          $svc = Get-Service -Name 'postgresql*' | Select-Object -First 1
+          Set-Service -InputObject $svc -Status Running -StartupType Automatic
+          & "$env:PGBIN\pg_isready.exe" -h localhost -p 5432 -t 60
+          if ($LASTEXITCODE -ne 0) { throw 'Postgres did not start' }
+          $env:PGPASSWORD = 'root'
+          & "$env:PGBIN\createdb.exe" -h localhost -U postgres passkey_check
+          if ($LASTEXITCODE -ne 0) { throw 'createdb failed' }
+          & "$env:PGBIN\psql.exe" -h localhost -U postgres -tAc 'select version()'
+
+      - name: Install
+        run: npm ci
+
+      - name: Browsers on the runner
+        shell: pwsh
+        run: |
+          (Get-Item 'C:\Program Files\Google\Chrome\Application\chrome.exe').VersionInfo.ProductVersion | ForEach-Object { "Google Chrome $_" }
+          (Get-Item 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe').VersionInfo.ProductVersion | ForEach-Object { "Microsoft Edge $_" }
+          [System.Environment]::OSVersion.VersionString
+
+      - name: Build the Authority Server and the suveren-as command
+        run: |
+          npm run build --workspace=@suveren/as
+          npm run build:runtime --workspace=@suveren/as
+
+      - name: Passkey register + sign-in in Chrome and Edge (virtual authenticator)
+        working-directory: apps/as
+        run: npx playwright test -c playwright.passkey.config.ts
+
+      - name: Traces of a failed run
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: passkey-windows-traces
+          path: apps/as/test-results/
+          retention-days: 7
+
   # The self-hosted Docker image, built and STARTED with no internet. Until
   # this job existed the image had never been built or run in CI. The script
   # is the same one run by hand (scripts/selfhost-image-check.sh): internal

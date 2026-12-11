@@ -3,6 +3,8 @@ import { ensureInit } from '@/lib/init';
 import { requireAuth, AuthError, forbiddenResponse, authErrorOr401 } from '@/lib/auth';
 import { getGroup, getGroupMembers, getGroupMember, deleteGroup } from '@/lib/groups-store';
 import { getUserById } from '@/lib/users';
+import { isSelfHosted } from '@/lib/config';
+import { TEAM_ONLY, TEAM_ONLY_TEXT } from '@/lib/company-team';
 
 export async function GET(
   request: NextRequest,
@@ -69,6 +71,11 @@ export async function DELETE(
     // Only admin can delete
     if (group.createdBy !== auth.userId) {
       return forbiddenResponse('Only the group admin can delete this group');
+    }
+
+    // Self-hosted: accounts are team only — the company team is never deleted.
+    if (isSelfHosted) {
+      return NextResponse.json({ error: TEAM_ONLY_TEXT.delete, code: TEAM_ONLY }, { status: 403 });
     }
 
     // Cannot delete personal workspaces

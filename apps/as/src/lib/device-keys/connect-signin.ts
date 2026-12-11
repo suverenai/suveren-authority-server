@@ -59,6 +59,9 @@
  *             NAME_REQUIRED 400, REGISTRATION_CLOSED 403, REGISTRATION_DECLINED 403, WAITLISTED 403, APPROVAL_REQUIRED 403,
  *             INVITE_INVALID 403, ACCOUNT_SUSPENDED 403
  *
+ *    SELF-HOSTED ONLY: `code` may also be the one-time code the administrator made for the account of this address
+ *         (lib/member-signin-code.ts). Same field, same counters, same answers; it is used up with the session.
+ *
  *    PAGE RULE: for an address with no account the page asks for the name AND the invite code BEFORE the first
  *    /complete (it cannot know whether the address has an account; ask once, send both). Without an invite code
  *    the first /complete puts the address on the waitlist (APPROVAL_REQUIRED) and the next one is WAITLISTED.
@@ -109,9 +112,10 @@ import { b64uEncode } from '@humanagencyp/hap-core/device-keys';
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, type Executor } from '../db';
 import { callerKey, rateLimit } from '../rate-limit';
-import { ALLOW_REGISTRATION } from '../config';
+import { ALLOW_REGISTRATION, isSelfHosted } from '../config';
 import { generateKeyBearingDid, getUserByEmailCaseInsensitive, getUserById, type User } from '../users';
-import { createPersonalWorkspace } from '../groups-store';
+import { provisionWorkspace } from '../company-team';
+import { consumeMemberSigninCode, memberCodeMatches } from '../member-signin-code';
 import { addToWaitlistIfAbsent, getWaitlistEntry, tryConsumeInviteCode } from '../registration-store';
 import { sendConnectSigninEmail } from '../email';
 import {
@@ -430,7 +434,7 @@ async function accountIn(
     if (winner) return { user: winner };
     return refuse(409, 'REQUEST_USED', 'please try again');
   }
-  await createPersonalWorkspace(id, displayName, trx);
+  await provisionWorkspace(id, displayName, trx);
   if (followGate && invite && !(await tryConsumeInviteCode(invite, email, trx))) {
     refuse(403, 'INVITE_INVALID', 'invalid or expired invite code');
   }
@@ -448,9 +452,14 @@ async function accountIn(
  *    that follows (NAME_REQUIRED, INVITE_INVALID, ...) is therefore not a try, and the retry with
  *    the name or the invite, sending the same code, skips the budget.
  */
-async function checkCode(row: SigninRow, code: string): Promise<void> {
-  const match = safeEqual(row.code, code);
-  if (match && row.code_verified_at !== null) return; // verified before: the retry costs nothing
+async function checkCode(row: SigninRow, code: string): Promise<'email' | 'member'> {
+  const emailMatch = safeEqual(row.code, code);
+  // Self-hosted only: the one-time code the administrator made for the account of this address
+  // (lib/member-signin-code.ts). Both lookups run whether or not the address has an account.
+  const memberMatch = !emailMatch && isSelfHosted && (await memberCodeOfAddress(row.email, code));
+  const match = emailMatch || memberMatch;
+  const via = emailMatch ? 'email' as const : 'member' as const;
+  if (match && row.code_verified_at !== null) return via; // verified before: the retry costs nothing
   const addressHash = sha256Hex(row.email);
   const out = await getDb().transaction().execute(async (trx) => {
     await sql`select pg_advisory_xact_lock(hashtext(${'connect-signin:' + addressHash}))`.execute(trx);
@@ -487,6 +496,13 @@ async function checkCode(row: SigninRow, code: string): Promise<void> {
     refuse(429, 'CODE_ATTEMPTS_EXCEEDED', out.address ? 'too many wrong codes for this address; use the link in the email' : 'too many wrong codes; start again', out.retryAfter ? { retry_after: out.retryAfter } : {});
   }
   if (out.kind === 'wrong') refuse(403, 'CODE_INVALID', 'that code is not right', { attempts_left: out.left });
+  return via;
+}
+
+/** Self-hosted: is `code` the administrator's open one-time code for the account of this address? */
+async function memberCodeOfAddress(email: string, code: string): Promise<boolean> {
+  const user = await getUserByEmailCaseInsensitive(email);
+  return memberCodeMatches(user?.id ?? '', code);
 }
 
 /**
@@ -504,6 +520,7 @@ export async function completeConnectSignin(
   await callerLimit('complete', caller, SIGNIN_CALLS_PER_CALLER, 60);
   const { name, invite } = checkNewAccountInput(input);
   let row: SigninRow;
+  let via: 'link' | 'email' | 'member' = 'link';
   if (input.token !== undefined) {
     row = await rowByLink(input.token);
     // Login CSRF: a link opened where the request was not made signs nobody in, and uses nothing up.
@@ -515,7 +532,7 @@ export async function completeConnectSignin(
     if (!found) return refuse(403, 'NO_REQUEST', 'no sign-in was started in this browser');
     row = found;
     checkLive(row);
-    await checkCode(row, input.code);
+    via = await checkCode(row, input.code);
   }
 
   const followGate = opts.followRegistrationGate ?? CONNECT_SIGNUP_FOLLOWS_REGISTRATION_GATE;
@@ -528,6 +545,10 @@ export async function completeConnectSignin(
     const acct = await accountIn(trx, locked.email, name, invite, followGate);
     if ('waitlist' in acct) return { waitlist: true as const, email: locked.email, name };
     if (acct.user.status === 'suspended') refuse(403, 'ACCOUNT_SUSPENDED', 'this account is suspended');
+    // The administrator's code is used up here, in the same transaction as the session: one use, even in a race.
+    if (via === 'member' && !(await consumeMemberSigninCode(acct.user.id, input.code as string, trx))) {
+      refuse(409, 'REQUEST_USED', 'this code was already used');
+    }
     const sessionToken = randomUUID();
     const now = nowSec();
     await sql`

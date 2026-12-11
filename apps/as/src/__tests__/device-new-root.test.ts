@@ -381,9 +381,12 @@ type Hdr = Record<string, string>;
 type Admin = { user: { id: string } };
 const ovUrl = (id: string) => `/api/admin/identity-resets/${id}/override`;
 
-/** A fresh `browser` dashboard session of the admin (created at call time: the clock moves in these tests). */
+/**
+ * A fresh `browser` dashboard session of the admin, opened with a passkey (administrators act only after a passkey
+ * sign-in, lib/admin-passkey.ts); created at call time: the clock moves in these tests.
+ */
 async function browserCookie(admin: Admin | null): Promise<Hdr> {
-  return admin ? { cookie: `hap-session=${await createSession(admin.user.id, 'browser')}` } : {};
+  return admin ? { cookie: `hap-session=${await createSession(admin.user.id, 'browser', 'passkey')}` } : {};
 }
 
 /** Step 1: admin 1 proposes. */
@@ -1071,6 +1074,11 @@ describe('the override (support, personal account): two steps, two different adm
         const b = await res.clone().json();
         expect([name, res.status, b.errors?.[0]?.code]).toEqual([name, 401, 'BROWSER_SESSION_REQUIRED']);
       }
+    }
+    // A browser session the admin opened with the API key: an administrator, but not signed in with a passkey.
+    const keyOpened = { cookie: `hap-session=${await createSession(admin1.user.id, 'browser', 'apikey')}` };
+    for (const res of [await propose(id, null, good, keyOpened), await confirm(id, null, keyOpened), await withdraw(id, null, keyOpened)]) {
+      expect([res.status, (await res.clone().json()).errors?.[0]?.code]).toEqual([403, 'ADMIN_SIGNIN_REQUIRED']);
     }
     expect((await resetRow(id)).override_proposal).toBeNull();
     // and the browser session of the same admin works
@@ -1867,6 +1875,8 @@ describe('DEC-62: a team admin with a new root DID is re-confirmed', () => {
       return { s1, s2, nobody };
     }
     const refusedWith = async (res: Response, status: number, code: string) => expect([res.status, await errCode(res.clone())]).toEqual([status, code]);
+    // A staff admin's browser session opened with a passkey (administrators act only after a passkey sign-in).
+    const asStaff = async (userId: string, extra: Record<string, string> = {}) => ({ cookie: `hap-session=${await createSession(userId, 'browser', 'passkey')}`, ...extra });
 
     it('propose, then a DIFFERENT admin confirms: the team admin is an approver again; both names are stored; every wrong session is refused', async () => {
       const t = await adminReset();
@@ -1888,42 +1898,48 @@ describe('DEC-62: a team admin with a new root DID is re-confirmed', () => {
           expect([name, r.status, await errCode(r.clone())]).toEqual([name, 401, 'BROWSER_SESSION_REQUIRED']);
         }
       }
-      await refusedWith(await propose2(t.group.id, t.adm.user.id, await asBrowser(nobody.id)), 403, 'ADMIN_REQUIRED');
+      await refusedWith(await propose2(t.group.id, t.adm.user.id, await asStaff(nobody.id)), 403, 'ADMIN_REQUIRED');
+      // a staff admin's browser session opened with the API key: not signed in with a passkey
       for (const r of [
-        await propose2(t.group.id, t.adm.user.id, await asBrowser(s1.id, { 'sec-fetch-site': 'cross-site' })),
-        await confirm2(t.group.id, t.adm.user.id, await asBrowser(s2.id, { origin: 'https://evil.example' })),
-        await withdraw2(t.group.id, t.adm.user.id, await asBrowser(s1.id, { 'sec-fetch-site': 'cross-site' })),
+        await propose2(t.group.id, t.adm.user.id, await asBrowser(s1.id)),
+        await confirm2(t.group.id, t.adm.user.id, await asBrowser(s2.id)),
+        await withdraw2(t.group.id, t.adm.user.id, await asBrowser(s1.id)),
+      ]) await refusedWith(r, 403, 'ADMIN_SIGNIN_REQUIRED');
+      for (const r of [
+        await propose2(t.group.id, t.adm.user.id, await asStaff(s1.id, { 'sec-fetch-site': 'cross-site' })),
+        await confirm2(t.group.id, t.adm.user.id, await asStaff(s2.id, { origin: 'https://evil.example' })),
+        await withdraw2(t.group.id, t.adm.user.id, await asStaff(s1.id, { 'sec-fetch-site': 'cross-site' })),
       ]) await refusedWith(r, 403, 'CROSS_SITE');
       expect((await sql<{ n: string }>`select count(*)::text as n from member_confirmation_requests`.execute(getDb())).rows[0].n).toBe('0');
 
       // step 1: pending, changes nothing
-      await refusedWith(await confirm2(t.group.id, t.adm.user.id, await asBrowser(s2.id)), 409, 'NO_PENDING_CONFIRMATION');
-      const p = await propose2(t.group.id, t.adm.user.id, await asBrowser(s1.id));
+      await refusedWith(await confirm2(t.group.id, t.adm.user.id, await asStaff(s2.id)), 409, 'NO_PENDING_CONFIRMATION');
+      const p = await propose2(t.group.id, t.adm.user.id, await asStaff(s1.id));
       expect(p.status, JSON.stringify(await p.clone().json())).toBe(202);
       expect(await eligibleApproverIds(t.group.id, all)).toEqual([t.other.user.id]);
-      await refusedWith(await propose2(t.group.id, t.adm.user.id, await asBrowser(s2.id)), 409, 'CONFIRMATION_PENDING');
+      await refusedWith(await propose2(t.group.id, t.adm.user.id, await asStaff(s2.id)), 409, 'CONFIRMATION_PENDING');
       // the same admin cannot confirm their own proposal
-      await refusedWith(await confirm2(t.group.id, t.adm.user.id, await asBrowser(s1.id)), 403, 'SECOND_ADMIN_REQUIRED');
+      await refusedWith(await confirm2(t.group.id, t.adm.user.id, await asStaff(s1.id)), 403, 'SECOND_ADMIN_REQUIRED');
       expect(await eligibleApproverIds(t.group.id, all)).toEqual([t.other.user.id]);
       // step 2
-      const c = await confirm2(t.group.id, t.adm.user.id, await asBrowser(s2.id));
+      const c = await confirm2(t.group.id, t.adm.user.id, await asStaff(s2.id));
       expect(c.status, JSON.stringify(await c.clone().json())).toBe(200);
       expect(await eligibleApproverIds(t.group.id, all)).toEqual(all);
       const { rows } = await sql<Record<string, any>>`select * from member_confirmation_requests where user_id = ${t.adm.user.id}`.execute(getDb());
       expect([rows[0].state, rows[0].proposed_by, rows[0].confirmed_by]).toEqual(['confirmed', s1.id, s2.id]);
       // nothing left to confirm
-      await refusedWith(await propose2(t.group.id, t.adm.user.id, await asBrowser(s1.id)), 409, 'NOT_AWAITING');
+      await refusedWith(await propose2(t.group.id, t.adm.user.id, await asStaff(s1.id)), 409, 'NOT_AWAITING');
     });
 
     it('either staff admin withdraws a pending proposal; a withdrawn one cannot be confirmed', async () => {
       const t = await adminReset();
       const { s1, s2 } = await staff();
-      await refusedWith(await withdraw2(t.group.id, t.adm.user.id, await asBrowser(s1.id)), 409, 'NO_PENDING_CONFIRMATION');
-      expect((await propose2(t.group.id, t.adm.user.id, await asBrowser(s1.id))).status).toBe(202);
-      expect((await withdraw2(t.group.id, t.adm.user.id, await asBrowser(s2.id))).status).toBe(200);
-      await refusedWith(await confirm2(t.group.id, t.adm.user.id, await asBrowser(s2.id)), 409, 'NO_PENDING_CONFIRMATION');
-      expect((await propose2(t.group.id, t.adm.user.id, await asBrowser(s2.id))).status).toBe(202);
-      expect((await withdraw2(t.group.id, t.adm.user.id, await asBrowser(s2.id))).status).toBe(200); // the proposer
+      await refusedWith(await withdraw2(t.group.id, t.adm.user.id, await asStaff(s1.id)), 409, 'NO_PENDING_CONFIRMATION');
+      expect((await propose2(t.group.id, t.adm.user.id, await asStaff(s1.id))).status).toBe(202);
+      expect((await withdraw2(t.group.id, t.adm.user.id, await asStaff(s2.id))).status).toBe(200);
+      await refusedWith(await confirm2(t.group.id, t.adm.user.id, await asStaff(s2.id)), 409, 'NO_PENDING_CONFIRMATION');
+      expect((await propose2(t.group.id, t.adm.user.id, await asStaff(s2.id))).status).toBe(202);
+      expect((await withdraw2(t.group.id, t.adm.user.id, await asStaff(s2.id))).status).toBe(200); // the proposer
       expect(await eligibleApproverIds(t.group.id, [t.adm.user.id])).toEqual([]);
     });
 
@@ -1932,31 +1948,31 @@ describe('DEC-62: a team admin with a new root DID is re-confirmed', () => {
       const { s1, s2 } = await staff();
       // a member who is not the team admin is confirmed by the team admin
       await sql`update group_members set reconfirm_required = true, confirmed_root_did = null where user_id = ${t.other.user.id}`.execute(getDb());
-      await refusedWith(await propose2(t.group.id, t.other.user.id, await asBrowser(s1.id)), 409, 'TEAM_ADMIN_CONFIRMS');
+      await refusedWith(await propose2(t.group.id, t.other.user.id, await asStaff(s1.id)), 409, 'TEAM_ADMIN_CONFIRMS');
       // bad attestations
-      await refusedWith(await propose2(t.group.id, t.adm.user.id, await asBrowser(s1.id), {}), 400, 'MALFORMED');
-      await refusedWith(await propose2(t.group.id, t.adm.user.id, await asBrowser(s1.id), { call_attestation: { held_at: nowSec(), summary: ' ' } }), 400, 'MALFORMED');
-      await refusedWith(await propose2(t.group.id, t.adm.user.id, await asBrowser(s1.id), { call_attestation: { held_at: nowSec() - 31 * DAY, summary: 'old' } }), 403, 'CONFIRMATION_CHECK_FAILED');
+      await refusedWith(await propose2(t.group.id, t.adm.user.id, await asStaff(s1.id), {}), 400, 'MALFORMED');
+      await refusedWith(await propose2(t.group.id, t.adm.user.id, await asStaff(s1.id), { call_attestation: { held_at: nowSec(), summary: ' ' } }), 400, 'MALFORMED');
+      await refusedWith(await propose2(t.group.id, t.adm.user.id, await asStaff(s1.id), { call_attestation: { held_at: nowSec() - 31 * DAY, summary: 'old' } }), 403, 'CONFIRMATION_CHECK_FAILED');
       // a staff admin who is the account itself
       process.env.ADMIN_USER_IDS = `${s1.id},${s2.id},${t.adm.user.id}`;
-      await refusedWith(await propose2(t.group.id, t.adm.user.id, await asBrowser(t.adm.user.id)), 403, 'ADMIN_IS_ACCOUNT');
+      await refusedWith(await propose2(t.group.id, t.adm.user.id, await asStaff(t.adm.user.id)), 403, 'ADMIN_IS_ACCOUNT');
       process.env.ADMIN_USER_IDS = `${s1.id},${s2.id}`;
       // the root DID changes between the two steps
-      expect((await propose2(t.group.id, t.adm.user.id, await asBrowser(s1.id))).status).toBe(202);
+      expect((await propose2(t.group.id, t.adm.user.id, await asStaff(s1.id))).status).toBe(202);
       const was = (await userRow(t.adm.user.id)).root_did;
       await sql`update users set root_did = ${'did:key:z6MkOther' + 'x'.repeat(30)} where id = ${t.adm.user.id}`.execute(getDb());
-      await refusedWith(await confirm2(t.group.id, t.adm.user.id, await asBrowser(s2.id)), 409, 'ROOT_CHANGED');
+      await refusedWith(await confirm2(t.group.id, t.adm.user.id, await asStaff(s2.id)), 409, 'ROOT_CHANGED');
       await sql`update users set root_did = ${was} where id = ${t.adm.user.id}`.execute(getDb());
       // no root DID yet (the new chain not made)
       const bare = await newActor('d62-bare');
       const { group: g2 } = await createGroup('Team DEC-62 bare', bare.user.id);
       await giveChain(bare.user.id);
       await resetTakesEffect(bare.user.id);
-      await refusedWith(await propose2(g2.id, bare.user.id, await asBrowser(s1.id)), 409, 'NO_ROOT_DID');
+      await refusedWith(await propose2(g2.id, bare.user.id, await asStaff(s1.id)), 409, 'NO_ROOT_DID');
       // not awaiting: a team admin who never changed identity
       const calm = await newActor('d62-calm');
       const { group: g3 } = await createGroup('Team DEC-62 calm', calm.user.id);
-      await refusedWith(await propose2(g3.id, calm.user.id, await asBrowser(s1.id)), 409, 'NOT_AWAITING');
+      await refusedWith(await propose2(g3.id, calm.user.id, await asStaff(s1.id)), 409, 'NOT_AWAITING');
     });
 
     it('is off with the flag off', async () => {

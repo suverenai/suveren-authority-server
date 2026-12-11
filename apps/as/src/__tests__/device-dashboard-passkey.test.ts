@@ -16,6 +16,7 @@ import {
 import { newDevice, newRoot, genesisEntry, addEntry, removeEntry, headOf, req, errCode, signInAs, type Device, type Root } from './helpers/device-chain';
 import { newPasskey, registration, assertion, type Passkey } from './helpers/phone';
 import { newActor, type Actor } from './store-contract/harness';
+import { assertionOf, newSigninKey, registrationOf, type Alg } from './helpers/signin-passkeys';
 
 process.env.SUVEREN_DEVICE_KEYS = 'on';
 const DASH = 'https://suveren.ai';
@@ -422,4 +423,37 @@ describe('switch off', () => {
       process.env.SUVEREN_DEVICE_KEYS = 'on';
     }
   });
+});
+
+describe('dashboard passkey of every sign-in algorithm (Windows Hello often makes RS256)', () => {
+  for (const alg of ['ES256', 'RS256', 'EdDSA'] as Alg[]) {
+    it(`${alg}: offered, made, approved by a device, signs in; a signature by another key does not`, async () => {
+      const p = await personWithChain(`dash-${alg.toLowerCase()}`);
+      const opt = await post(optionsRoute, '/api/passkeys/register/options', undefined, p.browser);
+      expect(opt.status).toBe(201);
+      const options = await opt.json();
+      expect(options.publicKey.pubKeyCredParams).toEqual([
+        { type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }, { type: 'public-key', alg: -8 },
+      ]);
+      const k = newSigninKey(alg);
+      const reg = registrationOf(k, { origin: DASH, rpId: DASH_RP, challenge: options.publicKey.challenge });
+      const res = await post(credentialRoute, '/api/passkeys/register/credential', { request_id: options.request_id, registration: reg }, p.browser);
+      expect(res.status, JSON.stringify(await res.clone().json())).toBe(200);
+      const ok = await approve(p, p.first, p.bearer, options.request_id, reg.cred_id);
+      expect(ok.status, JSON.stringify(await ok.clone().json())).toBe(201);
+
+      const signIn = async (signWith?: ReturnType<typeof newSigninKey>) => {
+        const r = await post(loginOptionsRoute, '/api/passkeys/login/options', undefined, { 'x-forwarded-for': fakeIp() });
+        const { challenge } = await r.json();
+        return post(loginRoute, '/api/passkeys/login', {
+          challenge, cred_id: reg.cred_id, ...assertionOf(k, challenge, { rpId: DASH_RP, origin: DASH, signWith }), user_handle: userHandleOf(p.actor.user.id),
+        });
+      };
+      const wrong = await signIn(newSigninKey(alg));
+      expect([wrong.status, await errCode(wrong)]).toEqual([401, 'PASSKEY_SIGNIN_REFUSED']);
+      const login = await signIn();
+      expect(login.status, JSON.stringify(await login.clone().json())).toBe(200);
+      expect((await login.json()).user.id).toBe(p.actor.user.id);
+    });
+  }
 });
