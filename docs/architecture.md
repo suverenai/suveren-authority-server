@@ -524,6 +524,12 @@ MOVES it.
   of kind 'admin' (no device behind it; `login` in
   `src/lib/device-keys/dashboard-passkeys.ts` accepts it while the account is an
   administrator); the check runs again under a row lock on the account.
+  Every older admin route that changes something (suspend, activate, delete,
+  verify, the waitlist, invites, pending registrations, profiles, the
+  content-index backfill) takes the same administrator in person through
+  `adminChange` (`src/lib/admin-in-person.ts`), which keeps each route's other
+  answers; the GET routes (`api/admin/invites`, `api/admin/waitlist`) keep
+  `requireAdmin`, so the API key alone only reads.
   Break-glass `resetAdminPasskeys`: route `api/admin/users/[userId]/passkeys`
   (another administrator in person) and `suveren-as reset-admin-passkey`.
   Logged as 'passkey-add' / 'passkey-reset' in `server_admin_events`

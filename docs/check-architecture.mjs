@@ -51,7 +51,7 @@ const EXPECTED = {
   'suveren-authority-server/apps/as/src/lib/member-signin-code.ts': [
     'issueMemberSigninCode', 'memberCodeMatches', 'consumeMemberSigninCode', 'revokeMemberSigninCode', 'openMemberSigninCodes',
   ],
-  'suveren-authority-server/apps/as/src/lib/admin-in-person.ts': ['adminInPerson'],
+  'suveren-authority-server/apps/as/src/lib/admin-in-person.ts': ['adminInPerson', 'adminChange'],
   'suveren-authority-server/apps/as/src/lib/server-admins.ts': [
     'isServerAdmin', 'grantServerAdmin', 'removeServerAdmin', 'takeOutOfServiceUnlessLastAdmin', 'recentAdminEvents',
   ],

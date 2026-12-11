@@ -119,7 +119,7 @@ describe('POST /api/admin/waitlist/:email/approve — the welcome email cannot b
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const res = await approve.POST(
-      new NextRequest(`http://localhost/api/admin/waitlist/${encodeURIComponent(email)}/approve`, { method: 'POST', headers: { 'x-api-key': admin.apiKey } }),
+      new NextRequest(`http://localhost/api/admin/waitlist/${encodeURIComponent(email)}/approve`, { method: 'POST', headers: { cookie: `hap-session=${await createSession(admin.user.id, 'browser', 'passkey')}` } }),
       { params: { email: encodeURIComponent(email) } },
     );
     const body = await res.json();
