@@ -11,16 +11,17 @@
  *      random challenge (10 minutes) and answers the WebAuthn creation options.
  *   2. `submitCredential`: the same browser session sends what the browser made. It is verified like the
  *      phone's registration (passkey-registration.ts `parseRegistration`, against the dashboard address: type,
- *      origin, not cross-origin, relying party, UP+UV+AT, credential id and ES256 key) and its challenge must be
- *      the stored one. It is kept on the request. Nothing can sign in with it yet.
+ *      origin, not cross-origin, relying party, UP+UV+AT, credential id and key) and its challenge must be
+ *      the stored one. The key may be ES256, RS256 (what Windows Hello often makes) or EdDSA (passkey-keys.ts
+ *      `SIGN_IN_ALGS`): this passkey only signs in, it never signs a protocol object. It is kept on the request. Nothing can sign in with it yet.
  *   3. `approveRegistration`: a granting device of the same account (a computer with its Touch ID or Windows
  *      Hello check, or a phone with its passkey) signs `suveren-passkey-register` naming the request
  *      id, the credential id, the relying party and its chain head, with its check over exactly that object.
  *      The unlock password is never accepted. Only then is the passkey stored (`passkeys`, kind 'dashboard').
  *
- * Sign-in (`loginOptions`, `login`): a single-use challenge (2 minutes); the assertion is verified by hap-core
- * `verifyCheck` (relying party, UP+UV, `webauthn.get`, challenge, ES256), and the AS checks the origin itself
- * (verifyCheck does not). The passkey signs in only while the device that approved it is active in the
+ * Sign-in (`loginOptions`, `login`): a single-use challenge (2 minutes); the assertion is verified by passkey-keys.ts
+ * `verifySignInAssertion` (relying party, UP+UV, `webauthn.get`, challenge, an ES256, RS256 or EdDSA signature), and
+ * the origin is checked here. The passkey signs in only while the device that approved it is active in the
  * account's verified chain: a `reset` (new devices) or removing that device ends it. The answer is an
  * ordinary `browser` dashboard session (24 hours, `opened_by` 'passkey'). Sign-in also accepts an administrator's own
  * passkey (kind 'admin', lib/admin-passkey.ts): no device approved it, so it signs in only while the account is an
@@ -37,6 +38,7 @@ import {
   b64uDecode, b64uEncode, checkKeyAt, checkKeysEqual, checkNamedHead, isActive, objectHash, signedBytes,
   validateCheckProof, verifyCheck, verifyEd25519, type CheckKey,
 } from '@humanagencyp/hap-core/device-keys';
+import { SIGN_IN_ALGS, signInPubKeyCredParams, verifySignInAssertion } from './passkey-keys';
 import { getDb } from '../db';
 import { getUserById } from '../users';
 import { verifiedStateOf } from './chain-store';
@@ -138,7 +140,8 @@ export async function startRegistration(userId: string): Promise<CreationOptions
       rp: { id: address.rpId, name: 'Suveren' },
       // The user handle is opaque: a hash of the account id, never the email.
       user: { id: userHandleOf(userId), name: user.email, displayName: user.name },
-      pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+      // ES256 first; RS256 for Windows Hello; EdDSA. A sign-in passkey only (passkey-keys.ts).
+      pubKeyCredParams: signInPubKeyCredParams(),
       authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
       attestation: 'none',
       timeout: REGISTRATION_TTL * 1000,
@@ -168,7 +171,7 @@ export async function submitCredential(userId: string, requestId: unknown, regis
   const address = requireDashboardAddress();
   const row = await openRequest(requestId, userId);
   if (row.cred_id !== null) refuse(409, 'PASSKEY_REQUEST_USED', 'this request already holds a passkey; start again for another');
-  const parsed = parseRegistration(registration, address);
+  const parsed = parseRegistration(registration, address, SIGN_IN_ALGS);
   if (parsed.challenge !== row.challenge) refuse(400, 'PASSKEY_INVALID', 'passkey registration refused: the passkey was not made for this request');
   const { rows: taken } = await sql<{ n: string }>`
     select count(*)::text as n from passkeys where user_id = ${userId} and credential_id = ${parsed.reg.cred_id}
@@ -352,12 +355,14 @@ export async function login(body: Record<string, unknown>): Promise<{ userId: st
     return refused('the sign-in could not be read');
   }
   if (typeof client !== 'object' || client === null) refused('the sign-in could not be read');
-  // hap-core's verifyCheck binds the relying party, not the origin; the dashboard checks the origin itself.
+  // verifySignInAssertion binds the relying party, not the origin; the origin is checked here.
   if (client.origin !== address.origin || client.crossOrigin === true || client.topOrigin !== undefined) refused('the passkey was not used at the dashboard address');
 
-  const check: CheckKey = { type: 'webauthn', rp_id: address.rpId, cred_id: body.cred_id as string, pub: pk.public_key };
-  const hash = 'sha256:' + Buffer.from(challengeBytes).toString('hex');
-  const ok = await verifyCheck(check, hash, { authenticatorData: body.authenticator_data, clientDataJSON: body.client_data_json, signature: body.signature });
+  const ok = verifySignInAssertion({
+    cose: b64uDecode(pk.public_key), rpId: address.rpId, challenge: challengeBytes,
+    authenticatorData: b64uDecode(body.authenticator_data as string), clientDataJSON: b64uDecode(body.client_data_json as string),
+    signature: b64uDecode(body.signature as string),
+  });
   if (!ok) refused();
 
   const user = await getUserById(pk.user_id);

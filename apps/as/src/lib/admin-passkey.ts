@@ -10,7 +10,8 @@
  * Bootstrap. An administrator without a sign-in passkey (kind 'dashboard' or 'admin') signs in once with the API key;
  * the admin pages then offer exactly one thing: register a passkey (`startAdminPasskey`, `finishAdminPasskey`). That
  * stores a `passkeys` row of kind 'admin' at the dashboard address (`SUVEREN_DASHBOARD_ORIGIN`), with no device behind
- * it; sign-in (lib/device-keys/dashboard-passkeys.ts `login`) accepts it while the account is an administrator. Once
+ * it; sign-in (lib/device-keys/dashboard-passkeys.ts `login`) accepts it while the account is an administrator. Its key
+ * may be ES256, RS256 (Windows Hello) or EdDSA, like a dashboard passkey (lib/device-keys/passkey-keys.ts). Once
  * the account has a sign-in passkey, a key-opened session can register no other (`ADMIN_PASSKEY_EXISTS`); a
  * passkey-opened session may add more (a second device, a security key in a drawer). The check and the insert run
  * under a lock on the account row, so two registrations at once cannot both pass the bootstrap. Each registration is
@@ -36,6 +37,7 @@ import { isServerAdmin, logAdminEvent } from './server-admins';
 import { deviceKeysEnabled } from './device-keys/flag';
 import { refuse } from './device-keys/errors';
 import { parseRegistration } from './device-keys/passkey-registration';
+import { SIGN_IN_ALGS, signInPubKeyCredParams } from './device-keys/passkey-keys';
 import {
   dashboardAddress, requireDashboardAddress, userHandleOf, REGISTRATION_TTL, MAX_DASHBOARD_PASSKEYS, MAX_OPEN_REGISTRATIONS,
   type CreationOptions,
@@ -117,7 +119,8 @@ export async function startAdminPasskey(caller: AdminPasskeyCaller): Promise<Cre
       rp: { id: address.rpId, name: 'Suveren' },
       // The same opaque user handle as a dashboard passkey (sign-in finds the account by it).
       user: { id: userHandleOf(caller.userId), name: user.email, displayName: user.name },
-      pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+      // ES256 first; RS256 for Windows Hello; EdDSA. A sign-in passkey only (passkey-keys.ts).
+      pubKeyCredParams: signInPubKeyCredParams(),
       authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
       attestation: 'none',
       timeout: REGISTRATION_TTL * 1000,
@@ -134,7 +137,7 @@ export async function startAdminPasskey(caller: AdminPasskeyCaller): Promise<Cre
 export async function finishAdminPasskey(caller: AdminPasskeyCaller, requestId: unknown, registration: unknown): Promise<{ cred_id: string }> {
   const address = requireDashboardAddress();
   if (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(requestId)) refuse(400, 'MALFORMED', 'request_id must be 16 bytes, base64url');
-  const parsed = parseRegistration(registration, address);
+  const parsed = parseRegistration(registration, address, SIGN_IN_ALGS);
   return getDb().transaction().execute(async (trx) => {
     const { rows: users } = await sql<{ email: string }>`select email from users where id = ${caller.userId} for update`.execute(trx);
     if (!users[0]) refuse(401, 'BROWSER_SESSION_REQUIRED', 'sign in to the dashboard');

@@ -21,7 +21,7 @@ export const challengeFor = (keyId: string): string => b64uEncode(new Uint8Array
 
 // ─── a small CBOR writer (definite lengths) ───────────────────────────────────────
 
-type C = number | string | Uint8Array | C[] | Map<C, C>;
+export type C = number | string | Uint8Array | C[] | Map<C, C>;
 function head(major: number, n: number): Buffer {
   if (n < 24) return Buffer.from([(major << 5) | n]);
   if (n < 256) return Buffer.from([(major << 5) | 24, n]);

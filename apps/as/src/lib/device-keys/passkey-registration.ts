@@ -13,22 +13,25 @@
  *     has user-present, user-verified and attested-credential-data set;
  *   - the credential id and the COSE key in the authenticator data are the `cred_id` and `pub` the request
  *     names, and are the ones the entry's `device.check` names;
- *   - the key is an ES256 / P-256 point on the curve (hap-core reads exactly that).
+ *   - the key is an ES256 / P-256 point on the curve (hap-core reads exactly that). A dashboard or administrator
+ *     sign-in passkey (dashboard-passkeys.ts, admin-passkey.ts) is parsed here too, with `SIGN_IN_ALGS`: it may also
+ *     be RS256 (Windows Hello) or EdDSA, because it never signs a protocol object (passkey-keys.ts says why).
  *
  * What it does NOT do, and why: attestation "none" carries no signature, so a registration does not prove
  * the sender holds the private key; the first sign-in check (assertion) does. The `origin` is a field the
  * client writes, so this guards against a look-alike page in an honest browser, not against a program
  * No WebAuthn library is in the dependencies; this is a ~120-line check on
- * Node crypto with a definite-length CBOR reader, because only registration needs it (assertions are
- * verified by hap-core `verifyCheck`).
+ * Node crypto with a definite-length CBOR reader (passkey-keys.ts). A phone's assertions are verified by hap-core
+ * `verifyCheck`; a sign-in passkey's by passkey-keys.ts `verifySignInAssertion`.
  *
  * "Phone" is NOT a security class, and nothing may rely on it for a phone-only rule: `device.kind` is the
  * entry's own claim; a passkey that syncs through the platform's keychain is accepted (a check proves the person's account
  * passkey, not this phone); `sign_count` is stored but never checked; the origin is checked at registration only, not at
  * sign-in (hap-core `verifyCheck` binds the relying-party id, not the origin).
  */
-import { createHash, createPublicKey } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { b64uDecode, b64uEncode, coseEc2ToRawPoint, type CheckKey } from '@humanagencyp/hap-core/device-keys';
+import { CHECK_KEY_ALGS, CborError, ES256, algNames, coseToKey, readCbor, sameKey, type Cbor, type PasskeyAlg, type PasskeyKey } from './passkey-keys';
 import { appAddress, type AppAddress } from './app-origin';
 import { DeviceRouteError, refuse } from './errors';
 
@@ -48,8 +51,10 @@ export interface PasskeyRegistration {
 /** A registration whose structure, origin, relying party and flags are verified; its challenge is not yet matched to a key id. */
 export interface ParsedPasskey {
   reg: PasskeyRegistration;
-  /** The uncompressed P-256 point `0x04 || x || y`. */
-  point: Uint8Array;
+  /** The key's COSE algorithm (always ES256 for a device's check key). */
+  alg: PasskeyAlg;
+  /** ES256: the uncompressed P-256 point `0x04 || x || y`; null for another algorithm. */
+  point: Uint8Array | null;
   challenge: string;
   origin: string;
   signCount: number;
@@ -60,61 +65,6 @@ const sha256 = (b: Uint8Array | string): Buffer => createHash('sha256').update(b
 /** The challenge the app asks the authenticator to sign at registration, for one key id. */
 export function registrationChallenge(keyId: string): string {
   return b64uEncode(new Uint8Array(sha256(Buffer.concat([Buffer.from(REGISTER_LABEL, 'utf8'), Buffer.from([0]), Buffer.from(keyId, 'utf8')]))));
-}
-
-// ─── CBOR: definite lengths only, depth-limited ───────────────────────────────────
-
-type Cbor = number | bigint | Uint8Array | string | Cbor[] | Map<Cbor, Cbor> | boolean | null;
-
-class CborError extends Error {}
-
-function readCbor(b: Uint8Array, at: number, depth = 0): { v: Cbor; end: number } {
-  if (depth > 6 || at >= b.length) throw new CborError('shape');
-  const initial = b[at];
-  const major = initial >> 5;
-  const info = initial & 31;
-  let p = at + 1;
-  let arg: number;
-  if (info < 24) arg = info;
-  else if (info === 24) { if (p + 1 > b.length) throw new CborError('short'); arg = b[p]; p += 1; }
-  else if (info === 25) { if (p + 2 > b.length) throw new CborError('short'); arg = (b[p] << 8) | b[p + 1]; p += 2; }
-  else if (info === 26) { if (p + 4 > b.length) throw new CborError('short'); arg = ((b[p] << 24) >>> 0) + (b[p + 1] << 16) + (b[p + 2] << 8) + b[p + 3]; p += 4; }
-  else throw new CborError('unsupported'); // 64-bit arguments and indefinite lengths are never in a registration
-  switch (major) {
-    case 0: return { v: arg, end: p };
-    case 1: return { v: -1 - arg, end: p };
-    case 2:
-    case 3: {
-      if (p + arg > b.length) throw new CborError('short');
-      const bytes = b.slice(p, p + arg);
-      return { v: major === 2 ? bytes : new TextDecoder('utf-8', { fatal: true }).decode(bytes), end: p + arg };
-    }
-    case 4: {
-      if (arg > 64) throw new CborError('big');
-      const out: Cbor[] = [];
-      for (let i = 0; i < arg; i++) { const r = readCbor(b, p, depth + 1); out.push(r.v); p = r.end; }
-      return { v: out, end: p };
-    }
-    case 5: {
-      if (arg > 64) throw new CborError('big');
-      const m = new Map<Cbor, Cbor>();
-      for (let i = 0; i < arg; i++) {
-        const k = readCbor(b, p, depth + 1); p = k.end;
-        const v = readCbor(b, p, depth + 1); p = v.end;
-        if (typeof k.v !== 'string' && typeof k.v !== 'number') throw new CborError('key');
-        if (m.has(k.v)) throw new CborError('duplicate key');
-        m.set(k.v, v.v);
-      }
-      return { v: m, end: p };
-    }
-    case 7:
-      if (info === 20) return { v: false, end: p };
-      if (info === 21) return { v: true, end: p };
-      if (info === 22) return { v: null, end: p };
-      throw new CborError('simple');
-    default:
-      throw new CborError('tag');
-  }
 }
 
 // ─── the registration ─────────────────────────────────────────────────────────────
@@ -149,9 +99,13 @@ export function requireRegistrationShape(raw: unknown): PasskeyRegistration {
  * phone's registration is stored under a pairing id (so garbage and look-alike origins never fill the table) and
  * again, with {@link matchRegistration}, when the `add` arrives.
  */
-export function parseRegistration(raw: unknown, address: AppAddress | null = appAddress()): ParsedPasskey {
+export function parseRegistration(
+  raw: unknown,
+  address: AppAddress | null = appAddress(),
+  algs: readonly PasskeyAlg[] = CHECK_KEY_ALGS,
+): ParsedPasskey {
   try {
-    return parseRegistrationUnguarded(raw, address);
+    return parseRegistrationUnguarded(raw, address, algs);
   } catch (e) {
     // A refusal stays what it is. Anything else (invalid UTF-8 in a TextDecoder, a malformed key, ...) is a bad registration, never a 500.
     if (e instanceof DeviceRouteError) throw e;
@@ -159,7 +113,7 @@ export function parseRegistration(raw: unknown, address: AppAddress | null = app
   }
 }
 
-function parseRegistrationUnguarded(raw: unknown, address: AppAddress | null): ParsedPasskey {
+function parseRegistrationUnguarded(raw: unknown, address: AppAddress | null, algs: readonly PasskeyAlg[]): ParsedPasskey {
   const reg = requireRegistrationShape(raw);
   if (!address) refuse(503, 'APP_ORIGIN_NOT_CONFIGURED', 'this Authority Server was not told the phone app address, so it admits no phone');
   if (reg.rp_id !== address.rpId) refuse(400, 'PASSKEY_REQUIRED', 'the passkey was not made for the phone app address');
@@ -214,21 +168,26 @@ function parseRegistrationUnguarded(raw: unknown, address: AppAddress | null): P
     throw e;
   }
   const coseInData = authData.slice(55 + idLen, coseEnd);
-  let point: Uint8Array;
-  let named: Uint8Array;
+  // The key in the authenticator data and the `pub` the request names (that one is stored) are both read strictly.
+  let inData: PasskeyKey;
+  let named: PasskeyKey;
   try {
-    point = coseEc2ToRawPoint(coseInData);
-    named = coseEc2ToRawPoint(b64uDecode(reg.pub));
+    inData = coseToKey(coseInData, algs);
+    named = coseToKey(b64uDecode(reg.pub), algs);
   } catch {
-    return bad('the key is not an ES256 P-256 key');
+    return bad(algs.length === 1 && algs[0] === ES256 ? 'the key is not an ES256 P-256 key' : `the key is not an ${algNames(algs)} key this server accepts`);
   }
-  if (!Buffer.from(point).equals(Buffer.from(named))) return bad('pub differs from the key in authenticator data');
-  try {
-    createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: b64uEncode(point.slice(1, 33)), y: b64uEncode(point.slice(33, 65)) }, format: 'jwk' });
-  } catch {
-    return bad('the key is not a point on P-256');
+  if (!sameKey(inData, named)) return bad('pub differs from the key in authenticator data');
+  let point: Uint8Array | null = null;
+  if (named.alg === ES256) {
+    // An ES256 key is stored exactly as hap-core reads a check key.
+    try {
+      point = coseEc2ToRawPoint(b64uDecode(reg.pub));
+    } catch {
+      return bad('the key is not an ES256 P-256 key');
+    }
   }
-  return { reg, point, challenge: client.challenge, origin: client.origin as string, signCount };
+  return { reg, alg: named.alg, point, challenge: client.challenge, origin: client.origin as string, signCount };
 }
 
 /**
@@ -245,5 +204,5 @@ export function matchRegistration(p: ParsedPasskey, keyId: string, check: CheckK
   } catch {
     return bad('the entry names no usable key');
   }
-  if (!Buffer.from(named).equals(Buffer.from(p.point))) return bad('the entry names another key');
+  if (!p.point || !Buffer.from(named).equals(Buffer.from(p.point))) return bad('the entry names another key');
 }
