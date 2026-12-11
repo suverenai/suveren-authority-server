@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Install-kit check: build the image, run deploy/compose/install.sh --yes as the CURRENT (non-root) user with
+# Install-kit check: build the image, run deploy/compose/install.sh as the CURRENT (non-root) user, first with typed
+# answers (a run that stops after the questions, then one that only presses Enter), then again with --yes, with
 # your own certificate files (TLS mode 2, a throwaway CA, two .test names reached with curl --resolve), push off,
 # then look at what really runs. Same script in CI (job selfhost-kit) and locally.
 #
@@ -52,8 +53,9 @@ cleanup() {
     dc logs --tail 60 as 2>&1 || true
   fi
   if [ -d "$KIT" ]; then dc down -v --remove-orphans >/dev/null 2>&1 || true; fi
+  docker volume rm "${P}_pgdata" >/dev/null 2>&1 || true
   if [ "$BUILT_IMAGE" = 1 ]; then docker rmi "$AS_IMAGE" >/dev/null 2>&1 || true; fi
-  rm -rf "$WORK"
+  rm -rf "$WORK" "${HOMEDIR:-}"
   exit "$status"
 }
 trap cleanup EXIT
@@ -81,17 +83,36 @@ step "copy the kit (without local state)"
 mkdir -p "$KIT"
 tar -C deploy/compose --exclude=./.env --exclude=./secrets --exclude=./certs --exclude=./backups --exclude=./caddy/tls.caddy -cf - . | tar -C "$KIT" -xf -
 
-# The answers (every one is asked for by --yes: nothing is read from the person).
-install_env() {
-  AS_IMAGE="$AS_IMAGE" AS_HOST="$ASH" APP_HOST="$APPH" ISSUER_NAME="$ISSUER" ADMIN_EMAIL="$EMAIL" \
-  HTTPS_PORT="$PORT" BIND_ADDR=127.0.0.1 DB_MODE=bundled EMAIL_TRANSPORT=none PUSH=off TLS_MODE=2 \
-  TLS_CERT_FILE="$WORK/server.crt" TLS_KEY_FILE="$WORK/server.key" COMPOSE_PROJECT_NAME="$P" BACKUP_HOUR=08 \
-  "$@"
-}
+# The first install is typed, as a person does it (answers on stdin, no terminal). The certificate is given as a
+# path under ~ (a folder in the home directory, removed at the end).
+HOMEDIR="$(mktemp -d "$HOME/selfhost-kit-check.XXXXXX")"
+cp "$WORK/server.crt" "$WORK/server.key" "$HOMEDIR/"
+HD="~/${HOMEDIR##*/}"
 
-step "install.sh --yes"
-(cd "$KIT" && install_env "$SH" ./install.sh --yes) > "$WORK/install.out" 2>&1 || { cat "$WORK/install.out"; fail "install.sh failed"; }
+step "a typed install that stops after the questions: a wrong ~/ path is named and asked again, the answers are kept"
+# An empty volume with the database's name stands in for an existing database: install.sh must stop at that check.
+docker volume create "${P}_pgdata" >/dev/null
+# AS_IMAGE, the two names, company, email, port, database (Enter = bundled), email (Enter = none), push off,
+# certificates (Enter = 2), a certificate path that does not exist, then the right one, then the key.
+printf '%s\n' "$AS_IMAGE" "$ASH" "$APPH" "$ISSUER" "$EMAIL" "$PORT" "" "" off "" "$HD/nope.crt" "$HD/server.crt" "$HD/server.key" > "$WORK/answers1"
+if (cd "$KIT" && env -u AS_IMAGE COMPOSE_PROJECT_NAME="$P" BIND_ADDR=127.0.0.1 BACKUP_HOUR=08 "$SH" ./install.sh < "$WORK/answers1") > "$WORK/install0.out" 2>&1; then
+  cat "$WORK/install0.out"; fail "install.sh went on although a database volume of this project exists without ./secrets"
+fi
+cat "$WORK/install0.out"
+grep -qF "the file $HOMEDIR/nope.crt was not found. Please try again." "$WORK/install0.out" || fail "the missing certificate file is not named with ~ expanded, or not asked again"
+grep -q 'already exists' "$WORK/install0.out" || fail "install.sh did not stop at the existing-database check"
+[ "$(sed -n 's/^AS_HOST=//p' "$KIT/.env")" = "\"$ASH\"" ] || fail ".env does not hold the answers of the stopped run"
+[ "$(mode_of "$KIT/.env")" = 600 ] || fail ".env is mode $(mode_of "$KIT/.env"), expected 600"
+cmp -s "$WORK/server.crt" "$KIT/certs/server.crt" || fail "the certificate given as $HD/server.crt was not copied"
+[ ! -e "$KIT/secrets/signing_key" ] || fail "a signing key was generated"
+docker volume rm "${P}_pgdata" >/dev/null
+ok "named $HOMEDIR/nope.crt and asked again; .env (600) holds the answers; no key"
+
+step "the same install again, every question answered with Enter (no terminal: no pull progress)"
+for _i in $(seq 1 20); do echo; done > "$WORK/answers2"
+(cd "$KIT" && env -u AS_IMAGE "$SH" ./install.sh < "$WORK/answers2") > "$WORK/install.out" 2>&1 || { cat "$WORK/install.out"; fail "install.sh failed"; }
 cat "$WORK/install.out"
+if grep -q -E 'Pulling fs layer|Downloading|Extracting' "$WORK/install.out"; then fail "install.sh printed pull progress without a terminal"; fi
 FP1="$(sed -n 's/^ Key fingerprint (SHA-256): //p' "$WORK/install.out")"
 echo "$FP1" | grep -Eq '^([0-9A-F]{4}:){15}[0-9A-F]{4}$' || fail "install.sh did not print the fingerprint in the gateway format (16 groups of 4, colons): '$FP1'"
 ok "fingerprint printed in the gateway format"
@@ -196,7 +217,7 @@ dc exec -T backup rm -f /backups/.suveren-new.dump.part
 ok "stale removed, fresh kept"
 
 step "no secret in the logs, in docker inspect, in .env or in what install.sh printed"
-{ dc logs 2>&1; docker inspect $(dc ps -aq) 2>&1; cat "$KIT/.env" "$WORK/install.out" "$WORK/install2.out"; } > "$WORK/everything.txt"
+{ dc logs 2>&1; docker inspect $(dc ps -aq) 2>&1; cat "$KIT/.env" "$WORK/install0.out" "$WORK/install.out" "$WORK/install2.out"; } > "$WORK/everything.txt"
 for f in signing_key db_password admin_api_key db_url; do
   secret="$(tr -d '\n' < "$KIT/secrets/$f")"
   [ -n "$secret" ] || fail "secrets/$f is empty"
