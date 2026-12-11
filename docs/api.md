@@ -684,15 +684,16 @@ hap-core):
 Each route's header comment in `apps/as/src/app/api/teams/` gives its body, answer and codes.
 
 **Admin** (`ADMIN_USER_IDS`; dashboard cookie or API key, never a device session):
-`/api/admin/users/:userId` (`DELETE`), `.../activate`, `.../suspend`, `.../send-login`, `.../verify`;
+`/api/admin/users/:userId` (`DELETE`), `.../activate`, `.../suspend`, `.../verify`;
 `/api/admin/waitlist`, `/api/admin/waitlist/:email` with `/approve` and `/reject`; `/api/admin/invites`;
 `/api/admin/pending/:email`; `/api/admin/profiles`; `/api/admin/backfill-content-index`. Two-person staff actions
 in a browser session: `/api/admin/identity-resets/:id/override` (+ `/confirm`) and
 `/api/admin/groups/:id/members/:userId/identity-confirmation` (+ `/confirm`).
 
-**Admin in person, self-hosted only** (`ADMIN_USER_IDS` and a dashboard session the admin opened in a browser; the
-API key, a device session and a gateway session are refused with `403 ADMIN_SIGNIN_REQUIRED`; same-origin JSON;
-`404` on suveren.ai): `POST /api/admin/members` adds a person to the company team (`{ name, email, admin? }` →
+**Admin in person** (`ADMIN_USER_IDS` and a dashboard session the admin opened in a browser; the API key, a device
+session and a gateway session are refused with `403 ADMIN_SIGNIN_REQUIRED`; same-origin): `POST
+/api/admin/users/:userId/send-login` (both editions; the dashboard's "Send Login"). Self-hosted only (`404` on
+suveren.ai, JSON): `POST /api/admin/members` adds a person to the company team (`{ name, email, admin? }` →
 `201 { user, team, email_delivers, signin_code_available, admin_setting? }`; `admin_setting` is the exact
 `ADMIN_USER_IDS=` line, because admin rights are read from that variable only); `POST`/`DELETE
 /api/admin/users/:userId/signin-code` makes (`201 { code, expires_at }`, shown once) or cancels the one-time sign-in

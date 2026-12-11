@@ -234,5 +234,5 @@ export async function requireAdminInPerson(request: NextRequest): Promise<AuthRe
   return auth;
 }
 
-// DRAFT
+// Approved by the owner (2026-12-11).
 export const ADMIN_IN_PERSON_TEXT = 'Sign in to the admin dashboard in your browser to do this.';

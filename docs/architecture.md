@@ -491,7 +491,7 @@ MOVES it.
   `api/admin/users/[userId]/signin-code` take only the administrator in person
   (`src/lib/admin-in-person.ts`, `requireAdminInPerson` in `src/lib/auth.ts`:
   a browser dashboard session; never the API key, a device or a gateway
-  session). Dashboard: `app/admin/users/MemberActions.tsx`. Command:
+  session); so does `send-login`, on both editions. Dashboard: `app/admin/users/MemberActions.tsx`. Command:
   `suveren-as create-user [--admin]` (`create-admin` = `--admin`). The Connect
   page wording for self-hosted is `connectScript` in
   `src/lib/device-keys/connect-page.ts` (suveren.ai gets `CONNECT_SCRIPT`

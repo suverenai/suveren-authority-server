@@ -2,7 +2,7 @@
 
 /**
  * Self-hosted only (the Users page renders these only with SUVEREN_EDITION=self-hosted): add a person to the company
- * team, and the administrator's one-time sign-in code (lib/member-signin-code.ts). Texts: lib/member-texts.ts (DRAFT).
+ * team, and the administrator's one-time sign-in code (lib/member-signin-code.ts). Texts: lib/member-texts.ts.
  * The code is shown on this page only, once, from the answer of the route that made it.
  */
 import { useState } from 'react';

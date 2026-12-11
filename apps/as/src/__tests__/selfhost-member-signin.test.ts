@@ -66,6 +66,7 @@ async function edition(selfHosted: boolean, url: string) {
     connectPageRoute: await import('../app/connect/route'),
     membersRoute: await import('../app/api/admin/members/route'),
     codeRoute: await import('../app/api/admin/users/[userId]/signin-code/route'),
+    sendLoginRoute: await import('../app/api/admin/users/[userId]/send-login/route'),
     startRoute: await import('../app/api/connect/signin/start/route'),
     completeRoute: await import('../app/api/connect/signin/complete/route'),
     statusRoute: await import('../app/api/connect/signin/status/route'),
@@ -138,6 +139,38 @@ async function newMember(m: Edition, email: string): Promise<{ id: string; code:
 
 function codeOf(out: string[]): string {
   return out.find((l) => l.startsWith('  Sign-in code:'))?.split(/\s+/).pop() ?? '';
+}
+
+
+/**
+ * send-login needs the administrator's own dashboard sign-in, like the member routes, on both editions. The dashboard's
+ * "Send Login" button (a browser session, same origin) answers exactly as before.
+ */
+async function sendLoginCases(url: string, m: Edition, adminId: string, adminKey: string, target: { id: string; email: string }) {
+  process.env.ADMIN_USER_IDS = adminId;
+  const browser = await m.session.createSession(adminId, 'browser');
+  const gateway = (await m.session.createGatewaySession(adminId)).token;
+  const call = (auth: { cookie?: string; apiKey?: string; origin?: string }) =>
+    m.sendLoginRoute.POST(adminReq('POST', `/api/admin/users/${target.id}/send-login`, auth), { params: { userId: target.id } });
+  const ok = await call({ cookie: browser, origin: 'http://localhost' });
+  expect(ok.status).toBe(200);
+  const body = await ok.json();
+  expect(Object.keys(body).sort()).toEqual(['delivered', 'loginUrl', 'message']);
+  expect(body.message).toBe(`Email is not configured to deliver — copy this link for ${target.email}:`);
+  const tokensBefore = await queryDb(url, 'select token from login_tokens order by token');
+  for (const [who, auth, status, code] of [
+    ['admin API key', { apiKey: adminKey }, 403, 'ADMIN_SIGNIN_REQUIRED'],
+    ['admin gateway session', { cookie: gateway }, 403, 'ADMIN_SIGNIN_REQUIRED'],
+    ['the admin, from another site', { cookie: browser, origin: 'https://evil.example' }, 403, 'CROSS_SITE'],
+  ] as const) {
+    const res = await call(auth);
+    expect(res.status, who).toBe(status);
+    const b = await res.json();
+    expect(b.code, who).toBe(code);
+    expect(b.loginUrl, who).toBeUndefined();
+  }
+  expect(await queryDb(url, 'select token from login_tokens order by token')).toEqual(tokensBefore);
+  expect((await call({})).status).toBe(401);
 }
 
 describe('self-hosted: members and the one-time sign-in code', () => {
@@ -371,6 +404,10 @@ describe('self-hosted: members and the one-time sign-in code', () => {
     expect(await queryDb(url, `select 1 from users where email = 'f@acme.example'`)).toEqual([]);
   });
 
+  it('send-login needs the administrator in person; the dashboard button answers as before', async () => {
+    await sendLoginCases(url, m, admin.id, admin.apiKey, { id: anna.id, email: 'anna@acme.example' });
+  });
+
   it('a suspended account gets no code; an unknown account is 404', async () => {
     await queryDb(url, `update users set status = 'suspended' where id = $1`, [anna.id]);
     const res = await m.codeRoute.POST(adminReq('POST', `/api/admin/users/${anna.id}/signin-code`, { cookie: admin.browser }), { params: { userId: anna.id } });
@@ -425,6 +462,13 @@ describe('hosted twin: suveren.ai is unchanged', () => {
     expect(r.status).toBe(403);
     expect(await errCode(r)).toBe('CODE_INVALID');
     await expect(m.codes.issueMemberSigninCode(user.id, null)).rejects.toThrow(/self-hosted/);
+  });
+
+  it('send-login (hosted twin): the dashboard button answers as before; other callers are refused the same way', async () => {
+    const { user: op } = await m.users.registerUser('Op2', 'op2@example.com');
+    const key = await m.users.generateApiKey(op.id);
+    const { user: t } = await m.users.registerUser('Target', 'target@example.com');
+    await sendLoginCases(url, m, op.id, key, { id: t.id, email: t.email });
   });
 
   it('the admin routes are 404 and the Connect page script is CONNECT_SCRIPT byte for byte', async () => {

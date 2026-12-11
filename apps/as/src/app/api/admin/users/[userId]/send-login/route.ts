@@ -1,10 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
-import { requireAdmin, AuthError, authErrorOr401 } from '@/lib/auth';
+import { requireAdminInPerson, AuthError, authErrorOr401 } from '@/lib/auth';
+import { refuseCrossSite } from '@/lib/device-keys/enrolment';
+import { DeviceRouteError } from '@/lib/device-keys/errors';
 import { getUserById } from '@/lib/users';
 import { createLoginToken } from '@/lib/registration-store';
 import { sendWelcomeEmail, buildWelcomeUrl, emailDeliversToRecipient, SEND_LOGIN_MAIL_FAILED } from '@/lib/email';
 
+/**
+ * POST /api/admin/users/:userId/send-login — a one-time dashboard login link for the account: by email, or, when
+ * email does not deliver, in the answer for the admin to copy. Needs the administrator's own dashboard sign-in, like
+ * the member routes (lib/admin-in-person.ts): a browser session, sent from this server's own pages. Other callers:
+ * 403 `{ error, code: 'ADMIN_SIGNIN_REQUIRED' }` or `{ error, code: 'CROSS_SITE' }`. Every other answer is unchanged.
+ */
 export async function POST(
   request: NextRequest,
   { params }: { params: { userId: string } },
@@ -12,8 +20,17 @@ export async function POST(
   await ensureInit();
 
   try {
-    await requireAdmin(request);
+    refuseCrossSite(request);
   } catch (e) {
+    if (e instanceof DeviceRouteError) return NextResponse.json({ error: e.message, code: e.code }, { status: e.status });
+    throw e;
+  }
+  try {
+    await requireAdminInPerson(request);
+  } catch (e) {
+    if (e instanceof AuthError && e.code === 'ADMIN_SIGNIN_REQUIRED') {
+      return NextResponse.json({ error: e.message, code: e.code }, { status: 403 });
+    }
     if (e instanceof AuthError) return authErrorOr401(e, e.message);
     throw e;
   }

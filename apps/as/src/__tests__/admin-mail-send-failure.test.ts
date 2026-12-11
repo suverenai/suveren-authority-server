@@ -12,6 +12,7 @@ import { NextRequest } from 'next/server';
 import { newActor } from './store-contract/harness';
 import { addToWaitlist, getWaitlistEntry } from '../lib/registration-store';
 import { getUserByEmail } from '../lib/users';
+import { createSession } from '../lib/session';
 
 async function closedPort(): Promise<number> {
   const s = net.createServer();
@@ -73,7 +74,7 @@ describe('POST /api/admin/users/:id/send-login — the email cannot be sent', ()
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const res = await sendLogin.POST(
-      new NextRequest(`http://localhost/api/admin/users/${target.user.id}/send-login`, { method: 'POST', headers: { 'x-api-key': admin.apiKey } }),
+      new NextRequest(`http://localhost/api/admin/users/${target.user.id}/send-login`, { method: 'POST', headers: { cookie: `hap-session=${await createSession(admin.user.id, 'browser')}` } }),
       { params: { userId: target.user.id } },
     );
     const body = await res.json();
@@ -94,7 +95,7 @@ describe('POST /api/admin/users/:id/send-login — the email cannot be sent', ()
     process.env.ADMIN_USER_IDS = admin.user.id;
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const res = await sendLogin.POST(
-      new NextRequest(`http://localhost/api/admin/users/${target.user.id}/send-login`, { method: 'POST', headers: { 'x-api-key': admin.apiKey } }),
+      new NextRequest(`http://localhost/api/admin/users/${target.user.id}/send-login`, { method: 'POST', headers: { cookie: `hap-session=${await createSession(admin.user.id, 'browser')}` } }),
       { params: { userId: target.user.id } },
     );
     logSpy.mockRestore();

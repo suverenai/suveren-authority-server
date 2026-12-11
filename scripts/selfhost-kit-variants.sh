@@ -326,11 +326,13 @@ variant_smtp() {
   dc exec -T as sh -c 'test -r /run/secrets/smtp_url && test -z "${SMTP_URL:-}"' || fail "the server does not read the SMTP URL from its secret file only"
   ok "SMTP URL only as a secret file (mode 444)"
 
-  step "an administrator sends the login email (POST /api/admin/users/<id>/send-login): it arrives in the mail server"
+  step "an administrator signs in to the dashboard and sends the login email (POST /api/admin/users/<id>/send-login): it arrives in the mail server"
   curl -sf -X DELETE "http://$CO_FROM_HOST:$MAILAPIPORT/api/v1/messages" >/dev/null
   admin_header
   IDS="$(dc exec -T as printenv ADMIN_USER_IDS | tr -d '[:space:]')"
-  resp="$(curl_as -w '\n%{http_code}' -X POST -H "@$WORK/admin.hdr" "https://$ASH:$PORT/api/admin/users/$IDS/send-login")" || fail "send-login: no answer"
+  # send-login needs the administrator's own dashboard sign-in (a browser session), like the dashboard's login form makes it
+  ( umask 077; curl_as -sf -o /dev/null -c "$WORK/admin.jar" -X POST -H "@$WORK/admin.hdr" "https://$ASH:$PORT/api/auth/session" ) || fail "dashboard sign-in with the admin key failed"
+  resp="$(curl_as -w '\n%{http_code}' -X POST -b "$WORK/admin.jar" "https://$ASH:$PORT/api/admin/users/$IDS/send-login")" || fail "send-login: no answer"
   [ "$(printf '%s' "$resp" | tail -1)" = 200 ] || { printf '%s\n' "$resp" | sed '$d' | head -c 400; echo; fail "send-login answered HTTP $(printf '%s' "$resp" | tail -1)"; }
   printf '%s' "$resp" | sed '$d' | node -e "const r=JSON.parse(require('fs').readFileSync(0,'utf8'));if(r.delivered!==true||r.loginUrl){console.error(JSON.stringify({delivered:r.delivered,message:r.message}));process.exit(1)}" || fail "send-login did not report delivered by email (or showed the link)"
   ok "send-login: HTTP 200, delivered by email"
@@ -356,7 +358,7 @@ console.log(m.ID)" "$WORK/mail-list.json")" || fail "the delivered email is not 
   [ "$(grep -c "https://$ASH:$PORT/api/auth/welcome?token=" "$WORK/mail.txt")" -ge 2 ] || fail "the text and HTML bodies do not both link to https://$ASH:$PORT/api/auth/welcome"
   if grep -qi 'suveren\.ai' "$WORK/mail.txt"; then fail "the email (headers or body) names suveren.ai: $(grep -oi '[^ ]*suveren\.ai[^ ]*' "$WORK/mail.txt" | head -3 | sed 's/token=[^&"]*/token=.../g')"; fi
   ok "text and HTML link to https://$ASH:$PORT/api/auth/welcome; no 'suveren.ai' in the bodies or headers"
-  rm -f "$WORK/mail.txt" "$WORK/admin.hdr"
+  rm -f "$WORK/mail.txt" "$WORK/admin.hdr" "$WORK/admin.jar"
 
   check_no_secret_leaks signing_key db_password admin_api_key db_url smtp_url
 }
