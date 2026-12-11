@@ -8,14 +8,15 @@
  * outside the gate. Without this, a correctly-gated release from last week
  * accuses itself.
  *
- * Admin-only and idempotent: each hash's list is rebuilt rather than appended,
+ * Admin-only (the administrator in person, `adminChange` in lib/admin-in-person.ts) and idempotent: each hash's list is rebuilt rather than appended,
  * so re-running cannot duplicate ids (duplicates would render one release as
  * several).
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
-import { requireAdmin, AuthError, authErrorOr401 } from '@/lib/auth';
+import { AuthError, authErrorOr401 } from '@/lib/auth';
+import { adminChange } from '@/lib/admin-in-person';
 import { backfillContentIndex } from '@/lib/receipts-store';
 
 /**
@@ -32,7 +33,8 @@ export async function POST(request: NextRequest) {
   await ensureInit();
 
   try {
-    await requireAdmin(request);
+    const admin = await adminChange(request);
+    if (admin instanceof NextResponse) return admin;
     const result = await backfillContentIndex();
     console.log(`[SP] Content index backfill: scanned ${result.scanned}, indexed ${result.indexed}`);
     return NextResponse.json({ ok: true, ...result });

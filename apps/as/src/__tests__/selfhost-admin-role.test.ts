@@ -156,7 +156,7 @@ describe('self-hosted: administrator rights in the database', () => {
     const last = await remove(ops.browser, ops.id);
     expect(last.status).toBe(409);
     expect(await last.json()).toEqual({ error: 'This is the last administrator. Make someone else an administrator first.', code: 'LAST_ADMIN' });
-    const sus = await m.suspendRoute.POST(req('POST', `/api/admin/users/${ops.id}/suspend`, { apiKey: ops.apiKey }), { params: { userId: ops.id } });
+    const sus = await m.suspendRoute.POST(req('POST', `/api/admin/users/${ops.id}/suspend`, { cookie: ops.browser }), { params: { userId: ops.id } });
     expect(sus.status).toBe(409);
     // An administrator may remove herself while another remains.
     await grant(ops.browser, bea.id);
@@ -167,15 +167,15 @@ describe('self-hosted: administrator rights in the database', () => {
 
   it('a suspended administrator does not count: the last ACTIVE one stays protected', async () => {
     await grant(ops.browser, bea.id);
-    const bs = await m.suspendRoute.POST(req('POST', `/api/admin/users/${bea.id}/suspend`, { apiKey: ops.apiKey }), { params: { userId: bea.id } });
+    const bs = await m.suspendRoute.POST(req('POST', `/api/admin/users/${bea.id}/suspend`, { cookie: ops.browser }), { params: { userId: bea.id } });
     expect(bs.status).toBe(200);
     expect((await remove(ops.browser, ops.id)).status).toBe(409);
-    const del = await m.userRoute.DELETE(req('DELETE', `/api/admin/users/${ops.id}`, { apiKey: ops.apiKey }), { params: { userId: ops.id } });
+    const del = await m.userRoute.DELETE(req('DELETE', `/api/admin/users/${ops.id}`, { cookie: ops.browser }), { params: { userId: ops.id } });
     expect(del.status).toBe(400); // own account: refused before the guard, as before
     await queryDb(url, `update users set status = 'active' where id = $1`, [bea.id]);
     // Now Bea (active again) deletes Ops: allowed, one administrator remains.
     const beaKey = await m.users.generateApiKey(bea.id);
-    const ok = await m.userRoute.DELETE(req('DELETE', `/api/admin/users/${ops.id}`, { apiKey: beaKey }), { params: { userId: ops.id } });
+    const ok = await m.userRoute.DELETE(req('DELETE', `/api/admin/users/${ops.id}`, { cookie: bea.browser }), { params: { userId: ops.id } });
     expect(ok.status).toBe(200);
     expect(await queryDb(url, 'select user_id from server_admins')).toEqual([{ user_id: bea.id }]);
     // The log keeps the lines about the deleted account.
@@ -200,10 +200,10 @@ describe('self-hosted: administrator rights in the database', () => {
       expect(await (await remove(ops.browser, ops.id)).json()).toEqual({ admin: false, changed: true });
       expect(await queryDb(url, 'select count(*)::int n from server_admins')).toEqual([{ n: 0 }]);
       // Eve alone, through the setting, is the last one: she cannot be suspended.
-      const s = await m.suspendRoute.POST(req('POST', `/api/admin/users/${eve.id}/suspend`, { apiKey: eveKey }), { params: { userId: eve.id } });
+      const eveBrowser = await m.session.createSession(eve.id, 'browser', 'passkey');
+      const s = await m.suspendRoute.POST(req('POST', `/api/admin/users/${eve.id}/suspend`, { cookie: eveBrowser }), { params: { userId: eve.id } });
       expect(s.status).toBe(409);
       // Eve grants Ops again on the dashboard.
-      const eveBrowser = await m.session.createSession(eve.id, 'browser', 'passkey');
       expect((await grant(eveBrowser, ops.id)).status).toBe(200);
     } finally {
       delete process.env.ADMIN_USER_IDS;
@@ -257,9 +257,9 @@ describe('hosted twin: administrators are ADMIN_USER_IDS only, as before', () =>
       expect((await m.adminRoute.POST(req('POST', `/api/admin/users/${user.id}/admin`, { cookie }), { params: { userId: user.id } })).status).toBe(404);
       const { user: other } = await m.users.registerUser('Other', 'other@example.com');
       process.env.ADMIN_USER_IDS = other.id;
-      const otherKey = await m.users.generateApiKey(other.id);
+      const otherBrowser = await m.session.createSession(other.id, 'browser', 'passkey');
       // Hosted: suspending the only administrator is not refused (unchanged behaviour).
-      const s = await m.suspendRoute.POST(req('POST', `/api/admin/users/${other.id}/suspend`, { apiKey: otherKey }), { params: { userId: other.id } });
+      const s = await m.suspendRoute.POST(req('POST', `/api/admin/users/${other.id}/suspend`, { cookie: otherBrowser }), { params: { userId: other.id } });
       expect(s.status).toBe(200);
     } finally {
       delete process.env.ADMIN_USER_IDS;

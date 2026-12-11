@@ -11,6 +11,8 @@ import '@/shared/globals.css';
 const TITLE = 'Suveren - Let your people delegate their routine to AI';
 const DESCRIPTION =
   "Less routine, more time for the work customers pay for. Only what your people authorise reaches your systems; a coach makes sure they delegate.";
+// Self-hosted (approved 2026-12-10): a company's own server carries no sales copy — this title and no description.
+const SELF_HOSTED_TITLE = 'Suveren - Authority Server';
 
 /**
  * A function, not a constant, so a self-hosted install can opt out of build-time rendering: its public
@@ -19,7 +21,10 @@ const DESCRIPTION =
  * The Docker image builds with SUVEREN_EDITION=self-hosted for exactly this. Hosted: unchanged.
  */
 export function generateMetadata(): Metadata {
-  if (isSelfHosted) noStore();
+  if (isSelfHosted) {
+    noStore();
+    return selfHostedMetadata();
+  }
   return {
     metadataBase: new URL(SITE_URL),
     title: TITLE,
@@ -43,6 +48,28 @@ export function generateMetadata(): Metadata {
       card: 'summary_large_image',
       title: TITLE,
       description: DESCRIPTION,
+      images: [`${SITE_URL}/opengraph-image.png`],
+    },
+  };
+}
+
+/** Self-hosted: the hosted metadata with the title swapped and every description left out. */
+function selfHostedMetadata(): Metadata {
+  return {
+    metadataBase: new URL(SITE_URL),
+    title: SELF_HOSTED_TITLE,
+    applicationName: 'Suveren',
+    openGraph: {
+      type: 'website',
+      siteName: 'Suveren',
+      locale: 'en_US',
+      url: SITE_URL,
+      title: SELF_HOSTED_TITLE,
+      images: [`${SITE_URL}/opengraph-image.png`],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: SELF_HOSTED_TITLE,
       images: [`${SITE_URL}/opengraph-image.png`],
     },
   };

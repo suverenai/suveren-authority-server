@@ -683,10 +683,14 @@ hap-core):
 
 Each route's header comment in `apps/as/src/app/api/teams/` gives its body, answer and codes.
 
-**Admin** (`ADMIN_USER_IDS`; self-hosted also the administrators granted in the database, see `server_admins`; dashboard cookie or API key, never a device session):
-`/api/admin/users/:userId` (`DELETE`), `.../activate`, `.../suspend`, `.../verify`;
-`/api/admin/waitlist`, `/api/admin/waitlist/:email` with `/approve` and `/reject`; `/api/admin/invites`;
-`/api/admin/pending/:email`; `/api/admin/profiles`; `/api/admin/backfill-content-index`. Two-person staff actions
+**Admin** (`ADMIN_USER_IDS`; self-hosted also the administrators granted in the database, see `server_admins`; never a
+device session). Reading takes the dashboard cookie or the API key: `GET /api/admin/waitlist`, `GET /api/admin/invites`.
+Every change takes only the administrator in person (below; the API key, a key-opened or email-link session:
+`403 { error, code: 'ADMIN_SIGNIN_REQUIRED' }`; another site: `403 CROSS_SITE`; `src/lib/admin-in-person.ts`
+`adminChange`, both editions): `DELETE /api/admin/users/:userId`, `POST .../activate`, `POST .../suspend`,
+`POST`/`DELETE .../verify`; `POST /api/admin/waitlist/:email/approve` and `/reject`, `DELETE /api/admin/waitlist/:email`;
+`POST /api/admin/invites`; `DELETE /api/admin/pending/:email`; `POST /api/admin/profiles`;
+`POST /api/admin/backfill-content-index`. Every other answer of these routes is unchanged. Two-person staff actions
 in a browser session opened with a passkey (a key-opened one: `403 ADMIN_SIGNIN_REQUIRED`):
 `/api/admin/identity-resets/:id/override` (+ `/confirm`) and
 `/api/admin/groups/:id/members/:userId/identity-confirmation` (+ `/confirm`).

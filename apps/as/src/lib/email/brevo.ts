@@ -1,4 +1,5 @@
 import type { EmailProvider, SendEmailParams } from './types';
+import { isSelfHosted, ISSUER_NAME } from '../config';
 
 export class BrevoProvider implements EmailProvider {
   private apiKey: string;
@@ -8,7 +9,9 @@ export class BrevoProvider implements EmailProvider {
   constructor() {
     this.apiKey = process.env.BREVO_API_KEY ?? '';
     this.senderEmail = process.env.BREVO_SENDER_EMAIL ?? 'noreply@suveren.ai';
-    this.senderName = process.env.BREVO_SENDER_NAME ?? 'Suveren';
+    // Self-hosted (approved 2026-12-10): mail comes from the company (ISSUER_NAME, e.g. "Acme GmbH"), not from
+    // "Suveren". An explicit BREVO_SENDER_NAME still wins in both editions. Hosted: unchanged.
+    this.senderName = process.env.BREVO_SENDER_NAME ?? (isSelfHosted ? ISSUER_NAME : 'Suveren');
   }
 
   async send(params: SendEmailParams): Promise<{ messageId: string }> {

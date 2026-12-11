@@ -53,12 +53,33 @@ function useSmtp(url: string) {
   vi.stubEnv('EMAIL_FROM', 'Suveren <as@kitfix.test>');
 }
 
-function expectNoSmtpDetails(body: unknown, port: number) {
-  const text = JSON.stringify(body);
-  expect(text).not.toContain('127.0.0.1');
-  expect(text).not.toContain(String(port));
-  expect(text).not.toMatch(/smtp|ECONNREFUSED|554|kitfix-secret/i);
+/**
+ * No SMTP internals or secrets in what the admin reads: the `error` text. Only that text is checked, and numbers only
+ * as whole words: the body also carries a random account id, which may contain "554" or the port's digits.
+ */
+function smtpDetailsIn(body: { error?: unknown }, port: number): string[] {
+  const text = String(body.error ?? '');
+  const found: string[] = [];
+  if (text.includes('127.0.0.1')) found.push('127.0.0.1');
+  if (new RegExp(`\\b${port}\\b`).test(text)) found.push(String(port));
+  const m = text.match(/smtp|ECONNREFUSED|\b554\b|kitfix-secret/i);
+  if (m) found.push(m[0]);
+  return found;
 }
+function expectNoSmtpDetails(body: { error?: unknown }, port: number) {
+  expect(smtpDetailsIn(body, port)).toEqual([]);
+}
+
+describe('the leak check itself', () => {
+  it('passes an account id that contains "554" or the port\'s digits; catches the SMTP code, address, port and secret', () => {
+    const error = 'The account was created. The welcome email could not be sent. Use Send Login on the Users page to try again.';
+    expect(smtpDetailsIn({ error, userId: '5548b58d-2525-4c1a-9554-0554aa12f554' } as { error: string }, 2525)).toEqual([]);
+    expect(smtpDetailsIn({ error: '554 5.7.1 rejected' }, 2525)).toEqual(['554']);
+    expect(smtpDetailsIn({ error: 'connect ECONNREFUSED 127.0.0.1:2525' }, 2525)).toEqual(['127.0.0.1', '2525', 'ECONNREFUSED']);
+    expect(smtpDetailsIn({ error: 'smtp://mailer:kitfix-secret@host' }, 2525)).toEqual(['smtp']);
+    expect(smtpDetailsIn({ error: 'auth kitfix-secret' }, 2525)).toEqual(['kitfix-secret']);
+  });
+});
 
 describe('POST /api/admin/users/:id/send-login — the email cannot be sent', () => {
   it.each([
@@ -119,7 +140,7 @@ describe('POST /api/admin/waitlist/:email/approve — the welcome email cannot b
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const res = await approve.POST(
-      new NextRequest(`http://localhost/api/admin/waitlist/${encodeURIComponent(email)}/approve`, { method: 'POST', headers: { 'x-api-key': admin.apiKey } }),
+      new NextRequest(`http://localhost/api/admin/waitlist/${encodeURIComponent(email)}/approve`, { method: 'POST', headers: { cookie: `hap-session=${await createSession(admin.user.id, 'browser', 'passkey')}` } }),
       { params: { email: encodeURIComponent(email) } },
     );
     const body = await res.json();
@@ -127,6 +148,7 @@ describe('POST /api/admin/waitlist/:email/approve — the welcome email cannot b
     expect(res.status).toBe(502);
     expect(body.error).toBe(emailLib.WELCOME_MAIL_FAILED);
     expect(body.error).toBe('The account was created. The welcome email could not be sent. Use Send Login on the Users page to try again.');
+    expect(Object.keys(body).sort()).toEqual(['error', 'userId']);
     expectNoSmtpDetails(body, p);
     const user = await getUserByEmail(email);
     expect(user).toBeTruthy();

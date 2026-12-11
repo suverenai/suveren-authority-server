@@ -6,11 +6,11 @@
  * the passkey the account has. Texts: lib/member-texts.ts ADMIN_PASSKEY (approved by the owner 2026-12-11).
  */
 import { useState } from 'react';
-import { ADMIN_PASSKEY as T } from '@/lib/member-texts';
+import { ADMIN_PASSKEY as T, ADMIN_KEY_UI } from '@/lib/member-texts';
 import { PasskeySignIn } from '../login/PasskeySignIn';
 import { toB64u, fromB64u, coseFromAttestation } from '../dashboard/passkeys/PasskeyRegister';
 
-export function AdminPasskeyGate({ gate }: { gate: 'register' | 'signin' | 'unavailable' }) {
+export function AdminPasskeyGate({ gate, selfHosted = false }: { gate: 'register' | 'signin' | 'unavailable'; selfHosted?: boolean }) {
   const [registered, setRegistered] = useState(false);
   if (gate === 'unavailable') {
     return (
@@ -25,6 +25,7 @@ export function AdminPasskeyGate({ gate }: { gate: 'register' | 'signin' | 'unav
         <div className="page-header">
           <h1>{T.signinTitle}</h1>
           <p>{registered ? T.registered : T.signinLead}</p>
+          {registered && selfHosted && <p className="text-sm text-secondary" data-testid="admin-key-file-hint">{ADMIN_KEY_UI.removeKeyFile}</p>}
         </div>
         <PasskeySignIn next="/admin/users" />
       </div>

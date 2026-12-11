@@ -34,3 +34,28 @@ export async function adminInPerson(request: NextRequest): Promise<AuthResult | 
     throw e;
   }
 }
+
+/**
+ * The guard of the older admin routes that CHANGE something (suspend, activate, delete, verify, the waitlist, invites,
+ * pending registrations, profiles, the content-index backfill): the administrator in person, as `adminInPerson`. Owner
+ * decision 2026-12-11, both editions; the API key alone only READS admin data (the GET routes keep `requireAdmin`).
+ *
+ * Unlike `adminInPerson`, the route keeps its own answers for every other refusal (no identity, not an administrator, an
+ * email-link session): those AuthErrors are thrown as before. Returned instead of the AuthResult: the coded 403s,
+ * `{ error, code: 'ADMIN_SIGNIN_REQUIRED' }` (the API key, a session not opened with a passkey) and
+ * `{ error, code: 'CROSS_SITE' }`.
+ */
+export async function adminChange(request: NextRequest): Promise<AuthResult | NextResponse> {
+  try {
+    refuseCrossSite(request);
+  } catch (e) {
+    if (e instanceof DeviceRouteError) return adminJson({ error: e.message, code: e.code }, e.status);
+    throw e;
+  }
+  try {
+    return await requireAdminInPerson(request);
+  } catch (e) {
+    if (e instanceof AuthError && e.code === 'ADMIN_SIGNIN_REQUIRED') return adminJson({ error: e.message, code: e.code }, 403);
+    throw e;
+  }
+}

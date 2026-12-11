@@ -524,10 +524,25 @@ MOVES it.
   of kind 'admin' (no device behind it; `login` in
   `src/lib/device-keys/dashboard-passkeys.ts` accepts it while the account is an
   administrator); the check runs again under a row lock on the account.
+  Every older admin route that changes something (suspend, activate, delete,
+  verify, the waitlist, invites, pending registrations, profiles, the
+  content-index backfill) takes the same administrator in person through
+  `adminChange` (`src/lib/admin-in-person.ts`), which keeps each route's other
+  answers; the GET routes (`api/admin/invites`, `api/admin/waitlist`) keep
+  `requireAdmin`, so the API key alone only reads.
   Break-glass `resetAdminPasskeys`: route `api/admin/users/[userId]/passkeys`
   (another administrator in person) and `suveren-as reset-admin-passkey`.
   Logged as 'passkey-add' / 'passkey-reset' in `server_admin_events`
   (self-hosted; migration `045_admin_passkeys.sql`).
+- **An administrator's API key after the passkey.** `src/lib/admin-key.ts`,
+  run only from the server's own command (no dashboard button).
+  `rotateAdminKey` (`suveren-as rotate-admin-key`): a new key printed once; in
+  one transaction the old hash is replaced, the gateway sessions and the
+  browser sessions the old key opened (or of unknown origin) end, and
+  'key-rotate' is logged (self-hosted; migration `046_admin_key_rotate.sql`).
+  `adminKeyStatus` (`suveren-as admin-key-status`, the key on stdin): what
+  install.sh asks on a rerun before it removes `secrets/admin_api_key` once the
+  key's administrator has a sign-in passkey.
 
 ---
 

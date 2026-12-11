@@ -612,7 +612,11 @@ describe('F: the profiles admin route takes no device session', () => {
     process.env.ADMIN_USER_IDS = w.actor.user.id;
     try {
       expect((await adminProfilesRoute.POST(req('/api/admin/profiles', { headers: w.bearer }))).status).toBe(403);
-      expect((await adminProfilesRoute.POST(req('/api/admin/profiles', { headers: w.apiKey }))).status).not.toBe(403);
+      // The API key alone is refused too (the administrator in person only, lib/admin-in-person.ts); a passkey session reaches it.
+      const viaKey = await adminProfilesRoute.POST(req('/api/admin/profiles', { headers: w.apiKey }));
+      expect([viaKey.status, (await viaKey.json()).code]).toEqual([403, 'ADMIN_SIGNIN_REQUIRED']);
+      const passkey = { cookie: `hap-session=${await createSession(w.actor.user.id, 'browser', 'passkey')}` };
+      expect((await adminProfilesRoute.POST(req('/api/admin/profiles', { headers: passkey }))).status).not.toBe(403);
     } finally {
       delete process.env.ADMIN_USER_IDS;
     }

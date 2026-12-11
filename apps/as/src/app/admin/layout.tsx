@@ -18,6 +18,7 @@ import { validateSession } from '@/lib/session';
 import { getUserById } from '@/lib/users';
 import { isServerAdmin } from '@/lib/server-admins';
 import { adminGate } from '@/lib/admin-passkey';
+import { isSelfHosted } from '@/lib/config';
 import { AdminPasskeyGate } from './AdminPasskeyGate';
 
 export default async function AdminLayout({
@@ -66,7 +67,7 @@ export default async function AdminLayout({
             </ul>
           </aside>
           <div className="dashboard-content">
-            {gate === 'ok' ? children : <AdminPasskeyGate gate={gate} />}
+            {gate === 'ok' ? children : <AdminPasskeyGate gate={gate} selfHosted={isSelfHosted} />}
           </div>
         </div>
       </div>

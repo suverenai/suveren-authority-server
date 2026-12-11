@@ -34,6 +34,8 @@ export default defineConfig({
     testTimeout: 15_000,
     hookTimeout: 30_000,
   },
+  // tsconfig says jsx "preserve" (Next compiles JSX itself); tests that render a component need it compiled here.
+  oxc: { jsx: { runtime: 'automatic' } },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

@@ -13,7 +13,8 @@ export const fromB64u = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(
 
 interface Pending { request_id: string; cred_id: string; rp_id: string; expires_at: number; code: string }
 
-export function PasskeyRegister() {
+/** `isSelfHosted` (from the server page; client code cannot read the edition) only picks the intro sentence. Default false = hosted, unchanged. */
+export function PasskeyRegister({ isSelfHosted = false }: { isSelfHosted?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [pending, setPending] = useState<Pending | null>(null);
@@ -59,7 +60,7 @@ export function PasskeyRegister() {
 
   return (
     <div className="card" data-testid="passkey-register">
-      <p className="text-secondary text-sm mb-2">{T.pageIntro}</p>
+      <p className="text-secondary text-sm mb-2">{isSelfHosted ? T.pageIntroSelfHosted : T.pageIntro}</p>
       {error && <div className="alert alert-danger">{error}</div>}
       {!pending && (
         <button type="button" className="btn btn-primary" onClick={create} disabled={busy}>{busy ? T.creating : T.createButton}</button>

@@ -1,8 +1,7 @@
-import { isServerAdmin } from '@/lib/server-admins';
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
-import { requireAuth, AuthError, unauthorizedResponse, authErrorOr401 } from '@/lib/auth';
-import { getUserById } from '@/lib/users';
+import { AuthError, authErrorOr401 } from '@/lib/auth';
+import { adminChange } from '@/lib/admin-in-person';
 import { clearProfileCache, loadAllProfiles } from '@/lib/profile-fetcher';
 import { clearProfiles, registerProfile } from '@humanagencyp/hap-core';
 
@@ -20,17 +19,9 @@ export async function POST(request: NextRequest) {
   await ensureInit();
 
   try {
-    const auth = await requireAuth(request);
-    // Admin routes take the dashboard cookie and the API key only, never a device session.
-    if (auth.authMode === 'device') {
-      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
-    }
-    const user = await getUserById(auth.userId);
-    if (!user) return unauthorizedResponse();
-
-    if (!(await isServerAdmin(user.id))) {
-      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
-    }
+    // The administrator in person (lib/admin-in-person.ts): the API key alone and a device session are refused.
+    const admin = await adminChange(request);
+    if (admin instanceof NextResponse) return admin;
 
     const cleared = clearProfileCache(clearProfiles);
     const profiles = await loadAllProfiles();
@@ -47,6 +38,10 @@ export async function POST(request: NextRequest) {
       profileIds: Object.keys(profiles),
     });
   } catch (error) {
+    // Not an administrator (a device session included): 403, as before.
+    if (error instanceof AuthError && error.message === 'Admin access required') {
+      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    }
     if (error instanceof AuthError) return authErrorOr401(error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
