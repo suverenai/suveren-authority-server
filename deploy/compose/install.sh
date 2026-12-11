@@ -120,7 +120,7 @@ choose() {
   case "/$_opts/" in */"$_v"/*) ;; *) die "$_var must be one of: $_opts (got $_v)";; esac
 }
 
-ask AS_IMAGE "Authority Server image (exact version or digest)" "$(envget AS_IMAGE)"
+ask AS_IMAGE "Authority Server image (exact version or digest)" "$(cat image.ref 2>/dev/null || true)"
 case "$AS_IMAGE" in *:latest|*/suveren-authority-server) die "AS_IMAGE must name an exact version or digest, not latest.";; esac
 docker image inspect "$AS_IMAGE" >/dev/null 2>&1 || { say "pulling $AS_IMAGE ..."; docker pull "$AS_IMAGE" >/dev/null || die "image $AS_IMAGE is neither loaded nor pullable (docker load it first for an offline install)."; }
 

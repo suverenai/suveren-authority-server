@@ -20,9 +20,44 @@ phone approval app is served by the same container, on its own address.
   network, people connect to the company VPN first. Push notifications do not need the VPN
   (the server sends them outward), opening the app does.
 
+## Get the kit and the image (release)
+
+Each release `vX.Y.Z` has two parts: this kit as `suveren-as-compose-X.Y.Z.tar.gz` (with a
+`SHA256SUMS` file) on the GitHub release, and the image `ghcr.io/suverenai/suveren-authority-server:X.Y.Z`.
+The kit names its image by version and digest in `image.ref`; `install.sh` offers it as the answer.
+There is no `latest` tag.
+
+**Until the repository and the image are public**, the downloads below need a GitHub login with
+access (`gh release download`, `docker login ghcr.io`). Steps marked *(public only)* do not work before.
+
+```sh
+VERSION=X.Y.Z    # the release you install
+REPO=https://github.com/suverenai/suveren-authority-server
+curl -fLO "$REPO/releases/download/v$VERSION/suveren-as-compose-$VERSION.tar.gz"
+curl -fLO "$REPO/releases/download/v$VERSION/SHA256SUMS"
+sha256sum -c SHA256SUMS
+tar -xzf "suveren-as-compose-$VERSION.tar.gz"
+cd "suveren-as-compose-$VERSION"
+IMAGE=$(cat image.ref)
+```
+
+`sha256sum -c` only shows the download is complete and unchanged. That the image comes from this
+repository's release workflow shows the signature check (cosign 3 or newer):
+
+```sh
+cosign verify "$IMAGE" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github\.com/suverenai/suveren-authority-server/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$'
+docker pull "$IMAGE"
+```
+
+*(public only)* GitHub's build provenance of the same image:
+`gh attestation verify "oci://$IMAGE" --repo suverenai/suveren-authority-server`.
+
 ## Install
 
-1. **Get the kit** onto the server and enter its folder: `cd deploy/compose`.
+1. **Get the kit** onto the server and enter its folder: `cd "suveren-as-compose-$VERSION"` (see
+   above), or `cd deploy/compose` in a copy of the repository.
 
 2. **Choose how the certificate is made.**
    - **Mode 2, your own certificate files (default).** One certificate (PEM, with the full chain)
