@@ -373,6 +373,23 @@ console.log(m.ID)" "$WORK/mail-list.json")" || fail "the delivered email is not 
   rm -f "$WORK/mail.txt" "$WORK/admin.hdr" "$WORK/admin.jar" "$WORK/pk.key" "$WORK"/pk-*.json
 
   check_no_secret_leaks signing_key db_password admin_api_key db_url smtp_url
+
+  # The administrator has a passkey now (above). The kit's key file is not needed any more; a new key comes from the
+  # server's own command, and the old key stops at once (apps/as/src/lib/admin-key.ts).
+  step "install.sh again after the passkey: it removes secrets/admin_api_key; rotate-admin-key makes a new key and the old one stops"
+  ( umask 077; printf 'x-api-key: %s\n' "$(tr -d '\n' < "$KIT/secrets/admin_api_key")" > "$WORK/old.hdr" )
+  kit_rerun "$WORK/install2.out" AS_IMAGE="$AS_IMAGE" || { cat "$WORK/install2.out"; fail "install.sh again failed"; }
+  grep -q 'administrator: has a passkey, so ./secrets/admin_api_key is removed' "$WORK/install2.out" || { cat "$WORK/install2.out"; fail "the second run did not remove the key file"; }
+  [ ! -e "$KIT/secrets/admin_api_key" ] || fail "secrets/admin_api_key is still there"
+  grep -qF -- "$(sed 's/^x-api-key: //' "$WORK/old.hdr")" "$WORK/install2.out" && fail "the key appears in the installer output"
+  ok "key file removed by the second run; the key is not in its output"
+  ( umask 077; dc exec -T as suveren-as rotate-admin-key --email "$EMAIL" > "$WORK/rotate.out" ) || { cat "$WORK/rotate.out" | grep -v 'API key:'; fail "rotate-admin-key failed"; }
+  grep -q '^The old key stopped working' "$WORK/rotate.out" || fail "rotate-admin-key did not say the old key stopped"
+  ( umask 077; printf 'x-api-key: %s\n' "$(sed -n 's/^  API key:  //p' "$WORK/rotate.out")" > "$WORK/new.hdr" )
+  [ "$(curl_as -o /dev/null -w '%{http_code}' -X POST -H "@$WORK/old.hdr" "https://$ASH:$PORT/api/auth/session")" = 401 ] || fail "the old key still signs in"
+  [ "$(curl_as -o /dev/null -w '%{http_code}' -X POST -H "@$WORK/new.hdr" "https://$ASH:$PORT/api/auth/session")" = 200 ] || fail "the new key does not sign in"
+  ok "rotate-admin-key: the new key signs in, the old one is refused (401)"
+  rm -f "$WORK/old.hdr" "$WORK/new.hdr" "$WORK/rotate.out"
 }
 
 # ======================================================================================================================

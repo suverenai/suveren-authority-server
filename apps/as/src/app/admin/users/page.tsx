@@ -3,7 +3,7 @@ import { getAllUsers } from '@/lib/users';
 import { SendLoginButton, SuspendButton, DeleteUserButton, VerifyButton } from './UserActions';
 import { AddMemberForm, AdminRoleControl, PasskeyResetControl, SigninCodeControl } from './MemberActions';
 import { adminSources, isAdminIn, recentAdminEvents } from '@/lib/server-admins';
-import { ADMIN_UI, ADMIN_PASSKEY } from '@/lib/member-texts';
+import { ADMIN_UI, ADMIN_PASSKEY, ADMIN_KEY_UI } from '@/lib/member-texts';
 import { usersWithSignInPasskey } from '@/lib/admin-passkey';
 import { cookies } from 'next/headers';
 import { validateSession } from '@/lib/session';
@@ -131,7 +131,9 @@ export default async function AdminUsersPage() {
                             ? ADMIN_UI.logRemove(e.userEmail, e.byEmail ?? ADMIN_UI.byCommand)
                             : e.action === 'passkey-add'
                               ? ADMIN_PASSKEY.logAdd(e.userEmail)
-                              : ADMIN_PASSKEY.logReset(e.userEmail, e.byEmail ?? ADMIN_UI.byCommand)}
+                              : e.action === 'key-rotate'
+                                ? ADMIN_KEY_UI.logRotate(e.userEmail, e.byEmail ?? ADMIN_UI.byCommand)
+                                : ADMIN_PASSKEY.logReset(e.userEmail, e.byEmail ?? ADMIN_UI.byCommand)}
                       </td>
                     </tr>
                   ))}
