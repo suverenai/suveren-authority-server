@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
-import { isSelfHosted } from '@/lib/config';
+import { isOneCompany } from '@/lib/config';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
 import { getUserById } from '@/lib/users';
 import { issueMemberSigninCode, revokeMemberSigninCode } from '@/lib/member-signin-code';
@@ -20,7 +20,7 @@ import { MEMBER_API } from '@/lib/member-texts';
 export const dynamic = 'force-dynamic';
 
 function available(): boolean {
-  return isSelfHosted && deviceKeysEnabled();
+  return isOneCompany && deviceKeysEnabled();
 }
 
 export async function POST(request: NextRequest, { params }: { params: { userId: string } }) {

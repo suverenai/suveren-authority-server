@@ -86,9 +86,10 @@ export async function GET() {
 
   const app = approveApp();
   let migrations: { applied: number; expected: number } | null = null;
-  // The edition is read here, per call, from the same variable config.ts reads (hosted never enters this branch).
-  const selfHosted = process.env.SUVEREN_EDITION === 'self-hosted';
-  if (selfHosted) {
+  // Reported wherever start.js applied the migrations before the server listened (selfhost/boot.ts sets the marker).
+  // A Vercel deployment never runs start.js and never enters this branch.
+  const migratedAtStart = process.env.SUVEREN_MIGRATED_AT_START === '1';
+  if (migratedAtStart) {
     migrations = await migrationsReport(store);
     if (!migrations || migrations.applied !== migrations.expected) healthy = false;
   }
@@ -97,7 +98,7 @@ export async function GET() {
       status: healthy ? 'ok' : 'error',
       version,
       ...(app ? { approve_app: app } : {}),
-      ...(selfHosted ? { migrations } : {}),
+      ...(migratedAtStart ? { migrations } : {}),
       checks,
       timestamp: new Date().toISOString(),
     },

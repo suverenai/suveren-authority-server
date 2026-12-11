@@ -45,14 +45,14 @@ describe('certificate note under the npm command', () => {
   });
 
   it('self-hosted: the approved sentence, right under the npm command', async () => {
-    const html = await render('npm', { isSelfHosted: true, asUrl: PUBLIC_URL });
+    const html = await render('npm', { oneCompany: true, companySite: true, asUrl: PUBLIC_URL });
     expect(html).toContain(`<code>npm install -g @suveren/gateway &amp;&amp; suveren-gateway start --detach --as-url ${PUBLIC_URL}</code>`);
     expect(html).toContain(CA_NOTE);
     expect(html.indexOf(CA_NOTE)).toBeGreaterThan(html.indexOf('--as-url'));
   });
 
   it('self-hosted: not under the Docker command (decided: not now)', async () => {
-    const html = await render('docker', { isSelfHosted: true, asUrl: PUBLIC_URL });
+    const html = await render('docker', { oneCompany: true, companySite: true, asUrl: PUBLIC_URL });
     expect(html).toContain(`-e SUVEREN_AS_URL=${PUBLIC_URL}`);
     expect(html).not.toContain('get-started-ca-note');
   });
@@ -66,7 +66,7 @@ describe('Windows installer steps', () => {
   });
 
   it('self-hosted: the approved sentence and the as-url command, after the IT step', async () => {
-    const html = await render('windows', { isSelfHosted: true, asUrl: PUBLIC_URL });
+    const html = await render('windows', { oneCompany: true, companySite: true, asUrl: PUBLIC_URL });
     expect(html).toContain('<li data-testid="get-started-windows-as-url">Your IT sets the address of this server when installing.<div');
     expect(html).toContain(`<code>suveren-gateway config set as-url ${PUBLIC_URL}</code>`);
     const it = html.indexOf('guide for IT'), step = html.indexOf('get-started-windows-as-url'), start = html.indexOf('After installing, start');

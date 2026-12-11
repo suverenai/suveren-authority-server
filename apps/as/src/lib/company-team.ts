@@ -12,7 +12,7 @@
 import { randomUUID } from 'crypto';
 import { sql } from 'kysely';
 import { getDb, type Executor } from './db';
-import { ISSUER_NAME, isSelfHosted } from './config';
+import { ISSUER_NAME, isOneCompany } from './config';
 import { createPersonalWorkspace, getGroup, type Group } from './groups-store';
 import { generateKeyBearingDid, getUserByEmailCaseInsensitive } from './users';
 
@@ -109,7 +109,7 @@ export async function hasAnyWorkspace(userId: string, db: Executor = getDb()): P
  * Every path that makes an account calls this instead of `createPersonalWorkspace` directly.
  */
 export async function provisionWorkspace(userId: string, userName: string, db: Executor = getDb()): Promise<void> {
-  if (isSelfHosted) {
+  if (isOneCompany) {
     await joinCompanyTeam(userId, db);
     return;
   }
@@ -126,7 +126,7 @@ export async function addTeamMember(
   name: string,
   email: string,
 ): Promise<{ ok: true; user: { id: string; name: string; email: string }; team: CompanyTeamPlacement } | { ok: false; exists: true }> {
-  if (!isSelfHosted) throw new Error('adding team members is for a self-hosted server');
+  if (!isOneCompany) throw new Error('adding team members is for a self-hosted server');
   const did = await generateKeyBearingDid();
   return getDb().transaction().execute(async (trx) => {
     if (await getUserByEmailCaseInsensitive(email, trx)) return { ok: false as const, exists: true as const };

@@ -21,7 +21,7 @@
  * elsewhere (listed in the work report).
  */
 import { escapeHtml, shell } from './page-shell';
-import { SUPPORT_SHORT, isSelfHosted } from '../config';
+import { SUPPORT_SHORT, isOneCompany } from '../config';
 import { emailDeliversToRecipient } from '../email';
 import type { NextResponse } from 'next/server';
 
@@ -427,7 +427,7 @@ let selfHostedScripts: { email: string; noEmail: string } | null = null;
 
 /** The page script for this server: CONNECT_SCRIPT on suveren.ai; the self-hosted wording otherwise. */
 export function connectScript(): string {
-  if (!isSelfHosted) return CONNECT_SCRIPT;
+  if (!isOneCompany) return CONNECT_SCRIPT;
   selfHostedScripts ??= {
     email: withTexts(CONNECT_SCRIPT, SELF_HOSTED_WITH_EMAIL),
     noEmail: withTexts(CONNECT_SCRIPT, SELF_HOSTED_NO_EMAIL),

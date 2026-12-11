@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
-import { isSelfHosted } from '@/lib/config';
+import { isOneCompany } from '@/lib/config';
 import { ensureInit } from '@/lib/init';
 import { validateSession } from '@/lib/session';
 import { getUserById } from '@/lib/users';
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function JoinGroupPage() {
   // Self-hosted: accounts are team only — nobody creates or joins a team here.
-  if (isSelfHosted) notFound();
+  if (isOneCompany) notFound();
   await ensureInit();
 
   const token = cookies().get('hap-session')!.value;

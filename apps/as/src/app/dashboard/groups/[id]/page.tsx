@@ -11,7 +11,7 @@ import { ActivityTab } from './ActivityTab';
 import { DeleteGroupForm } from './DeleteGroupForm';
 import { JoinRequests } from './JoinRequests';
 import { LeaveGroupForm } from './LeaveGroupForm';
-import { isSelfHosted } from '@/lib/config';
+import { isOneCompany } from '@/lib/config';
 
 // Self-hosted: the tab keeps only the admin hand-over (approved 2026-12-10).
 const TEAM_ONLY_ADMIN_TAB = 'Hand over admin';
@@ -83,7 +83,7 @@ export default async function GroupDetailPage({
       )}
 
       {/* Sole-admin banner (not self-hosted: nobody leaves the team there) */}
-      {isSoleAdmin && !isSelfHosted && (
+      {isSoleAdmin && !isOneCompany && (
         <div className="alert alert-warning" style={{ marginBottom: '1rem' }}>
           You are the sole admin. To leave the team, first{' '}
           <Link href={`/dashboard/groups/${group.id}?tab=delete`} style={{ fontWeight: 600 }}>
@@ -109,7 +109,7 @@ export default async function GroupDetailPage({
             className={`tab ${activeTab === 'delete' ? 'active' : ''}`}
             style={activeTab === 'delete' ? { color: 'var(--text-danger, #dc2626)' } : {}}
           >
-            {isSelfHosted ? TEAM_ONLY_ADMIN_TAB : 'Delete Team'}
+            {isOneCompany ? TEAM_ONLY_ADMIN_TAB : 'Delete Team'}
           </Link>
         )}
       </div>
@@ -133,7 +133,7 @@ export default async function GroupDetailPage({
       )}
 
       {activeTab === 'delete' && isAdmin && !group.isPersonal && (
-        <DeleteTabWrapper groupId={group.id} groupName={group.name} currentUserId={user.id} allowDelete={!isSelfHosted} />
+        <DeleteTabWrapper groupId={group.id} groupName={group.name} currentUserId={user.id} allowDelete={!isOneCompany} />
       )}
     </>
   );
@@ -175,12 +175,12 @@ async function MembersTab({
       {isAdmin && !group.isPersonal && <JoinRequests groupId={groupId} />}
 
       {/* Self-hosted: accounts are team only — no leaving; the administrator removes the account. */}
-      {!isAdmin && !group.isPersonal && currentMemberStatus === 'active' && !isSelfHosted && (
+      {!isAdmin && !group.isPersonal && currentMemberStatus === 'active' && !isOneCompany && (
         <LeaveGroupForm groupId={groupId} groupName={group.name} />
       )}
 
       {/* Self-hosted: nobody joins with a code — every account is already in the team. */}
-      {isAdmin && !group.isPersonal && !isSelfHosted && (
+      {isAdmin && !group.isPersonal && !isOneCompany && (
         <div className="card mb-2">
           <h3 style={{ marginBottom: '0.5rem' }}>Invite Code</h3>
           <div className="flex items-center gap-1">

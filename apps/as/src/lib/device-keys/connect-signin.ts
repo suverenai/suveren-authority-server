@@ -112,7 +112,7 @@ import { b64uEncode } from '@humanagencyp/hap-core/device-keys';
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, type Executor } from '../db';
 import { callerKey, rateLimit } from '../rate-limit';
-import { ALLOW_REGISTRATION, isSelfHosted } from '../config';
+import { ALLOW_REGISTRATION, isOneCompany } from '../config';
 import { generateKeyBearingDid, getUserByEmailCaseInsensitive, getUserById, type User } from '../users';
 import { provisionWorkspace } from '../company-team';
 import { consumeMemberSigninCode, memberCodeMatches } from '../member-signin-code';
@@ -456,7 +456,7 @@ async function checkCode(row: SigninRow, code: string): Promise<'email' | 'membe
   const emailMatch = safeEqual(row.code, code);
   // Self-hosted only: the one-time code the administrator made for the account of this address
   // (lib/member-signin-code.ts). Both lookups run whether or not the address has an account.
-  const memberMatch = !emailMatch && isSelfHosted && (await memberCodeOfAddress(row.email, code));
+  const memberMatch = !emailMatch && isOneCompany && (await memberCodeOfAddress(row.email, code));
   const match = emailMatch || memberMatch;
   const via = emailMatch ? 'email' as const : 'member' as const;
   if (match && row.code_verified_at !== null) return via; // verified before: the retry costs nothing

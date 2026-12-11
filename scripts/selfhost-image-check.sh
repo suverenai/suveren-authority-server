@@ -72,10 +72,9 @@ step "signing key file (test key, generated here)"
 openssl rand -hex 32 > "$WORK/signing_key"
 chmod 0444 "$WORK/signing_key"   # the image runs as uid 1001; this key signs nothing real
 
-step "start the Authority Server (self-hosted edition)"
+step "start the Authority Server (one company, the default)"
 docker run -d --name "$AS" --network "$NET" \
   -v "$WORK/signing_key:/run/secrets/signing_key:ro" \
-  -e SUVEREN_EDITION=self-hosted \
   -e SUVEREN_PUBLIC_URL="$PUBLIC_URL" \
   -e SUVEREN_ISSUER_NAME="Selfhost CI Company" \
   -e SUVEREN_TRUSTED_PROXY=none \
@@ -177,7 +176,6 @@ grep -q "phone app not served (SUVEREN_APP_ORIGIN is not set)" "$WORK/as.log" ||
 HAS_TAG="$(docker run --rm --entrypoint grep "$IMAGE" -c 'name="suveren-as-url"' /app/approve-dist/index.html || true)"
 docker run -d --name "$APPC" --network "$NET" \
   -v "$WORK/signing_key:/run/secrets/signing_key:ro" \
-  -e SUVEREN_EDITION=self-hosted \
   -e SUVEREN_PUBLIC_URL="$PUBLIC_URL" \
   -e SUVEREN_APP_ORIGIN="$APP_ORIGIN" \
   -e SUVEREN_ISSUER_NAME="Selfhost CI Company" \
@@ -313,7 +311,7 @@ echo "ok: starts again once the database matches the image"
 
 step "check: the server refuses to start without the required settings (SUVEREN_ALLOW_EPHEMERAL does not stand in for a key)"
 docker run -d --name "$AS-bad" --network "$NET" \
-  -e SUVEREN_EDITION=self-hosted -e SUVEREN_DB_URL="postgres://postgres:$DBPASS@$DB:5432/$DBNAME" -e SUVEREN_DB_TLS=off \
+  -e SUVEREN_DB_URL="postgres://postgres:$DBPASS@$DB:5432/$DBNAME" -e SUVEREN_DB_TLS=off \
   -e SUVEREN_ALLOW_EPHEMERAL=1 "$IMAGE" >/dev/null
 for i in $(seq 1 30); do
   [ "$(docker inspect -f '{{.State.Running}}' "$AS-bad")" = false ] && break

@@ -21,15 +21,15 @@ export function NavView({
   hasSession,
   firstName,
   brand,
-  isSelfHosted = false,
+  companySite = false,
 }: {
   lang?: Lang;
   context?: 'public' | 'dashboard';
   hasSession: boolean;
   firstName: string | null;
   brand: string;
-  /** Self-hosted edition (only the share popup's brand line changes). Default false = hosted, unchanged. */
-  isSelfHosted?: boolean;
+  /** A company's server, not Suveren's product site (only the share popup's brand line changes). Default false = the product site, unchanged. */
+  companySite?: boolean;
 }) {
   const signOutLabel = firstName ? `Sign out (${firstName})` : 'Sign out';
   const homeHref = lang === 'de' ? '/de' : '/';
@@ -68,7 +68,7 @@ export function NavView({
       </div>
 
       {/* The prop is passed only when true, so the hosted page (including the props React sends to the browser) stays byte-identical. */}
-      <ShareButton {...(isSelfHosted ? { isSelfHosted: true } : {})} />
+      <ShareButton {...(companySite ? { companySite: true } : {})} />
 
       <MobileMenu>
         {hasSession && (

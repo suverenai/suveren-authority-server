@@ -45,7 +45,7 @@ async function edition(selfHosted: boolean, url: string) {
     process.env.SUVEREN_EDITION = 'self-hosted';
     process.env.SUVEREN_ISSUER_NAME = 'Acme GmbH';
   } else {
-    delete process.env.SUVEREN_EDITION;
+    process.env.SUVEREN_EDITION = 'master'; // the suite default (src/test/hosted-defaults.ts)
     delete process.env.SUVEREN_ISSUER_NAME;
   }
   delete process.env.ADMIN_USER_IDS;

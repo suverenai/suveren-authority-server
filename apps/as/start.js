@@ -4,10 +4,11 @@
  * server when SUVEREN_APP_ORIGIN is set (device keys on), then hands over to Next's standalone server.
  * If either server stops, the process exits non-zero so the container restarts.
  *
- * Self-hosted edition (SUVEREN_EDITION=self-hosted): before any server listens it checks the configuration,
- * refuses a database that is ahead of this image (a migration this image does not know), and applies pending
- * migrations (dist-runtime/boot.js, built from src/selfhost by scripts/build-runtime.mjs). Once the servers
- * listen it starts the in-process scheduler (the hosted edition has no cron; see src/selfhost/scheduler.ts).
+ * For every server it starts, whatever its settings: before any server listens it checks the configuration,
+ * refuses a database that is ahead of this image (a migration this image does not know) or that does not match the
+ * company mode (lib/company-mode-guard.ts), and applies pending migrations (dist-runtime/boot.js, built from
+ * src/selfhost by scripts/build-runtime.mjs). Once the servers listen it starts the in-process scheduler (a Vercel
+ * deployment never runs this file and has no such scheduler; see src/selfhost/scheduler.ts).
  */
 const path = require('node:path');
 
@@ -15,8 +16,6 @@ function fatal(msg) {
   console.error(`[suveren] ${msg}`);
   process.exit(1);
 }
-
-const selfHosted = process.env.SUVEREN_EDITION === 'self-hosted';
 
 function startServers() {
   if (process.env.SUVEREN_APP_ORIGIN) {
@@ -47,14 +46,12 @@ function startServers() {
   require('./server.js');
 }
 
-if (!selfHosted) {
-  startServers();
-} else {
+{
   let runtime;
   try {
     runtime = require('./dist-runtime/boot.js');
   } catch (e) {
-    fatal(`the self-hosted runtime is missing from this image (dist-runtime/boot.js): ${e && e.message ? e.message : e}`);
+    fatal(`the start-up runtime is missing from this image (dist-runtime/boot.js): ${e && e.message ? e.message : e}`);
   }
   runtime.migrateAtStart().then(
     (r) => {

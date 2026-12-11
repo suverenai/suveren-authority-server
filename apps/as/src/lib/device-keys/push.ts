@@ -23,7 +23,7 @@
  */
 import { sql } from 'kysely';
 import { getDb } from '../db';
-import { ISSUER_NAME, isSelfHosted, vapidSubjectProblem } from '../config';
+import { vapidSubject, vapidSubjectProblem } from '../config';
 import { deviceKeysEnabled } from './flag';
 import { refuse } from './errors';
 import { pushFetch } from './push-dispatch';
@@ -199,13 +199,11 @@ function hostOf(endpoint: string): string {
 }
 
 function subject(): string {
-  // Self-hosted: ISSUER_NAME is a company name, not an address, so there is no fallback; start-up checks this.
-  if (isSelfHosted) {
-    const why = vapidSubjectProblem(process.env.SUVEREN_VAPID_SUBJECT);
-    if (why) throw new Error(`[AS] ${why}`);
-    return process.env.SUVEREN_VAPID_SUBJECT!.trim();
-  }
-  return process.env.SUVEREN_VAPID_SUBJECT?.trim() || `https://${ISSUER_NAME}`;
+  // No fallback: the issuer name is a name, not an address. Start-up checks this (validateConfig).
+  const v = vapidSubject();
+  const why = vapidSubjectProblem(v);
+  if (why) throw new Error(`[AS] ${why}`);
+  return v!;
 }
 
 /** How much of a refusal's body is read, at most. */

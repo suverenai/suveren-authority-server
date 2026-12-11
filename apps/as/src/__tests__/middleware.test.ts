@@ -1,11 +1,9 @@
 /**
- * middleware.ts — dashboard auth guard (unchanged) + self-hosted noindex
- * (new). The noindex header deliberately lives here, not in
+ * middleware.ts — dashboard auth guard (unchanged) + noindex unless
+ * SUVEREN_SEARCH_INDEXING=on. The noindex header deliberately lives here, not in
  * next.config.mjs's headers(): middleware runs per-request and reads
- * process.env then, so SUVEREN_EDITION works as a pure runtime setting
- * (`docker run -e SUVEREN_EDITION=self-hosted` against an image built
- * without it set) — confirmed by an actual build+run, see the commit this
- * test ships with.
+ * process.env then, so the setting works as a pure runtime setting
+ * (`docker run -e ...` against an image built without it set).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NextRequest } from 'next/server';
@@ -26,14 +24,14 @@ describe('middleware.ts', () => {
   });
 
   it('does not add the header on master (SUVEREN_EDITION unset)', async () => {
-    vi.stubEnv('SUVEREN_EDITION', '');
+    vi.stubEnv('SUVEREN_EDITION', 'master');
     const { middleware } = await import('../middleware');
     const res = middleware(new NextRequest('http://localhost/login'));
     expect(res.headers.get('x-robots-tag')).toBeNull();
   });
 
   it('this is a runtime check, not build-time: reading process.env again reflects a changed value', async () => {
-    vi.stubEnv('SUVEREN_EDITION', '');
+    vi.stubEnv('SUVEREN_EDITION', 'master');
     const { middleware } = await import('../middleware');
     expect(middleware(new NextRequest('http://localhost/login')).headers.get('x-robots-tag')).toBeNull();
 
@@ -57,8 +55,28 @@ describe('middleware.ts', () => {
     expect(res.status).not.toBe(307);
   });
 
-  it('self-hosted: API answers are no-store (a shared cache must not serve one origin\'s answer to another)', async () => {
+  for (const multi of ['on', 'off']) {
+    it(`SUVEREN_SEARCH_INDEXING by name, SUVEREN_MULTI_COMPANY=${multi}: off (and unset) sends noindex, on does not`, async () => {
+      vi.stubEnv('SUVEREN_EDITION', '');
+      vi.stubEnv('SUVEREN_MULTI_COMPANY', multi);
+      const { middleware } = await import('../middleware');
+      for (const [v, want] of [['', 'noindex'], ['off', 'noindex'], ['on', null]] as const) {
+        vi.stubEnv('SUVEREN_SEARCH_INDEXING', v);
+        expect(middleware(new NextRequest('http://localhost/login')).headers.get('x-robots-tag')).toBe(want);
+      }
+    });
+  }
+
+  it('SUVEREN_SEARCH_INDEXING=off wins over the deprecated SUVEREN_EDITION=master', async () => {
+    vi.stubEnv('SUVEREN_EDITION', 'master');
+    vi.stubEnv('SUVEREN_SEARCH_INDEXING', 'off');
+    const { middleware } = await import('../middleware');
+    expect(middleware(new NextRequest('http://localhost/login')).headers.get('x-robots-tag')).toBe('noindex');
+  });
+
+  it('with SUVEREN_PUBLIC_URL: API answers are no-store (a shared cache must not serve one origin\'s answer to another)', async () => {
     vi.stubEnv('SUVEREN_EDITION', 'self-hosted');
+    vi.stubEnv('SUVEREN_PUBLIC_URL', 'https://as.example.com');
     const { middleware } = await import('../middleware');
     const res = middleware(new NextRequest('http://localhost/api/as/pubkey', { headers: { origin: 'https://evil.example' } }));
     expect(res.headers.get('cache-control')).toBe('no-store');
@@ -70,8 +88,9 @@ describe('middleware.ts', () => {
     expect(middleware(new NextRequest('http://localhost/login')).headers.get('cache-control')).toBeNull();
   });
 
-  it('hosted: API answers are unchanged (no Cache-Control from the middleware)', async () => {
-    vi.stubEnv('SUVEREN_EDITION', '');
+  it('without SUVEREN_PUBLIC_URL (address fixed at build, as on Vercel): API answers are unchanged (no Cache-Control from the middleware)', async () => {
+    vi.stubEnv('SUVEREN_EDITION', 'master');
+    vi.stubEnv('SUVEREN_PUBLIC_URL', '');
     const { middleware } = await import('../middleware');
     const res = middleware(new NextRequest('http://localhost/api/as/pubkey'));
     expect(res.headers.get('cache-control')).toBeNull();

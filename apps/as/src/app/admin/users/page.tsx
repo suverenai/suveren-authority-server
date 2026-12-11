@@ -7,7 +7,7 @@ import { ADMIN_UI, ADMIN_PASSKEY, ADMIN_KEY_UI } from '@/lib/member-texts';
 import { usersWithSignInPasskey } from '@/lib/admin-passkey';
 import { cookies } from 'next/headers';
 import { validateSession } from '@/lib/session';
-import { isSelfHosted } from '@/lib/config';
+import { isOneCompany } from '@/lib/config';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
 import { openMemberSigninCodes } from '@/lib/member-signin-code';
 
@@ -18,11 +18,11 @@ export default async function AdminUsersPage() {
 
   // ADMIN_USER_IDS; self-hosted also the administrators granted in the database (lib/server-admins.ts).
   const admins = await adminSources();
-  const events = isSelfHosted ? await recentAdminEvents() : [];
+  const events = isOneCompany ? await recentAdminEvents() : [];
   const users = await getAllUsers();
   const sorted = users.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
   // Self-hosted: add a person; with Connect on, the one-time sign-in code. suveren.ai renders neither.
-  const codes = isSelfHosted && deviceKeysEnabled() ? await openMemberSigninCodes() : null;
+  const codes = isOneCompany && deviceKeysEnabled() ? await openMemberSigninCodes() : null;
   // Break-glass: "Remove passkeys" on another administrator who has one (the admin layout already let only a passkey
   // session of an administrator in).
   const withPasskey = await usersWithSignInPasskey();
@@ -36,7 +36,7 @@ export default async function AdminUsersPage() {
         <p>{users.length} registered</p>
       </div>
 
-      {isSelfHosted && <AddMemberForm />}
+      {isOneCompany && <AddMemberForm />}
 
       <div className="card">
         <div className="table-wrap">
@@ -58,7 +58,7 @@ export default async function AdminUsersPage() {
                     {u.name}
                     {isAdminIn(admins, u.id) && (
                       <span className="badge" style={{ marginLeft: '0.5rem', fontSize: '0.65rem' }}>
-                        {isSelfHosted && admins.env.has(u.id) ? ADMIN_UI.badgeSetting : 'admin'}
+                        {isOneCompany && admins.env.has(u.id) ? ADMIN_UI.badgeSetting : 'admin'}
                       </span>
                     )}
                   </td>
@@ -84,7 +84,7 @@ export default async function AdminUsersPage() {
                     <div style={{ display: 'flex', gap: '0.375rem', flexWrap: 'wrap' }}>
                       <SendLoginButton userId={u.id} email={u.email} />
                       {codes && <SigninCodeControl userId={u.id} openUntil={codes.get(u.id)?.expiresAt} />}
-                      {isSelfHosted && (
+                      {isOneCompany && (
                         <AdminRoleControl userId={u.id} name={u.name} granted={admins.db.has(u.id)} viaSetting={admins.env.has(u.id)} />
                       )}
                       {isAdminIn(admins, u.id) && u.id !== me && withPasskey.has(u.id) && (
@@ -106,7 +106,7 @@ export default async function AdminUsersPage() {
         </div>
       </div>
 
-      {isSelfHosted && (
+      {isOneCompany && (
         <div className="card" style={{ marginTop: '1rem' }}>
           <p style={{ fontWeight: 600, marginBottom: '0.5rem' }}>{ADMIN_UI.logTitle}</p>
           {events.length === 0 ? (

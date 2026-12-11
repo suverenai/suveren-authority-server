@@ -24,7 +24,7 @@ describe('share popup brand line', () => {
 
   it('self-hosted: "Suveren"', async () => {
     const { ShareButton } = await import('../shared/components/ShareButton');
-    const html = renderToStaticMarkup(createElement(ShareButton, { isSelfHosted: true }));
+    const html = renderToStaticMarkup(createElement(ShareButton, { companySite: true }));
     expect(html).toContain('<div class="share-brand">Suveren</div>');
     expect(html).not.toContain('Suveren.ai');
   });

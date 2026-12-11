@@ -5,7 +5,7 @@ import { getGroup, getGroupMember, memberStatus, disableMember } from '@/lib/gro
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
 import { memberIsListed } from '@/lib/device-keys/team-trust';
 import { applyMemberSideEffects } from '@/lib/member-side-effects';
-import { isSelfHosted } from '@/lib/config';
+import { isOneCompany } from '@/lib/config';
 import { TEAM_ONLY, TEAM_ONLY_TEXT } from '@/lib/company-team';
 
 /**
@@ -40,7 +40,7 @@ export async function POST(
 
     // Self-hosted: accounts are team only — leaving would leave the account with no workspace; the administrator
     // removes the account instead.
-    if (isSelfHosted) {
+    if (isOneCompany) {
       return NextResponse.json({ error: TEAM_ONLY_TEXT.leave, code: TEAM_ONLY }, { status: 403 });
     }
 

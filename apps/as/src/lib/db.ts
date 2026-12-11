@@ -33,22 +33,8 @@ export interface Database {
   schema_migrations: { version: string; applied_at: Date };
 }
 
-function isLocalHost(hostname: string): boolean {
-  // host.docker.internal is Docker Desktop's DNS alias for "the machine this
-  // container is running on" — the same trust boundary as localhost, just
-  // from inside a container reaching a service on its host (e.g. a local
-  // Postgres for testing the image). Not a real production hostname.
-  // Hosted only: self-hosted uses isLoopbackOrSocket below.
-  return (
-    hostname === 'localhost' ||
-    hostname === '127.0.0.1' ||
-    hostname === '::1' ||
-    hostname === 'host.docker.internal'
-  );
-}
-
 /**
- * Self-hosted: the only connections that run without TLS under `verify` are
+ * The only connections that run without TLS under `verify` are
  * the ones that never leave this machine (or container): a loopback address
  * or a Unix socket. Postgres refuses TLS on a Unix socket, so asking for it
  * there could never work. host.docker.internal is NOT on this list: it is
@@ -128,17 +114,12 @@ export function validateDbTlsSettings(): void {
 export function buildPoolConfig(connectionString: string): PoolConfig {
   const url = new URL(connectionString);
   const { mode, caFile } = dbTlsSettings();
-  const selfHosted = process.env.SUVEREN_EDITION === 'self-hosted';
-  // Hosted keeps its rule unchanged. Self-hosted: `verify` means TLS for everything but loopback / a socket.
-  const local = selfHosted ? isLoopbackOrSocket(url) : isLocalHost(url.hostname);
-  url.searchParams.delete('sslmode');
-  // pg lets URL parameters override the `ssl` object below, so a self-hosted operator's `ssl=...`,
+  // `verify` means TLS for everything but loopback / a socket (the same rule for every server).
+  const local = isLoopbackOrSocket(url);
+  // pg lets URL parameters override the `ssl` object below, so an operator's `sslmode=...`, `ssl=...`,
   // `sslrootcert=...` etc. would silently replace the TLS rules this function sets (SUVEREN_DB_TLS /
-  // SUVEREN_DB_CA_FILE are the only way to choose them). Hosted keeps exactly its old behaviour:
-  // only `sslmode` is removed (production's URL is ours, and `channel_binding` is never touched).
-  if (selfHosted) {
-    for (const p of ['ssl', 'sslrootcert', 'sslcert', 'sslkey', 'sslnegotiation']) url.searchParams.delete(p);
-  }
+  // SUVEREN_DB_CA_FILE are the only way to choose them). `channel_binding` is never touched.
+  for (const p of ['sslmode', 'ssl', 'sslrootcert', 'sslcert', 'sslkey', 'sslnegotiation']) url.searchParams.delete(p);
   let ssl: PoolConfig['ssl'];
   if (mode === 'off') {
     ssl = undefined;

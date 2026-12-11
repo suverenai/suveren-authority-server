@@ -1,13 +1,14 @@
 /**
  * Self-hosted texts that named suveren.ai (approved 2026-12-10), and the install commands on /get-started.
  *
- * Every self-hosted case has a hosted twin that pins the old output exactly: the hosted edition
- * (SUVEREN_EDITION unset, suveren.ai) must not change by one byte.
+ * Every company-server case has a twin with suveren.ai's settings by name (src/test/modes.ts) that pins the old
+ * output exactly: suveren.ai must not change by one byte.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { SUVEREN_AI_SETTINGS, companySettings } from '../test/modes';
 
 // The get-started page reads its session cookie through next/headers, which only works inside a request.
 // This stand-in hands it the token a test puts here; the session and the user behind it are real rows.
@@ -22,16 +23,13 @@ vi.mock('next/headers', () => ({
 
 const PUBLIC_URL = 'https://as.acme.example';
 
+/** suveren.ai's settings by name (src/test/modes.ts). */
 function hosted() {
-  vi.stubEnv('SUVEREN_EDITION', '');
-  vi.stubEnv('SUVEREN_PUBLIC_URL', '');
-  vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
-  vi.stubEnv('SUVEREN_ISSUER_NAME', '');
+  for (const [k, v] of Object.entries(SUVEREN_AI_SETTINGS)) vi.stubEnv(k, v);
 }
+/** A company's server: the defaults. */
 function selfHosted() {
-  vi.stubEnv('SUVEREN_EDITION', 'self-hosted');
-  vi.stubEnv('SUVEREN_PUBLIC_URL', PUBLIC_URL);
-  vi.stubEnv('SUVEREN_ISSUER_NAME', 'Acme GmbH');
+  for (const [k, v] of Object.entries(companySettings(PUBLIC_URL, 'Acme GmbH'))) vi.stubEnv(k, v);
 }
 
 /** Every element in a tree that a server component returned (props.children followed, nothing rendered). */
@@ -92,7 +90,8 @@ describe('install commands', () => {
     const { GetStartedFlow } = await import('../app/get-started/GetStartedFlow');
     const props = propsOf(await Page({ searchParams: {} }), GetStartedFlow);
     expect('asUrl' in props).toBe(false);
-    expect(props.isSelfHosted).toBe(false);
+    expect('oneCompany' in props).toBe(false);
+    expect('companySite' in props).toBe(false);
   });
 
   it('self-hosted: the get-started page passes SUVEREN_PUBLIC_URL to the commands', async () => {
@@ -121,7 +120,7 @@ describe('get-started: link to Suveren\'s IT page', () => {
 
   it('self-hosted: no link to suveren.ai/it', async () => {
     const { GetStartedFlow } = await import('../app/get-started/GetStartedFlow');
-    const html = renderToStaticMarkup(createElement(GetStartedFlow, { ...base, isSelfHosted: true, asUrl: PUBLIC_URL }));
+    const html = renderToStaticMarkup(createElement(GetStartedFlow, { ...base, oneCompany: true, companySite: true, asUrl: PUBLIC_URL }));
     expect(html).not.toContain('suveren.ai/it');
     expect(html).not.toContain('What the Gateway is and what it does');
   });
@@ -141,7 +140,7 @@ describe('passkey page intro', () => {
 
   it('self-hosted: "this dashboard"', async () => {
     const { PasskeyRegister } = await import('../app/dashboard/passkeys/PasskeyRegister');
-    const html = renderToStaticMarkup(createElement(PasskeyRegister, { isSelfHosted: true }));
+    const html = renderToStaticMarkup(createElement(PasskeyRegister, { companySite: true }));
     expect(html).toContain(`<p class="text-secondary text-sm mb-2">${SELF_HOSTED_INTRO}</p>`);
     expect(html).not.toContain('suveren.ai');
   });
@@ -159,7 +158,7 @@ describe('passkey page intro', () => {
     vi.stubEnv('SUVEREN_DEVICE_KEYS', 'on');
     const { default: Page } = await import('../app/dashboard/passkeys/page');
     const { PasskeyRegister } = await import('../app/dashboard/passkeys/PasskeyRegister');
-    expect(propsOf(await Page(), PasskeyRegister)).toEqual({ isSelfHosted: true });
+    expect(propsOf(await Page(), PasskeyRegister)).toEqual({ companySite: true });
   });
 });
 
@@ -209,7 +208,7 @@ describe('nav: share button edition', () => {
   it('self-hosted: the share button is told its edition', async () => {
     const { NavView } = await import('../shared/components/NavView');
     const { ShareButton } = await import('../shared/components/ShareButton');
-    expect(propsOf(NavView({ ...base, isSelfHosted: true }), ShareButton)).toEqual({ isSelfHosted: true });
+    expect(propsOf(NavView({ ...base, companySite: true }), ShareButton)).toEqual({ companySite: true });
   });
 });
 
@@ -269,10 +268,19 @@ describe('Brevo sender name', () => {
     vi.stubEnv('BREVO_SENDER_EMAIL', 'noreply@acme.example');
   });
 
-  it('hosted twin: "Suveren" by default', async () => {
+  it('suveren.ai twin: "Suveren", which its settings name (BREVO_SENDER_NAME)', async () => {
     hosted();
-    delete process.env.BREVO_SENDER_NAME;
     expect((await brevoSender()).name).toBe('Suveren');
+  });
+
+  it('without BREVO_SENDER_NAME the sender is the issuer name, in both company modes', async () => {
+    for (const multi of ['on', '']) {
+      vi.resetModules();
+      selfHosted();
+      vi.stubEnv('SUVEREN_MULTI_COMPANY', multi);
+      delete process.env.BREVO_SENDER_NAME;
+      expect((await brevoSender()).name).toBe('Acme GmbH');
+    }
   });
 
   it('hosted twin: an explicit BREVO_SENDER_NAME wins', async () => {

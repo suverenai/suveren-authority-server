@@ -53,5 +53,29 @@ export async function register() {
       console.error((err as Error).message);
       process.exit(1);
     }
+    await checkCompanyMode();
+  }
+}
+
+/**
+ * The fail-safe for the one-company default (lib/company-mode-guard.ts): a one-company server on a database with
+ * Personal workspaces exits, like a configuration error. Skipped without a database setting and during a build.
+ * A database that cannot be reached here is logged and left to the requests, which fail on it visibly anyway:
+ * this check is about a missing setting, not about an outage.
+ */
+async function checkCompanyMode(): Promise<void> {
+  if (!process.env.SUVEREN_DB_URL || process.env.NEXT_PHASE === 'phase-production-build') return;
+  const { assertCompanyModeMatchesData, CompanyModeMismatchError } = await import('./lib/company-mode-guard');
+  const { getDb } = await import('./lib/db');
+  try {
+    await assertCompanyModeMatchesData(getDb());
+  } catch (err) {
+    const msg = (err as Error).message;
+    if (err instanceof CompanyModeMismatchError) {
+      console.error(msg);
+      process.exit(1);
+      return;
+    }
+    console.error(`[AS] Could not check the company mode against the database at start: ${msg}`);
   }
 }

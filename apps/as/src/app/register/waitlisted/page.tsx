@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 import { redirect } from 'next/navigation';
 import { Nav } from '@/components/Nav';
-import { isSelfHosted } from '@/lib/config';
+import { isOneCompany } from '@/lib/config';
 
 /**
  * Post-email-confirmation page: the demo booking step.
@@ -33,7 +33,7 @@ export default function WaitlistedPage({
 }: {
   searchParams: { name?: string; email?: string; flow?: string; phone?: string };
 }) {
-  if (isSelfHosted) {
+  if (isOneCompany) {
     redirect('/login');
   }
 

@@ -153,8 +153,8 @@ async function cli() {
   }
 
   const { getUserByEmail, registerUser, generateApiKey } = await import('../src/lib/users');
-  const { isSelfHosted } = await import('../src/lib/config');
-  const teamDeps = isSelfHosted ? await import('../src/lib/company-team') : null;
+  const { isOneCompany } = await import('../src/lib/config');
+  const teamDeps = isOneCompany ? await import('../src/lib/company-team') : null;
   const result = await createAdmin(name, email, {
     getUserByEmail, registerUser, generateApiKey,
     ...(teamDeps ? { placeAccount: (id: string) => teamDeps.joinCompanyTeam(id), hasAnyWorkspace: (id: string) => teamDeps.hasAnyWorkspace(id) } : {}),

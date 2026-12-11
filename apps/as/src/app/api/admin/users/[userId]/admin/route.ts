@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
-import { isSelfHosted } from '@/lib/config';
+import { isOneCompany } from '@/lib/config';
 import { grantServerAdmin, removeServerAdmin, type AdminChangeRefusal } from '@/lib/server-admins';
 import { adminInPerson, adminJson } from '@/lib/admin-in-person';
 import { ADMIN_UI, MEMBER_API } from '@/lib/member-texts';
@@ -24,7 +24,7 @@ function refusal(r: AdminChangeRefusal): NextResponse {
 }
 
 export async function POST(request: NextRequest, { params }: { params: { userId: string } }) {
-  if (!isSelfHosted) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!isOneCompany) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   await ensureInit();
   const admin = await adminInPerson(request);
   if (admin instanceof NextResponse) return admin;
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest, { params }: { params: { userId:
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: { userId: string } }) {
-  if (!isSelfHosted) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!isOneCompany) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   await ensureInit();
   const admin = await adminInPerson(request);
   if (admin instanceof NextResponse) return admin;

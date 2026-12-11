@@ -9,7 +9,7 @@ Only the maintainers can see the report.
 
 ## What to include
 
-- Which edition: hosted (suveren.ai) or self-hosted, and the version.
+- The version.
   A running server shows its version at `/api/health`.
 - What an attacker can do, and what they need first (an account, a team role, network access).
 - Steps to reproduce, or a proof of concept.
@@ -27,7 +27,6 @@ We agree the publication date with you. With your consent, we name you in the re
 ## Supported versions
 
 Security fixes go into the current release and the one before it.
-The hosted edition at suveren.ai always runs the current release.
 
 Versions are numbered 0.MINOR.PATCH. Each release raises MINOR; a fix to a release raises PATCH.
 For example: when 0.3.x is current, 0.2.x is the previous release.

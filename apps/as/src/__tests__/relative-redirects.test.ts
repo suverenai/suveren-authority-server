@@ -106,7 +106,7 @@ describe('the dashboard guard through Next\'s middleware wrapper', () => {
 describe('the dashboard guard in the self-hosted edition', () => {
   const saved = { edition: process.env.SUVEREN_EDITION, pub: process.env.SUVEREN_PUBLIC_URL };
   const restore = () => {
-    if (saved.edition === undefined) delete process.env.SUVEREN_EDITION; else process.env.SUVEREN_EDITION = saved.edition;
+    process.env.SUVEREN_EDITION = saved.edition ?? 'master'; // the suite default (src/test/hosted-defaults.ts)
     if (saved.pub === undefined) delete process.env.SUVEREN_PUBLIC_URL; else process.env.SUVEREN_PUBLIC_URL = saved.pub;
   };
   // What the standalone server builds: the listen address, whatever Host the browser sent.
@@ -139,21 +139,30 @@ describe('the dashboard guard in the self-hosted edition', () => {
       expect(location(r!)).toBe('http://localhost:19100/login');
     } finally { restore(); }
   });
-  it('without a valid public address it fails (a 500), never points at the listen address', async () => {
+  it('a SUVEREN_PUBLIC_URL that is not an address fails (a 500), never points at the listen address', async () => {
     process.env.SUVEREN_EDITION = 'self-hosted';
-    delete process.env.SUVEREN_PUBLIC_URL;
+    process.env.SUVEREN_PUBLIC_URL = 'not an address';
     try {
       expect(() => middleware(asStandalone('/dashboard'))).toThrow(/SUVEREN_PUBLIC_URL/);
     } finally { restore(); }
   });
-  it('hosted twin: the same requests give exactly the old Location (SUVEREN_PUBLIC_URL is ignored)', async () => {
-    delete process.env.SUVEREN_EDITION;
+  it('several companies: SUVEREN_PUBLIC_URL decides the same way (it is not about the number of companies)', async () => {
+    process.env.SUVEREN_EDITION = 'master';
     process.env.SUVEREN_PUBLIC_URL = 'https://as.company.example';
     try {
+      expect(location((await middleware(asStandalone('/dashboard')))!)).toBe('https://as.company.example/login');
+    } finally { restore(); }
+  });
+  it('twin without SUVEREN_PUBLIC_URL (an address fixed at build, as on Vercel): exactly the old Location', async () => {
+    for (const edition of ['master', 'self-hosted']) {
+      process.env.SUVEREN_EDITION = edition;
+      delete process.env.SUVEREN_PUBLIC_URL;
+      try {
       expect(location((await middleware(behindProxy('/dashboard')))!)).toBe('https://as.example.test:8443/login');
       expect(location((await middleware(new NextRequest('https://suveren.ai/dashboard/mandates')))!)).toBe('https://suveren.ai/login');
       expect(location((await middleware(new NextRequest('http://localhost:4100/dashboard')))!)).toBe('http://localhost:4100/login');
       expect(location((await middleware(asStandalone('/dashboard')))!)).toBe('https://0.0.0.0:3000/login');
-    } finally { restore(); }
+      } finally { restore(); }
+    }
   });
 });

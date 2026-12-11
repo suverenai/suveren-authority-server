@@ -93,7 +93,7 @@ strings or settings.
 - `version` — the released version (`apps/as/package.json`; each release is tagged `vX.Y.Z`).
 - `checks.store` — a live `SELECT 1` against Postgres. `checks.signingKey` — the signing key loads.
   `checks.config` — the start-up configuration check passes.
-- Self-hosted edition (`SUVEREN_EDITION=self-hosted`) only: `migrations: { applied, expected }`, the migrations
+- Only on a server started by the image's `start.js` (it applies the migrations at start): `migrations: { applied, expected }`, the migrations
   recorded in the database and the number this image ships. Healthy only when the two are equal. `null` when the
   database cannot be read.
 - Self-hosted image only: `approve_app: { ref, sha }`, the gateway source the bundled phone app was built from.
@@ -630,7 +630,7 @@ Needs `SUVEREN_DASHBOARD_ORIGIN` (else `503 DASHBOARD_ORIGIN_NOT_CONFIGURED`).
 |---|---|
 | `POST /api/auth/session` | `X-API-Key` → `hap-session` cookie and `{ user: { id, name, email, did }, sessionExpiresAt }`. A caller that sends `X-Suveren-Gateway-Version` gets a 30-day session, a browser 24 hours. A retired key: `401 API_KEY_RETIRED`. |
 | `POST /api/auth/logout` | ends the session, redirects to `/` |
-| `POST /api/auth/register` | create an account (hosted edition; `404` when registration is off, always on the self-hosted edition) |
+| `POST /api/auth/register` | create an account (several companies, `SUVEREN_MULTI_COMPANY=on`; `404` when registration is off, always on a one-company server) |
 | `POST /api/auth/generate-key` | the first API key for a signed-in account → `{ apiKey }`; one exists already `409`; `410` while `SUVEREN_API_KEY_RETIRE=on` |
 | `POST /api/auth/renew-key` | `410`: key rotation is not offered |
 | `GET /api/auth/welcome`, `GET /api/auth/verify-email` | email links; open a session and redirect |
