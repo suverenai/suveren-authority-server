@@ -12,7 +12,7 @@
  * src/selfhost/boot.ts migrateAtStart() (the image, after migrations).
  */
 import { sql } from 'kysely';
-import type { Executor } from './db';
+import { getDb, type Executor } from './db';
 import { multiCompanyNow } from './settings';
 
 export const MULTI_COMPANY_DATA_MESSAGE = (n: number): string =>
@@ -36,4 +36,24 @@ export async function assertCompanyModeMatchesData(db: Executor): Promise<void> 
     throw err;
   }
   if (n > 0) throw new CompanyModeMismatchError(MULTI_COMPANY_DATA_MESSAGE(n));
+}
+
+/**
+ * At process start (src/instrumentation.ts register()): a mismatch exits like a configuration error. Skipped without
+ * a database setting and during a build. A database that cannot be reached here is logged and left to the requests,
+ * which fail on it visibly anyway: this check is about a missing setting, not about an outage.
+ */
+export async function checkCompanyModeAtStart(): Promise<void> {
+  if (!process.env.SUVEREN_DB_URL || process.env.NEXT_PHASE === 'phase-production-build') return;
+  try {
+    await assertCompanyModeMatchesData(getDb());
+  } catch (err) {
+    const msg = (err as Error).message;
+    if (err instanceof CompanyModeMismatchError) {
+      console.error(msg);
+      process.exit(1);
+      return;
+    }
+    console.error(`[AS] Could not check the company mode against the database at start: ${msg}`);
+  }
 }

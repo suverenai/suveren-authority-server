@@ -39,10 +39,11 @@
  * Vercel/serverless: the hook runs once per cold start of a new function
  * instance, in-process, before that instance serves its first request — an
  * exit here kills only that instance's cold start, which the platform
- * retries/reports on same as any other boot failure. It has no way to run
- * unless SP_PRIVATE_KEY/SUVEREN_SIGNING_KEY_FILE or SUVEREN_DB_URL are
- * actually missing in production, which suveren.ai's deployment has set
- * today — so this cannot fire there.
+ * retries/reports on same as any other boot failure. It fires there when a
+ * required setting is missing (lib/config.ts validateConfig) or when the
+ * company mode does not match the database (lib/company-mode-guard.ts): a
+ * deployment without its settings fails visibly instead of changing how it
+ * behaves.
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
@@ -53,29 +54,8 @@ export async function register() {
       console.error((err as Error).message);
       process.exit(1);
     }
-    await checkCompanyMode();
-  }
-}
-
-/**
- * The fail-safe for the one-company default (lib/company-mode-guard.ts): a one-company server on a database with
- * Personal workspaces exits, like a configuration error. Skipped without a database setting and during a build.
- * A database that cannot be reached here is logged and left to the requests, which fail on it visibly anyway:
- * this check is about a missing setting, not about an outage.
- */
-async function checkCompanyMode(): Promise<void> {
-  if (!process.env.SUVEREN_DB_URL || process.env.NEXT_PHASE === 'phase-production-build') return;
-  const { assertCompanyModeMatchesData, CompanyModeMismatchError } = await import('./lib/company-mode-guard');
-  const { getDb } = await import('./lib/db');
-  try {
-    await assertCompanyModeMatchesData(getDb());
-  } catch (err) {
-    const msg = (err as Error).message;
-    if (err instanceof CompanyModeMismatchError) {
-      console.error(msg);
-      process.exit(1);
-      return;
-    }
-    console.error(`[AS] Could not check the company mode against the database at start: ${msg}`);
+    // Imported only here: this file is also compiled for the Edge runtime, which has no database driver.
+    const { checkCompanyModeAtStart } = await import('./lib/company-mode-guard');
+    await checkCompanyModeAtStart();
   }
 }
