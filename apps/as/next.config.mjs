@@ -87,11 +87,11 @@ const nextConfig = {
   async headers() {
     // Self-hosted noindex lives in src/middleware.ts, not here — next.config
     // is evaluated once at build/dev-startup time (see WEB_ORIGIN's comment
-    // above), so a header conditioned on SUVEREN_EDITION here would only take
+    // above), so a header conditioned on a setting here would only take
     // effect if that var was set at BUILD time, silently missing it for the
     // normal self-host flow of "one image, configure at `docker run`" (item
     // 9's Dockerfile). Confirmed by actually building without it and running
-    // with -e SUVEREN_EDITION=self-hosted: the header was absent.
+    // with the setting given at `docker run`: the header was absent.
     return [
       {
         // Allow cross-origin requests from agent/deploy demos

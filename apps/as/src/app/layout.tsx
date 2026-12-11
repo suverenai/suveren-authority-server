@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { unstable_noStore as noStore } from 'next/cache';
 import { Footer } from '@/shared/components/Footer';
-import { SITE_URL } from '@/shared/config';
-import { isSelfHosted } from '@/lib/config';
+import { SITE_URL, SITE_URL_CONFIGURED } from '@/shared/config';
+import { isProductSite } from '@/lib/config';
 import '@/shared/globals.css';
 
 // This app is now dashboard/admin/API only — English
@@ -11,20 +11,21 @@ import '@/shared/globals.css';
 const TITLE = 'Suveren - Let your people delegate their routine to AI';
 const DESCRIPTION =
   "Less routine, more time for the work customers pay for. Only what your people authorise reaches your systems; a coach makes sure they delegate.";
-// Self-hosted (approved 2026-12-10): a company's own server carries no sales copy — this title and no description.
+// A company's own server (SUVEREN_PRODUCT_SITE off; approved 2026-12-10) carries no sales copy — this title and no
+// description.
 const SELF_HOSTED_TITLE = 'Suveren - Authority Server';
 
 /**
- * A function, not a constant, so a self-hosted install can opt out of build-time rendering: its public
- * address (SUVEREN_PUBLIC_URL) is only known when the server starts, and a page rendered at build (the
- * 404 page) would carry whatever the build saw. `noStore()` makes every page render per request there.
- * The Docker image builds with SUVEREN_EDITION=self-hosted for exactly this. Hosted: unchanged.
+ * A function, not a constant, so a server whose address is only known when it starts (SUVEREN_PUBLIC_URL, the
+ * image) opts out of build-time rendering: a page rendered at build (the 404 page) would carry whatever the build
+ * saw. `noStore()` makes every page render per request there. Only an address fixed at build (NEXT_PUBLIC_SITE_URL,
+ * a Vercel preview) keeps build-time rendering. The sales title and description only on Suveren's own product site
+ * (SUVEREN_PRODUCT_SITE=on).
  */
 export function generateMetadata(): Metadata {
-  if (isSelfHosted) {
-    noStore();
-    return selfHostedMetadata();
-  }
+  const addressFixedAtBuild = !process.env.SUVEREN_PUBLIC_URL && SITE_URL_CONFIGURED;
+  if (!addressFixedAtBuild) noStore();
+  if (!isProductSite) return selfHostedMetadata();
   return {
     metadataBase: new URL(SITE_URL),
     title: TITLE,
@@ -53,7 +54,7 @@ export function generateMetadata(): Metadata {
   };
 }
 
-/** Self-hosted: the hosted metadata with the title swapped and every description left out. */
+/** A company's server: the product site's metadata with the title swapped and every description left out. */
 function selfHostedMetadata(): Metadata {
   return {
     metadataBase: new URL(SITE_URL),
@@ -102,7 +103,7 @@ export default function RootLayout({
       </head>
       <body>
         {children}
-        <Footer showLegalLinks={!isSelfHosted} />
+        <Footer showLegalLinks={isProductSite} />
       </body>
     </html>
   );

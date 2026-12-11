@@ -4,7 +4,7 @@ import { ensureInit } from '@/lib/init';
 import { validateSession } from '@/lib/session';
 import { getUserById } from '@/lib/users';
 import { getUserGroups, getGroupMember, getActiveTeamMembership } from '@/lib/groups-store';
-import { isSelfHosted } from '@/lib/config';
+import { isOneCompany } from '@/lib/config';
 import { TEAM_ONLY_TEXT } from '@/lib/company-team';
 
 export const dynamic = 'force-dynamic';
@@ -44,7 +44,7 @@ export default async function GroupsPage() {
         <div className="flex items-center" style={{ justifyContent: 'space-between' }}>
           <h1>My Teams</h1>
           {/* Self-hosted: accounts are team only — no creating or joining a team. */}
-          {!activeTeam && !isSelfHosted && (
+          {!activeTeam && !isOneCompany && (
             <div className="flex gap-1">
               <Link href="/dashboard/groups/join" className="btn btn-secondary btn-sm">
                 Join Team
@@ -58,7 +58,7 @@ export default async function GroupsPage() {
       </div>
 
       {/* Singleton notice (not self-hosted: there is no other team and no leaving) */}
-      {activeTeam && !isSelfHosted && (
+      {activeTeam && !isOneCompany && (
         <div className="alert alert-warning" style={{ marginBottom: '1rem' }}>
           You are in{' '}
           <Link href={`/dashboard/groups/${activeTeam.group.id}`} style={{ fontWeight: 600 }}>
@@ -68,7 +68,7 @@ export default async function GroupsPage() {
         </div>
       )}
 
-      {sorted.length === 0 && isSelfHosted ? (
+      {sorted.length === 0 && isOneCompany ? (
         <p className="text-secondary">{TEAM_ONLY_TEXT.noTeam}</p>
       ) : sorted.length === 0 ? (
         <p className="text-secondary">

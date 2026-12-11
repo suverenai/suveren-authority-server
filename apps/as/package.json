@@ -6,7 +6,7 @@
   "description": "Suveren Authority Server — signing authority, coordination, and management UI",
   "scripts": {
     "dev": "next dev -p 4100",
-    "build": "next build",
+    "build": "node scripts/check-settings-at-build.mjs && next build",
     "build:runtime": "node scripts/build-runtime.mjs",
     "start": "next start -p 4100",
     "lint": "next lint",

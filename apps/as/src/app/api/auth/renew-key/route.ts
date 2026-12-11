@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { isSelfHosted } from '@/lib/config';
+import { isOneCompany } from '@/lib/config';
 
 /**
  * MUST be dynamic. This route touches Postgres (lib/db.ts) — without
@@ -21,7 +21,7 @@ export function POST() {
   return NextResponse.json(
     {
       error:
-        isSelfHosted
+        isOneCompany
           ? 'Key rotation is not available here. Contact your administrator if you have lost your key.'
           : 'Key rotation is an enterprise feature. Contact service@suveren.ai if you have lost your key.',
     },

@@ -16,6 +16,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { createThrowawayDb, dropThrowawayDb, queryDb } from './helpers/throwaway-db';
+import { SUVEREN_AI_SETTINGS, companySettings } from '../test/modes';
 
 function capture() {
   const out: string[] = [];
@@ -36,13 +37,8 @@ async function edition(selfHosted: boolean, url: string) {
   await db0.closeDb();
   restoreEnv();
   process.env.SUVEREN_DB_URL = url;
-  if (selfHosted) {
-    process.env.SUVEREN_EDITION = 'self-hosted';
-    process.env.SUVEREN_ISSUER_NAME = 'Acme GmbH';
-  } else {
-    delete process.env.SUVEREN_EDITION;
-    delete process.env.SUVEREN_ISSUER_NAME;
-  }
+  // By the settings' names (src/test/modes.ts): the company default, or suveren.ai's production settings.
+  Object.assign(process.env, selfHosted ? companySettings('http://localhost:4100', 'Acme GmbH') : SUVEREN_AI_SETTINGS);
   delete process.env.ADMIN_USER_IDS;
   const cli = await import('../selfhost/cli');
   expect(await cli.runCli(['migrate'], capture().io)).toBe(0);

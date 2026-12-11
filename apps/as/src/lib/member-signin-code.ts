@@ -19,14 +19,14 @@
  *  - 24 hours. One open code per account; a new one replaces it. The admin sees that a code is open (not the code)
  *    and can cancel it.
  *  - Making a code ends the address's wrong-try lock, so a stranger's wrong guesses cannot shut a member out.
- *  - Self-hosted only. suveren.ai never makes or accepts one (the Connect check runs only with SUVEREN_EDITION=self-hosted).
+ *  - One company only. A multi-company server never makes or accepts one (the Connect check runs only with SUVEREN_MULTI_COMPANY off).
  *
  * The code is returned once, to the admin route or the command that made it. No other code path reads it back.
  */
 import { createHash, randomInt, timingSafeEqual } from 'crypto';
 import { sql } from 'kysely';
 import { getDb, type Executor } from './db';
-import { isSelfHosted } from './config';
+import { isOneCompany } from './config';
 
 export const MEMBER_CODE_TTL = 24 * 60 * 60; // seconds
 
@@ -56,7 +56,7 @@ export async function issueMemberSigninCode(
   userId: string,
   createdBy: string | null,
 ): Promise<{ code: string; expiresAt: number }> {
-  if (!isSelfHosted) throw new Error('member sign-in codes exist only on a self-hosted server');
+  if (!isOneCompany) throw new Error('member sign-in codes exist only on a self-hosted server');
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   const now = nowSec();
   const expiresAt = now + MEMBER_CODE_TTL;
@@ -90,9 +90,9 @@ export async function openMemberSigninCodes(): Promise<Map<string, OpenMemberCod
   return new Map(rows.map((r) => [r.user_id, { createdAt: Number(r.created_at), expiresAt: Number(r.expires_at), createdBy: r.created_by }]));
 }
 
-/** Is `code` the open, unexpired code of account `userId`? Reads only; changes nothing. Always false on suveren.ai. */
+/** Is `code` the open, unexpired code of account `userId`? Reads only; changes nothing. Always false on a multi-company server. */
 export async function memberCodeMatches(userId: string, code: string, db: Executor = getDb()): Promise<boolean> {
-  if (!isSelfHosted) return false;
+  if (!isOneCompany) return false;
   const { rows } = await sql<{ code_hash: string }>`
     select code_hash from member_signin_codes where user_id = ${userId} and expires_at > ${nowSec()}
   `.execute(db);

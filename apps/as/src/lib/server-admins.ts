@@ -14,7 +14,7 @@
  */
 import { sql } from 'kysely';
 import { getDb, type Executor } from './db';
-import { isSelfHosted } from './config';
+import { isOneCompany } from './config';
 
 const LOCK_KEY = 'suveren:server-admins';
 
@@ -29,14 +29,14 @@ export function envAdminIds(): string[] {
 
 /** Self-hosted: the ids with a `server_admins` row. Master: none (the table is never read there). */
 async function dbAdminIds(db: Executor = getDb()): Promise<string[]> {
-  if (!isSelfHosted) return [];
+  if (!isOneCompany) return [];
   const { rows } = await sql<{ user_id: string }>`select user_id from server_admins`.execute(db);
   return rows.map((r) => r.user_id);
 }
 
 export async function isServerAdmin(userId: string): Promise<boolean> {
   if (envAdminIds().includes(userId)) return true;
-  if (!isSelfHosted) return false;
+  if (!isOneCompany) return false;
   const { rows } = await sql<{ one: number }>`select 1 as one from server_admins where user_id = ${userId}`.execute(getDb());
   return rows.length > 0;
 }
@@ -84,7 +84,7 @@ export type AdminEventAction = 'grant' | 'remove' | 'passkey-add' | 'passkey-res
 
 /** One line in `server_admin_events`. Self-hosted only (suveren.ai never writes the table). */
 export async function logAdminEvent(trx: Executor, action: AdminEventAction, userId: string, userEmail: string, by: string | null): Promise<void> {
-  if (!isSelfHosted) return;
+  if (!isOneCompany) return;
   await log(trx, action, userId, userEmail, by);
 }
 
@@ -109,7 +109,7 @@ export async function grantServerAdmin(
   by: string | null,
   db?: Executor,
 ): Promise<{ ok: true; changed: boolean } | { ok: false; refusal: AdminChangeRefusal }> {
-  if (!isSelfHosted) throw new Error('administrator rights are stored in the database on a self-hosted server only');
+  if (!isOneCompany) throw new Error('administrator rights are stored in the database on a self-hosted server only');
   return inTransaction(db, async (trx) => {
     await lock(trx);
     const email = await emailOf(trx, userId);
@@ -133,7 +133,7 @@ export async function removeServerAdmin(
   userId: string,
   by: string,
 ): Promise<{ ok: true; changed: boolean } | { ok: false; refusal: AdminChangeRefusal }> {
-  if (!isSelfHosted) throw new Error('administrator rights are stored in the database on a self-hosted server only');
+  if (!isOneCompany) throw new Error('administrator rights are stored in the database on a self-hosted server only');
   return inTransaction(undefined, async (trx) => {
     await lock(trx);
     const email = await emailOf(trx, userId);
@@ -154,7 +154,7 @@ export async function removeServerAdmin(
  * changes at once cannot both pass. The caller then runs its usual suspension or deletion. Master: true, nothing done.
  */
 export async function takeOutOfServiceUnlessLastAdmin(userId: string): Promise<boolean> {
-  if (!isSelfHosted) return true;
+  if (!isOneCompany) return true;
   return getDb().transaction().execute(async (trx) => {
     await lock(trx);
     const admin = envAdminIds().includes(userId) || (await dbAdminIds(trx)).includes(userId);
@@ -173,7 +173,7 @@ export interface AdminEvent {
 
 /** The latest grants and removals, newest first. Self-hosted only (master: none). */
 export async function recentAdminEvents(limit = 50): Promise<AdminEvent[]> {
-  if (!isSelfHosted) return [];
+  if (!isOneCompany) return [];
   const { rows } = await sql<{ action: AdminEventAction; user_email: string; by_email: string | null; by_user_id: string | null; at: string }>`
     select action, user_email, by_email, by_user_id, at from server_admin_events order by at desc, id desc limit ${limit}
   `.execute(getDb());

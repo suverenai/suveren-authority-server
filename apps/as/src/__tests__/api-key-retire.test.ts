@@ -360,6 +360,8 @@ describe('API key retirement: session origin and config', () => {
   it('a bad SUVEREN_API_KEY_RETIRE value stops the server at start (production config)', () => {
     vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('SP_PRIVATE_KEY', 'aa'.repeat(32));
+    // This file's profile source is deliberately unusable (store-contract/env.ts), which the start check refuses.
+    vi.stubEnv('SUVEREN_PROFILE_SOURCE', 'bundled');
     vi.stubEnv('SUVEREN_API_KEY_RETIRE', 'yes');
     _resetValidatedForTests();
     expect(() => validateConfig()).toThrow(/SUVEREN_API_KEY_RETIRE must be "on" or "off"/);

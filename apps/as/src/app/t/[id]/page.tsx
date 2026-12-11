@@ -5,7 +5,7 @@ import { BrandMark } from '@/shared/components/BrandMark';
 import { headers } from 'next/headers';
 import { getPublicReceiptView, type PublicReceiptView } from '@/lib/public-receipt';
 import { rateLimit, callerKey, PUBLIC_RECEIPT_LIMIT, PUBLIC_RECEIPT_WINDOW_SECONDS } from '@/lib/rate-limit';
-import { isSelfHosted, ISSUER_NAME } from '@/lib/config';
+import { isProductSite, ISSUER_NAME } from '@/lib/config';
 import { ContentVerifier } from './ContentVerifier';
 import { FieldContentVerifier } from './FieldContentVerifier';
 
@@ -451,8 +451,8 @@ export default async function VerifyTicketPage({ params }: { params: { id: strin
             flexWrap: 'wrap',
           }}
         >
-          {isSelfHosted ? (
-            // A self-hosted install's own Authority Server signed this, not
+          {!isProductSite ? (
+            // A company's own Authority Server signed this, not
             // Suveren — the brand mark and the suveren.ai link both claim a
             // trust root that isn't the one that actually applies here. Name
             // (not link) the operator's own configured identity instead.

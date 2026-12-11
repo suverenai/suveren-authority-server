@@ -1,6 +1,7 @@
 /**
- * /api/health and migrations: the self-hosted answer carries `migrations: {applied, expected}`; the hosted
- * answer keeps exactly its old keys (gateways read it). Real Postgres (the suite's shared database, rows restored).
+ * /api/health and migrations: a server started by start.js (which applies the migrations before it listens;
+ * selfhost/boot.ts sets SUVEREN_MIGRATED_AT_START) carries `migrations: {applied, expected}`, whatever its company
+ * mode; a server not started that way (Vercel) keeps exactly its old keys (gateways read it). Real Postgres (the suite's shared database, rows restored).
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { sql } from 'kysely';
@@ -14,8 +15,9 @@ afterEach(async () => {
 });
 
 describe('GET /api/health migrations', () => {
-  it('hosted: exactly the old keys, no migrations, even with a row from the future', async () => {
-      vi.stubEnv('SUVEREN_EDITION', '');
+  it.each(['on', 'off'])('not started by start.js (SUVEREN_MULTI_COMPANY=%s): exactly the old keys, no migrations, even with a row from the future', async (multi) => {
+    vi.stubEnv('SUVEREN_MIGRATED_AT_START', '');
+    vi.stubEnv('SUVEREN_MULTI_COMPANY', multi);
     vi.stubEnv('SUVEREN_APPROVE_APP_SHA', '');
     await runMigrations();
     await sql`insert into schema_migrations (version) values ('9990_future.sql')`.execute(getDb());
@@ -27,8 +29,9 @@ describe('GET /api/health migrations', () => {
     expect(body.status).toBe('ok');
   });
 
-  it('self-hosted: applied equals expected when current', async () => {
-      vi.stubEnv('SUVEREN_EDITION', 'self-hosted');
+  it.each(['on', 'off'])('started by start.js (SUVEREN_MULTI_COMPANY=%s): applied equals expected when current', async (multi) => {
+    vi.stubEnv('SUVEREN_MIGRATED_AT_START', '1');
+    vi.stubEnv('SUVEREN_MULTI_COMPANY', multi);
     await runMigrations();
     const n = expectedMigrationFiles().length;
     const res = await GET();
@@ -39,8 +42,8 @@ describe('GET /api/health migrations', () => {
     expect(Object.keys(body.checks).sort()).toEqual(['config', 'signingKey', 'store']);
   });
 
-  it('self-hosted: a database ahead of the image, or behind it, is not healthy', async () => {
-      vi.stubEnv('SUVEREN_EDITION', 'self-hosted');
+  it('started by start.js: a database ahead of the image, or behind it, is not healthy', async () => {
+    vi.stubEnv('SUVEREN_MIGRATED_AT_START', '1');
     await runMigrations();
     const n = expectedMigrationFiles().length;
 

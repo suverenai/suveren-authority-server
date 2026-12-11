@@ -17,7 +17,6 @@ export function serverEnv(): NodeJS.ProcessEnv {
   if (!process.env.SUVEREN_DB_URL) throw new Error('set SUVEREN_DB_URL to a database of its own for the passkey browser check');
   return {
     ...process.env,
-    SUVEREN_EDITION: 'self-hosted',
     SUVEREN_ISSUER_NAME: 'Passkey Check',
     SUVEREN_TRUSTED_PROXY: 'none',
     SUVEREN_DEVICE_KEYS: 'on',

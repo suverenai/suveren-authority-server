@@ -140,9 +140,9 @@ async function cmdCreateUser(args: string[], io: CliIo, admin: boolean): Promise
     return 1;
   }
   const { getUserByEmail, registerUser, generateApiKey } = await import('../lib/users');
-  const { isSelfHosted } = await import('../lib/config');
+  const { isOneCompany } = await import('../lib/config');
   // Self-hosted: accounts are team only — every account goes into the company team (lib/company-team.ts).
-  const team = isSelfHosted ? await import('../lib/company-team') : null;
+  const team = isOneCompany ? await import('../lib/company-team') : null;
   const r = await createAdmin(name, email, {
     getUserByEmail, registerUser, generateApiKey,
     ...(team ? { placeAccount: (id: string) => team.joinCompanyTeam(id), hasAnyWorkspace: (id: string) => team.hasAnyWorkspace(id) } : {}),
@@ -161,13 +161,13 @@ async function cmdCreateUser(args: string[], io: CliIo, admin: boolean): Promise
   if (r.team) io.out(`  ${teamLine(r.team)}`);
   if (!admin) {
     const { deviceKeysEnabled } = await import('../lib/device-keys/flag');
-    if (isSelfHosted && deviceKeysEnabled()) {
+    if (isOneCompany && deviceKeysEnabled()) {
       const { issueMemberSigninCode } = await import('../lib/member-signin-code');
       const { code, expiresAt } = await issueMemberSigninCode(r.userId!, null);
       io.out(MEMBER_CLI.codeLine(code));
       io.out(MEMBER_CLI.codeRules(utcMinute(expiresAt)));
       io.out(MEMBER_CLI.codeHowTo);
-    } else if (isSelfHosted) {
+    } else if (isOneCompany) {
       io.out(MEMBER_CLI.noCodeDeviceKeysOff);
     }
     io.out(MEMBER_CLI.member);
@@ -176,7 +176,7 @@ async function cmdCreateUser(args: string[], io: CliIo, admin: boolean): Promise
   const current = (process.env.ADMIN_USER_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   const next = [...current, r.userId!].join(',');
   io.out('The API key is shown once and cannot be recovered; store it now.');
-  if (isSelfHosted) {
+  if (isOneCompany) {
     // Self-hosted: the role is stored in the database (lib/server-admins.ts). The ADMIN_USER_IDS line stays, as the
     // optional emergency route; install.sh reads it ("  ADMIN_USER_IDS=") and puts it into .env.
     const { grantServerAdmin } = await import('../lib/server-admins');

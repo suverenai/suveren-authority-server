@@ -6,13 +6,14 @@
  *    hap-session cookie. The pathname-header and pricing-home rewrite logic
  *    moved to apps/web/src/middleware.ts, since both only ever served
  *    web-owned routes.
- * 2. Self-hosted noindex. This is deliberately
+ * 2. noindex unless SUVEREN_SEARCH_INDEXING=on, and the API's browser origins
+ *    when SUVEREN_PUBLIC_URL is set (lib/settings.ts). This is deliberately
  *    NOT in next.config.mjs's headers(), even though that's where the
  *    baseline security headers live: next.config is evaluated once, at
  *    build/dev-startup time, and its return value is baked into
  *    routes-manifest.json — exactly like WEB_ORIGIN's comment already
  *    documents. Confirmed by actually building an image without
- *    SUVEREN_EDITION and running it with `-e SUVEREN_EDITION=self-hosted`
+ *    the setting and running it with `-e <setting>`
  *    (the normal "one image, configure at `docker run`" self-host flow,
  *    the Dockerfile in this repo): the header was silently absent. Middleware code
  *    runs per-request and reads `process.env` at that time, so it is the one
@@ -25,6 +26,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { middlewareRedirect } from '@/lib/relative-redirect';
 import { parseAppOrigin } from '@/lib/device-keys/app-origin';
+import { runtimePublicOrigin, searchIndexingNow } from '@/lib/settings';
 
 /**
  * CORS for the phone app: `Authorization` may be sent across sites by the app's own
@@ -59,11 +61,6 @@ function appPreflight(request: NextRequest): NextResponse | null {
   });
 }
 
-/** The configured public origin (SUVEREN_PUBLIC_URL, self-hosted only; read per request, never inlined); null when unset or unparseable. Inline: middleware runs on the edge and cannot import lib/config. */
-function publicOrigin(): string | null {
-  try { return new URL(process.env.SUVEREN_PUBLIC_URL ?? '').origin; } catch { return null; }
-}
-
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -81,8 +78,11 @@ export function middleware(request: NextRequest) {
   const response = NextResponse.next();
   // The app reads Retry-After on a 429 (cross-site, a response header is hidden unless exposed).
   if (appOriginOf(request)) response.headers.set('Access-Control-Expose-Headers', 'Retry-After');
-  if (process.env.SUVEREN_EDITION === 'self-hosted') {
-    response.headers.set('X-Robots-Tag', 'noindex');
+  if (!searchIndexingNow()) response.headers.set('X-Robots-Tag', 'noindex');
+  // SUVEREN_PUBLIC_URL set (the address is given at start, a company's server behind its own proxy): the API answers
+  // browsers only from that address and the phone app. Unset (an address fixed at build, NEXT_PUBLIC_SITE_URL, as on
+  // Vercel): next.config's `Access-Control-Allow-Origin: *` stays.
+  if (process.env.SUVEREN_PUBLIC_URL) {
     // next.config sends `Access-Control-Allow-Origin: *` on /api (fixed at build time) and Next
     // re-applies it after middleware, so it cannot be deleted from here (verified against a real
     // `next start`: a deleted header came back as `*`). It can be overwritten: the allowed origins
@@ -91,7 +91,7 @@ export function middleware(request: NextRequest) {
     // Never the string "null": a sandboxed page sends exactly that as its origin.
     if (pathname.startsWith('/api/')) {
       const origin = request.headers.get('origin');
-      const pub = publicOrigin();
+      const pub = runtimePublicOrigin();
       // The phone app's origin counts only while device keys are on (the same rule as appOriginOf).
       const allowed = [pub, appOriginOf(request)];
       response.headers.set('Access-Control-Allow-Origin', origin && allowed.includes(origin) ? origin : (pub ?? 'https://invalid.invalid'));
