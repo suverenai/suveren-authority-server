@@ -18,8 +18,10 @@ One setting chooses the edition: `SUVEREN_EDITION`. Both run the same code.
 
 | `SUVEREN_EDITION` | Edition | How it differs |
 |---|---|---|
-| `master`, or not set | Hosted, at suveren.ai | Anyone can sign up. Without an invite code, an administrator lets them in from a waitlist. Profiles are read live from GitHub (`hap-profiles`). Tickets are signed in the name `suveren.ai`. |
-| `self-hosted` | At your company | No public registration and no waitlist. Profiles come from the copy inside the image (`apps/as/bundled-profiles/`). Tickets are signed in your company's name (`SUVEREN_ISSUER_NAME`). Search engines are told not to index it. |
+| `master`, or not set | Hosted, at suveren.ai | For partners' tests only, not for production use. A company runs its own Authority Server with the `self-hosted` edition. People get in only with an invite code or from the waitlist. Profiles are read live from GitHub (`hap-profiles`). Tickets are signed in the name `suveren.ai`. |
+| `self-hosted` | At your company | No public registration and no waitlist. Every account belongs to the company's team; there is no personal workspace. Administrators add people on the dashboard (or with `suveren-as create-user`) and let them in with a sign-in email or a one-time code. Profiles come from the copy inside the image (`apps/as/bundled-profiles/`). Tickets are signed in your company's name (`SUVEREN_ISSUER_NAME`). Search engines are told not to index it. |
+
+In both editions, administrator actions need a passkey sign-in; the admin API key alone can only read.
 
 The self-hosted edition also checks its settings and applies database migrations before it accepts
 requests. It refuses to start when a setting is missing, for example `SUVEREN_PUBLIC_URL`,
