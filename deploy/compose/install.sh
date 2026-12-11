@@ -72,28 +72,34 @@ qv() {
   printf '%s="%s"\n' "$1" "$_esc"
 }
 
-# read_line VAR secret?: reads one answer. A secret is read with the terminal echo off.
+# read_line VAR secret?: reads one answer. A secret is read with the terminal echo off. At the end of the input it
+# reads an empty answer (the default) and sets _eof: a question with no usable default then ends the run.
+_eof=0
 read_line() {
   if [ -n "${2:-}" ] && [ -t 0 ]; then
     stty -echo 2>/dev/null || true
-    IFS= read -r _rl || _rl=
+    IFS= read -r _rl || [ -n "$_rl" ] || _eof=1
     stty echo 2>/dev/null || true
     printf '\n' >&2
   else
-    IFS= read -r _rl || _rl=
+    IFS= read -r _rl || [ -n "$_rl" ] || _eof=1
   fi
   eval "$1=\$_rl"
 }
 
-# ask VAR "question" "default" [secret] : sets VAR from the environment, the old .env, or the person.
+# ask VAR "question" "default" [secret] [check] : sets VAR from the environment, the old .env, or the person.
 # A secret is typed without echo and never shown: the prompt says "keep current" instead of the value.
+# check: a function that gets the answer and either sets _ok (the value to keep) or sets _why and fails. A wrong
+# answer is asked again at once, so a typing mistake never ends the run and loses the answers before it.
+# With --yes a wrong value is an error.
 ask() {
-  _var=$1; _q=$2; _def=${3:-}; _sec=${4:-}
+  _var=$1; _q=$2; _def=${3:-}; _sec=${4:-}; _chk=${5:-}
   eval "_cur=\${$_var:-}"
   [ -n "$_cur" ] || _cur="$(envget "$_var")"
   [ -n "$_cur" ] || _cur=$_def
   if [ "$YES" = 1 ]; then
     [ -n "$_cur" ] || die "$_var is required (set it in the environment or .env)."
+    if [ -n "$_chk" ]; then "$_chk" "$_cur" || die "$_why"; _cur=$_ok; fi
     eval "$_var=\$_cur"; return
   fi
   while :; do
@@ -104,40 +110,83 @@ ask() {
     fi
     read_line _a "$_sec"
     [ -n "$_a" ] || _a=$_cur
-    [ -n "$_a" ] && break
-    say "  an answer is required." >&2
+    if [ -z "$_a" ]; then
+      [ "$_eof" = 0 ] || die "$_var is required, but the input ended."
+      say "  an answer is required." >&2; continue
+    fi
+    [ -n "$_chk" ] || break
+    if "$_chk" "$_a"; then _a=$_ok; break; fi
+    [ "$_eof" = 0 ] || die "$_why"
+    say "  $_why Please try again." >&2
+    [ "$_a" != "$_cur" ] || _cur=
   done
   eval "$_var=\$_a"
 }
+
+# A path typed as ~/... : the shell expands ~ only on its own command line, not inside an answer.
+expand_home() {
+  case "$1" in
+    "~") printf '%s' "$HOME";;
+    "~/"*) printf '%s/%s' "$HOME" "${1#??}";;
+    *) printf '%s' "$1";;
+  esac
+}
+
+# The checks for ask (see there): each sets _ok, or sets _why and fails.
+chk_choice() { case "/$_opts/" in */"$1"/*) _ok=$1;; *) _why="$_var must be one of: $_opts (got $1)."; return 1;; esac; }
+chk_image() {
+  case "$1" in *:latest|*/suveren-authority-server) _why="the image must name an exact version or digest, not latest."; return 1;; esac
+  docker image inspect "$1" >/dev/null 2>&1 || { say "pulling $1 ..." >&2; docker pull "$1" >/dev/null; } \
+    || { _why="image $1 is neither loaded nor pullable. Load it first with docker load, or check the name."; return 1; }
+  _ok=$1
+}
+chk_host() {
+  case "$1" in *.*) ;; *) _why="'$1' is not a full hostname (needs a dot)."; return 1;; esac
+  case "$1" in *[!A-Za-z0-9.-]*|-*|.*|*..*) _why="'$1' is not a valid hostname."; return 1;; esac
+  _ok=$1
+}
+chk_app_host() {
+  chk_host "$1" || return 1
+  [ "$1" != "$AS_HOST" ] || { _why="the two hostnames must differ."; return 1; }
+}
+chk_port() { case "$1" in *[!0-9]*) _why="HTTPS_PORT must be a number."; return 1;; esac; _ok=$1; }
+chk_db_url() { case "$1" in postgres://*|postgresql://*) _ok=$1;; *) _why="the database URL must start with postgres://"; return 1;; esac; }
+chk_smtp_url() { case "$1" in smtp://*|smtps://*) _ok=$1;; *) _why="the SMTP URL must start with smtp:// or smtps://"; return 1;; esac; }
+chk_file() {
+  _p=$(expand_home "$1")
+  [ -f "$_p" ] || { _why="the file $_p was not found."; return 1; }
+  [ -r "$_p" ] || { _why="the file $_p cannot be read by you."; return 1; }
+  _ok=$_p
+}
+chk_ca_file() {
+  [ "$1" != none ] || { _ok=none; return 0; }
+  chk_file "$1" || return 1
+  grep -q -- '-----BEGIN CERTIFICATE-----' "$_ok" || { _why="$_ok holds no PEM certificate."; return 1; }
+}
+chk_dns() { case "$1" in *[!a-z0-9_.-]*) _why="DNS plugin name: lower-case letters and digits only."; return 1;; esac; _ok=$1; }
 
 # choose VAR "question" "a/b" "default"
 choose() {
   _var=$1; _q=$2; _opts=$3; _def=$4
   # the default is the old .env value, else the first-listed safe answer given by the caller (5th argument)
   [ -n "$_def" ] || _def=${5:-}
-  ask "$_var" "$_q ($_opts)" "$_def"
-  eval "_v=\$$_var"
-  case "/$_opts/" in */"$_v"/*) ;; *) die "$_var must be one of: $_opts (got $_v)";; esac
+  ask "$_var" "$_q ($_opts)" "$_def" "" chk_choice
 }
 
-ask AS_IMAGE "Authority Server image (exact version or digest)" "$(envget AS_IMAGE)"
-case "$AS_IMAGE" in *:latest|*/suveren-authority-server) die "AS_IMAGE must name an exact version or digest, not latest.";; esac
-docker image inspect "$AS_IMAGE" >/dev/null 2>&1 || { say "pulling $AS_IMAGE ..."; docker pull "$AS_IMAGE" >/dev/null || die "image $AS_IMAGE is neither loaded nor pullable (docker load it first for an offline install)."; }
+if [ "$YES" != 1 ]; then
+  say "The Authority Server image: if you loaded it from a file with docker load, use the name docker load printed"
+  say "after \"Loaded image:\". Otherwise its registry address. Both must name an exact version or digest."
+fi
+ask AS_IMAGE "Authority Server image" "$(envget AS_IMAGE)" "" chk_image
 
 say ""
 say "The two hostnames below are PERMANENT: they are inside every signed ticket and every phone passkey."
 say "A change later means pairing every phone again. Use real names, not IP addresses."
-ask AS_HOST "Address for the Authority Server (hostname only), e.g. as.company.example" ""
-ask APP_HOST "Address for the phone app (a different hostname), e.g. approve.company.example" ""
-[ "$AS_HOST" != "$APP_HOST" ] || die "the two hostnames must differ."
-for h in "$AS_HOST" "$APP_HOST"; do
-  case "$h" in *.*) ;; *) die "'$h' is not a full hostname (needs a dot).";; esac
-  case "$h" in *[!A-Za-z0-9.-]*|-*|.*|*..*) die "'$h' is not a valid hostname.";; esac
-done
+ask AS_HOST "Address for the Authority Server (hostname only), e.g. as.company.example" "" "" chk_host
+ask APP_HOST "Address for the phone app (a different hostname), e.g. approve.company.example" "" "" chk_app_host
 ask ISSUER_NAME "Company name this server signs tickets as" ""
 ask ADMIN_EMAIL "First administrator's email" ""
-ask HTTPS_PORT "HTTPS port to publish on this machine" 443
-case "$HTTPS_PORT" in ''|*[!0-9]*) die "HTTPS_PORT must be a number.";; esac
+ask HTTPS_PORT "HTTPS port to publish on this machine" 443 "" chk_port
 if [ "$HTTPS_PORT" = 443 ]; then PUBLIC_PORT_SUFFIX=; else PUBLIC_PORT_SUFFIX=":$HTTPS_PORT"; fi
 
 DB_CA=none
@@ -147,8 +196,7 @@ case "$DB_MODE" in
   external)
     COMPOSE_PROFILES=
     [ -n "${EXTERNAL_DB_URL:-}" ] || { [ -s secrets/db_url ] && EXTERNAL_DB_URL=$(cat secrets/db_url); } || true
-    ask EXTERNAL_DB_URL "Postgres connection URL (postgres://user:password@host:5432/dbname)" "" secret
-    case "$EXTERNAL_DB_URL" in postgres://*|postgresql://*) ;; *) die "the database URL must start with postgres://";; esac
+    ask EXTERNAL_DB_URL "Postgres connection URL (postgres://user:password@host:5432/dbname)" "" secret chk_db_url
     DB_TLS=verify
     # The CA that signed the database's certificate. A company CA is copied to secrets/db_ca.pem and the server checks
     # the certificate against it (compose.db-ca.yaml). "none": the certificate is checked against the public CAs.
@@ -156,14 +204,8 @@ case "$DB_MODE" in
     if [ -s secrets/db_ca.pem ] && [ -z "${DB_CA_FILE:-}" ]; then
       DB_CA=keep
     else
-      ask DB_CA_FILE "Company CA that signed your database's certificate (path to a PEM file), or none if a public CA signed it" none
-      if [ "$DB_CA_FILE" = none ]; then
-        DB_CA=none
-      else
-        [ -f "$DB_CA_FILE" ] || die "the CA file $DB_CA_FILE was not found."
-        grep -q -- '-----BEGIN CERTIFICATE-----' "$DB_CA_FILE" || die "$DB_CA_FILE holds no PEM certificate."
-        DB_CA=new
-      fi
+      ask DB_CA_FILE "Company CA that signed your database's certificate (path to a PEM file), or none if a public CA signed it" none "" chk_ca_file
+      if [ "$DB_CA_FILE" = none ]; then DB_CA=none; else DB_CA=new; fi
     fi;;
 esac
 
@@ -173,8 +215,7 @@ SMTP_URL=${SMTP_URL:-$(envget SMTP_URL)}   # an older .env may still hold it: it
 EMAIL_FROM=${EMAIL_FROM:-$(envget EMAIL_FROM)}
 if [ "$EMAIL_TRANSPORT" = smtp ]; then
   [ -n "$SMTP_URL" ] || { [ -s secrets/smtp_url ] && SMTP_URL=$(cat secrets/smtp_url); } || true
-  ask SMTP_URL "SMTP URL (smtp://user:password@host:587)" "" secret
-  case "$SMTP_URL" in smtp://*|smtps://*) ;; *) die "the SMTP URL must start with smtp:// or smtps://";; esac
+  ask SMTP_URL "SMTP URL (smtp://user:password@host:587)" "" secret chk_smtp_url
   ask EMAIL_FROM "Sender address" ""
 fi
 
@@ -211,9 +252,8 @@ fi
 chmod 755 caddy; chmod 644 caddy/* 2>/dev/null || true
 if [ "$TLS_MODE" = 2 ]; then
   if [ ! -f certs/server.crt ] || [ ! -f certs/server.key ]; then
-    ask TLS_CERT_FILE "Path to the certificate file (PEM, full chain, covers both hostnames)" ""
-    ask TLS_KEY_FILE "Path to its private key file (PEM)" ""
-    [ -f "$TLS_CERT_FILE" ] && [ -f "$TLS_KEY_FILE" ] || die "certificate or key file not found."
+    ask TLS_CERT_FILE "Path to the certificate file (PEM, full chain, covers both hostnames)" "" "" chk_file
+    ask TLS_KEY_FILE "Path to its private key file (PEM)" "" "" chk_file
     rm -f certs/server.crt certs/server.key
     cp "$TLS_CERT_FILE" certs/server.crt; cp "$TLS_KEY_FILE" certs/server.key
   fi
@@ -221,10 +261,8 @@ if [ "$TLS_MODE" = 2 ]; then
   cp caddy/tls-byo.caddy caddy/tls.caddy
   chmod 644 caddy/tls.caddy
 else
-  ask DNS_PROVIDER "Caddy DNS plugin name (e.g. cloudflare)" ""
-  case "$DNS_PROVIDER" in ""|*[!a-z0-9_.-]*) die "DNS plugin name: lower-case letters and digits only.";; esac
-  [ -f secrets/dns_api_token ] || ask DNS_API_TOKEN_FILE "Path to a file holding the DNS API token" ""
-  [ -f secrets/dns_api_token ] || { [ -f "$DNS_API_TOKEN_FILE" ] || die "token file not found."; cp "$DNS_API_TOKEN_FILE" secrets/dns_api_token; }
+  ask DNS_PROVIDER "Caddy DNS plugin name (e.g. cloudflare)" "" "" chk_dns
+  [ -f secrets/dns_api_token ] || { ask DNS_API_TOKEN_FILE "Path to a file holding the DNS API token" "" "" chk_file; cp "$DNS_API_TOKEN_FILE" secrets/dns_api_token; }
   chmod 444 secrets/dns_api_token
   sed "s/__DNS_PROVIDER__/$DNS_PROVIDER/" caddy/tls-acme-dns.caddy.template > caddy/tls.caddy
   chmod 644 caddy/tls.caddy
@@ -255,37 +293,9 @@ case "$BACKUP_HOUR" in [0-9]|0[0-9]|1[0-9]|2[0-3]) ;; *) die "BACKUP_HOUR must b
 BACKUP_KEEP_DAYS=${BACKUP_KEEP_DAYS:-$(envget BACKUP_KEEP_DAYS)}; [ -n "$BACKUP_KEEP_DAYS" ] || BACKUP_KEEP_DAYS=14
 ADMIN_USER_IDS=${ADMIN_USER_IDS:-$(envget ADMIN_USER_IDS)}
 
-# ---- 3b. never invent a signing key for a server that may already have one -----------------------------------------
-# The signing key is the server's identity. A new key on a server that already signed things makes every mandate and
-# ticket from before impossible to check, and every gateway that paired with it refuse the server. So: with no
-# ./secrets/signing_key, a new one is generated only when no database of this server can exist.
-pgdata_exists() { docker volume inspect "${COMPOSE_PROJECT_NAME}_pgdata" >/dev/null 2>&1; }
-LOST_SECRETS_HELP="Put your copy of ./secrets back (the signing key and the database password come from the backup you made at the first install) and run install.sh again."
-if [ "$DB_MODE" = bundled ] && pgdata_exists; then
-  [ -s secrets/db_password ] || die "the database of this server already exists (Docker volume ${COMPOSE_PROJECT_NAME}_pgdata) but ./secrets/db_password is missing. A new password would not open it. $LOST_SECRETS_HELP Nothing was changed."
-  if [ ! -s secrets/signing_key ] && [ "$NEW_KEY" != 1 ]; then
-    die "the database of this server already exists (Docker volume ${COMPOSE_PROJECT_NAME}_pgdata) but ./secrets/signing_key is missing. A new key would make everything this server signed before impossible to check, and every gateway paired with it would refuse the server. $LOST_SECRETS_HELP Only if the old key is truly gone and you accept that, run: ./install.sh --new-signing-key. Nothing was changed."
-  fi
-fi
-if [ "$DB_MODE" = external ] && [ ! -s secrets/signing_key ] && [ "$NEW_KEY" != 1 ]; then
-  # Ask the database itself (read-only command in the image) whether it already has this server's tables.
-  # With a company CA the check uses it, exactly as the server will (the file is mounted as the server gets it).
-  if [ -s secrets/db_ca.pem ]; then
-    _st=$(SUVEREN_DB_URL="$EXTERNAL_DB_URL" SUVEREN_DB_TLS="$DB_TLS" docker run --rm -e SUVEREN_DB_URL -e SUVEREN_DB_TLS -e SUVEREN_DB_CA_FILE=/run/secrets/db_ca -v "$(pwd)/secrets/db_ca.pem:/run/secrets/db_ca:ro" --entrypoint suveren-as "$AS_IMAGE" schema-status 2>&1)
-  else
-    _st=$(SUVEREN_DB_URL="$EXTERNAL_DB_URL" SUVEREN_DB_TLS="$DB_TLS" docker run --rm -e SUVEREN_DB_URL -e SUVEREN_DB_TLS --entrypoint suveren-as "$AS_IMAGE" schema-status 2>&1)
-  fi || {
-    printf '%s\n' "$_st" | tail -3 >&2
-    die "could not read your database to see whether it already belongs to a running server (message above). Without that check no new signing key is made. Fix the connection and run again; if you are certain the database is new and the check cannot work from here, run: ./install.sh --new-signing-key"
-  }
-  _applied=$(printf '%s\n' "$_st" | sed -n 's/^applied=\([0-9][0-9]*\) expected=.*/\1/p' | tail -1)
-  [ -n "$_applied" ] || die "the database check answered in a form install.sh does not know. Nothing was changed."
-  if [ "$_applied" != 0 ]; then
-    die "your database already holds this server's tables ($_applied migrations) but ./secrets/signing_key is missing. A new key would make everything signed before impossible to check. $LOST_SECRETS_HELP Only if the old key is truly gone and you accept that, run: ./install.sh --new-signing-key. Nothing was changed."
-  fi
-fi
-
 # ---- 4. .env (mode 600) ------------------------------------------------------------------------------------------
+# Written as soon as every answer is known, before anything below can stop the run: a run that stops later (for
+# example at the checks in 3b) keeps the answers, and the next run offers them and asks nothing again.
 # Every value in double quotes (see qv): Compose would otherwise treat " #" as a comment, expand $x and strip quotes.
 TMP=$(mktemp ./.env.XXXXXX)
 {
@@ -322,6 +332,36 @@ TMP=$(mktemp ./.env.XXXXXX)
 } > "$TMP"
 chmod 600 "$TMP"; mv "$TMP" "$ENVFILE"
 say ".env written (mode 600)."
+
+# ---- 3b. never invent a signing key for a server that may already have one -----------------------------------------
+# The signing key is the server's identity. A new key on a server that already signed things makes every mandate and
+# ticket from before impossible to check, and every gateway that paired with it refuse the server. So: with no
+# ./secrets/signing_key, a new one is generated only when no database of this server can exist.
+pgdata_exists() { docker volume inspect "${COMPOSE_PROJECT_NAME}_pgdata" >/dev/null 2>&1; }
+LOST_SECRETS_HELP="Put your copy of ./secrets back (the signing key and the database password come from the backup you made at the first install) and run install.sh again."
+if [ "$DB_MODE" = bundled ] && pgdata_exists; then
+  [ -s secrets/db_password ] || die "the database of this server already exists (Docker volume ${COMPOSE_PROJECT_NAME}_pgdata) but ./secrets/db_password is missing. A new password would not open it. $LOST_SECRETS_HELP Your answers are kept in .env; no key was made and nothing was started."
+  if [ ! -s secrets/signing_key ] && [ "$NEW_KEY" != 1 ]; then
+    die "the database of this server already exists (Docker volume ${COMPOSE_PROJECT_NAME}_pgdata) but ./secrets/signing_key is missing. A new key would make everything this server signed before impossible to check, and every gateway paired with it would refuse the server. $LOST_SECRETS_HELP Only if the old key is truly gone and you accept that, run: ./install.sh --new-signing-key. Your answers are kept in .env; no key was made and nothing was started."
+  fi
+fi
+if [ "$DB_MODE" = external ] && [ ! -s secrets/signing_key ] && [ "$NEW_KEY" != 1 ]; then
+  # Ask the database itself (read-only command in the image) whether it already has this server's tables.
+  # With a company CA the check uses it, exactly as the server will (the file is mounted as the server gets it).
+  if [ -s secrets/db_ca.pem ]; then
+    _st=$(SUVEREN_DB_URL="$EXTERNAL_DB_URL" SUVEREN_DB_TLS="$DB_TLS" docker run --rm -e SUVEREN_DB_URL -e SUVEREN_DB_TLS -e SUVEREN_DB_CA_FILE=/run/secrets/db_ca -v "$(pwd)/secrets/db_ca.pem:/run/secrets/db_ca:ro" --entrypoint suveren-as "$AS_IMAGE" schema-status 2>&1)
+  else
+    _st=$(SUVEREN_DB_URL="$EXTERNAL_DB_URL" SUVEREN_DB_TLS="$DB_TLS" docker run --rm -e SUVEREN_DB_URL -e SUVEREN_DB_TLS --entrypoint suveren-as "$AS_IMAGE" schema-status 2>&1)
+  fi || {
+    printf '%s\n' "$_st" | tail -3 >&2
+    die "could not read your database to see whether it already belongs to a running server (message above). Without that check no new signing key is made. Fix the connection and run again; if you are certain the database is new and the check cannot work from here, run: ./install.sh --new-signing-key"
+  }
+  _applied=$(printf '%s\n' "$_st" | sed -n 's/^applied=\([0-9][0-9]*\) expected=.*/\1/p' | tail -1)
+  [ -n "$_applied" ] || die "the database check answered in a form install.sh does not know. Your answers are kept in .env; no key was made and nothing was started."
+  if [ "$_applied" != 0 ]; then
+    die "your database already holds this server's tables ($_applied migrations) but ./secrets/signing_key is missing. A new key would make everything signed before impossible to check. $LOST_SECRETS_HELP Only if the old key is truly gone and you accept that, run: ./install.sh --new-signing-key. Your answers are kept in .env; no key was made and nothing was started."
+  fi
+fi
 
 # ---- 5. secrets, generated here with the image's own node; never printed ------------------------------------------
 # Files are mode 444 inside a 700 directory: the container runs as a different user (uid 1001), and only
@@ -384,7 +424,9 @@ say ""
 say "checking the configuration ..."
 docker compose config -q || die "docker compose does not accept this configuration."
 say "starting ..."
-run_or_logs docker compose up -d
+# Without a terminal (a log, CI) the pull progress would print thousands of lines.
+if [ -t 1 ]; then QUIET_PULL=; else QUIET_PULL=--quiet-pull; fi
+run_or_logs docker compose up -d $QUIET_PULL
 # the server reads its secret files at start: a changed one needs a restart
 [ "$SECRETS_CHANGED" = 0 ] || { say "a secret changed: restarting the Authority Server ..."; run_or_logs docker compose restart as; }
 

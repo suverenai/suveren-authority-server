@@ -15,14 +15,20 @@ phone approval app is served by the same container, on its own address.
   name. A rename later means every phone is paired again. Use real names, not IP addresses.
   The names may resolve only inside your network.
 - A certificate that phones and computers trust for both names (see step 2).
-- The Authority Server image, as a registry address or as a file for `docker load` (offline).
+- The Authority Server image, as a registry address or as a file for `docker load`.
+- Access to Docker Hub, or to a mirror of it (see "Offline mirror" below): install.sh pulls the
+  Caddy and Postgres images, also when the Authority Server image comes from a file.
 - Phones: they must be able to reach both names. If the server is only inside the company
   network, people connect to the company VPN first. Push notifications do not need the VPN
   (the server sends them outward), opening the app does.
 
 ## Install
 
-1. **Get the kit** onto the server and enter its folder: `cd deploy/compose`.
+1. **Get the kit.** It is the folder `deploy/compose` of this repository, taken at a release tag.
+   On the server:
+   `git clone --depth 1 --branch <release tag> https://github.com/suverenai/suveren-authority-server.git`,
+   then `cd suveren-authority-server/deploy/compose`. Without git, download that release's source
+   archive from the repository's Releases page, unpack it and enter the same folder.
 
 2. **Choose how the certificate is made.**
    - **Mode 2, your own certificate files (default).** One certificate (PEM, with the full chain)
@@ -34,10 +40,17 @@ phone approval app is served by the same container, on its own address.
      it for you. Names appear in public certificate logs.
    - There is no HTTP challenge: the server does not need to be reachable from the internet.
 
-3. **Run `./install.sh`.** It asks for the two names, the company name, the administrator's
-   email, bundled or your own Postgres, email (SMTP or none), push on or off, and the
-   certificate. It writes `.env` (readable by you only), generates the signing key and the push
-   key on this server, starts everything and waits until it is healthy. It then creates the first
+3. **Run `./install.sh`.** It first asks for the Authority Server image. If you loaded it from a
+   file, answer with the name `docker load` printed after `Loaded image:`; otherwise give the
+   registry address. Both name an exact version or digest. Then it asks for the two names, the
+   company name, the administrator's email, bundled or your own Postgres, email (SMTP or none),
+   push on or off, and the certificate. A path may start with `~/`. A wrong answer is asked
+   again. If the run stops after the questions, run it again: it offers your earlier answers,
+   and Enter keeps each one. Only an address with a password in it (your own database, SMTP) is
+   typed again.
+
+   It writes `.env` (readable by you only), generates the signing key and the push key on this
+   server, starts everything and waits until it is healthy. It then creates the first
    administrator and writes that account's API key to `secrets/admin_api_key` (readable by you only).
    It never prints the keys. You can run it again at any time **as long as `./secrets` is still
    there**: it keeps what exists and creates no second administrator. Run it without `./secrets`
@@ -184,12 +197,14 @@ from what Caddy adds, to count login and approval attempts per caller.
 
 ## Open items before this is released
 
-- The phone app must be built from a gateway release that has the `suveren-as-url` tag (commit
-  `e6548af2`, branch `selfhost/approve-runtime-as-url`). The gateway source the Dockerfile pins
-  today does not have it. The server therefore **refuses to start** with a phone app address set
-  (one line in the log) rather than serve an app that would talk to the wrong server. Until the pin
-  moves to a gateway release that has the tag, this image cannot run in the kit. The kit check
-  (`scripts/selfhost-kit-check.sh`) builds with that commit explicitly.
+- The phone app must be built from a gateway version that has the `suveren-as-url` tag (gateway
+  commit `e6548af2`, branch `selfhost/approve-runtime-as-url`). No gateway release has it yet, and
+  the `Dockerfile` pins gateway commit `838b0db9`, which does not. The kit always sets a phone app
+  address, so an image built from the `Dockerfile` as it is **refuses to start** in the kit (one
+  line in the log) rather than serve an app that would talk to the wrong server. The kit checks
+  (`scripts/selfhost-kit-check.sh`, `scripts/selfhost-kit-variants.sh`) build the image with
+  `GATEWAY_REF` and `GATEWAY_SHA` set to that commit. This stays open until the `Dockerfile` pins a
+  gateway release that has the tag.
 - The versions pinned in the `Dockerfile` (Node) and in `compose.yaml` / `.env.example` (Caddy, Postgres)
   were looked up on 2026-12-09 and are the owner's to confirm.
 - Not yet checked on a real Linux server by a person: root install, rootless Docker, a load balancer in front.
