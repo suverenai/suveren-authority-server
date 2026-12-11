@@ -28,6 +28,7 @@
  * one admin exists.
  */
 
+import { MEMBER_CLI } from '../src/lib/member-texts';
 import type { getUserByEmail as GetUserByEmail, registerUser as RegisterUser, generateApiKey as GenerateApiKey } from '../src/lib/users';
 
 export function parseArgs(argv: string[]): { name?: string; email?: string } {
@@ -86,7 +87,13 @@ export async function createAdmin(
   name: string,
   email: string,
   deps: CreateAdminDeps,
+  /**
+   * `admin: false` (`suveren-as create-user` without `--admin`): a team member. No API key is made (the member
+   * connects with the Connect sign-in) and nothing is said about ADMIN_USER_IDS. Default true: unchanged.
+   */
+  opts: { admin?: boolean } = {},
 ): Promise<CreateAdminResult> {
+  const admin = opts.admin ?? true;
   const normalizedEmail = email.toLowerCase().trim();
   const existing = await deps.getUserByEmail(normalizedEmail);
   if (existing && deps.placeAccount && deps.hasAnyWorkspace && !(await deps.hasAnyWorkspace(existing.id))) {
@@ -100,6 +107,7 @@ export async function createAdmin(
       message: repairedLine(normalizedEmail, placed.group.name),
     };
   }
+  if (existing && !admin) return { ok: false, message: MEMBER_CLI.memberExists(normalizedEmail, existing.id) };
   if (existing) {
     return {
       ok: false,
@@ -111,13 +119,13 @@ export async function createAdmin(
 
   const { user } = await deps.registerUser(name, normalizedEmail);
   const placed = deps.placeAccount ? await deps.placeAccount(user.id) : null;
-  const apiKey = await deps.generateApiKey(user.id);
+  const apiKey = admin ? await deps.generateApiKey(user.id) : undefined;
 
   return {
     ok: true,
     userId: user.id,
     apiKey,
-    message: `Add "${user.id}" to ADMIN_USER_IDS and restart the server.`,
+    message: admin ? `Add "${user.id}" to ADMIN_USER_IDS and restart the server.` : MEMBER_CLI.member,
     ...(placed ? { team: { name: placed.group.name, created: placed.created } } : {}),
   };
 }

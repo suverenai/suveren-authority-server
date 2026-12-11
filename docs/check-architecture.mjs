@@ -48,6 +48,13 @@ function resolvePath(rel) {
 
 /** `path` → symbols that must be defined in it. */
 const EXPECTED = {
+  'suveren-authority-server/apps/as/src/lib/member-signin-code.ts': [
+    'issueMemberSigninCode', 'memberCodeMatches', 'consumeMemberSigninCode', 'revokeMemberSigninCode', 'openMemberSigninCodes',
+  ],
+  'suveren-authority-server/apps/as/src/lib/admin-in-person.ts': ['adminInPerson'],
+  'suveren-authority-server/apps/as/src/lib/auth.ts': ['requireAdminInPerson'],
+  'suveren-authority-server/apps/as/src/lib/company-team.ts': ['addTeamMember', 'provisionWorkspace'],
+  'suveren-authority-server/apps/as/src/lib/device-keys/connect-page.ts': ['connectScript', 'CONNECT_SCRIPT'],
   'hap-core/src/gatekeeper.ts': ['verify', 'boundActionTypes'],
   'hap-core/src/frame.ts': ['canonicalBounds', 'computeBoundsHash', 'computeScopeHash'],
   'hap-core/src/mandate.ts': ['decodeMandateBlob', 'verifyMandateSignature'],

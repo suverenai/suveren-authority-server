@@ -52,7 +52,9 @@ The image has a command for the operator. Run it inside the container:
 |---|---|
 | `migrate` | Applies the database migrations that are still pending, and lists them. |
 | `schema-status` | Shows how many migrations the database has and how many the image has. Changes nothing. |
-| `create-admin --email <email> [--name <name>]` | Creates an administrator and prints its API key once. Then add the printed id to `ADMIN_USER_IDS` and recreate the container. |
+| `create-user --email <email> [--name <name>]` | Adds a person to the team and prints a one-time sign-in code for them (24 hours, one use). They type it on the Connect page instead of an emailed code. No API key. |
+| `create-user --admin --email <email> [--name <name>]` | Creates an account for an administrator and prints its API key once. It is an administrator only after you add the printed id to `ADMIN_USER_IDS` and recreate the container. |
+| `create-admin --email <email> [--name <name>]` | The same as `create-user --admin`. |
 | `key-fingerprint` | Prints the fingerprint of the signing key. A gateway shows the same fingerprint when it connects. |
 | `generate-signing-key <path>` | Writes a new signing key file. Never overwrites a file. |
 | `generate-vapid-key <path>` | Writes a new key file for push notifications. Never overwrites a file. |

@@ -220,3 +220,19 @@ export async function requireAdmin(request: NextRequest): Promise<AuthResult> {
   }
   return auth;
 }
+
+/**
+ * The administrator in person: `requireAdmin` AND a dashboard session the admin opened in a browser (kind 'browser' or
+ * 'email-link'). Refused: the API key (a program, possibly an AI agent, can hold it), a device session and a gateway's
+ * session. For the actions that let a person in (adding a member, a one-time sign-in code): no AI agent may reach them.
+ */
+export async function requireAdminInPerson(request: NextRequest): Promise<AuthResult> {
+  const auth = await requireAdmin(request);
+  if (auth.authMode !== 'session' || (auth.sessionKind !== 'browser' && auth.sessionKind !== 'email-link')) {
+    throw new AuthError(ADMIN_IN_PERSON_TEXT, 'ADMIN_SIGNIN_REQUIRED');
+  }
+  return auth;
+}
+
+// DRAFT
+export const ADMIN_IN_PERSON_TEXT = 'Sign in to the admin dashboard in your browser to do this.';

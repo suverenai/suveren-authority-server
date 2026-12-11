@@ -475,6 +475,28 @@ MOVES it.
   `POST /api/teams/:id/leave` and `DELETE /api/groups/:id` refuse with
   `TEAM_ONLY` there; the dashboard hides create/join/leave/invite/delete. No
   response shape a gateway reads changes; a gateway sees no `isPersonal` group.
+- **Self-hosted: adding members and the one-time sign-in code** (owner decision
+  2026-12-11). The admin's copied login link (`send-login`) opens a dashboard
+  session only; Connect accepts only a `connect-signin` session, so without
+  email no gateway could connect. `src/lib/member-signin-code.ts`:
+  `issueMemberSigninCode` (6 digits, SHA-256 of `<account id>:<code>` stored,
+  24 h, one open code per account, ends the address's wrong-try lock),
+  `memberCodeMatches` (read by `completeConnectSignin` in
+  `src/lib/device-keys/connect-signin.ts`, self-hosted only, in the same code
+  field and under the same counters as the emailed code),
+  `consumeMemberSigninCode` (in the session's transaction: one use),
+  `revokeMemberSigninCode`, `openMemberSigninCodes`. `addTeamMember`
+  (`src/lib/company-team.ts`) makes the account and its team row in one
+  transaction, no API key. Routes `api/admin/members` and
+  `api/admin/users/[userId]/signin-code` take only the administrator in person
+  (`src/lib/admin-in-person.ts`, `requireAdminInPerson` in `src/lib/auth.ts`:
+  a browser dashboard session; never the API key, a device or a gateway
+  session). Dashboard: `app/admin/users/MemberActions.tsx`. Command:
+  `suveren-as create-user [--admin]` (`create-admin` = `--admin`). The Connect
+  page wording for self-hosted is `connectScript` in
+  `src/lib/device-keys/connect-page.ts` (suveren.ai gets `CONNECT_SCRIPT`
+  unchanged). Texts: `src/lib/member-texts.ts`. Table `member_signin_codes`
+  (migration `043_member_signin_codes.sql`).
 
 ---
 

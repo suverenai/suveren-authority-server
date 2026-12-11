@@ -14,6 +14,7 @@ import { sql } from 'kysely';
 import { getDb, type Executor } from './db';
 import { ISSUER_NAME, isSelfHosted } from './config';
 import { createPersonalWorkspace, getGroup, type Group } from './groups-store';
+import { generateKeyBearingDid, getUserByEmailCaseInsensitive } from './users';
 
 /** The refusal code for the team actions a team-only server does not offer (create / leave / delete a team). */
 export const TEAM_ONLY = 'TEAM_ONLY';
@@ -113,4 +114,30 @@ export async function provisionWorkspace(userId: string, userName: string, db: E
     return;
   }
   await createPersonalWorkspace(userId, userName, db);
+}
+
+/**
+ * Self-hosted: the administrator adds a person (admin dashboard, owner decision 2026-12-11). The account and its place
+ * in the company team are made in one transaction. The address is compared without regard to case; an address that
+ * already has an account is refused (`exists`) and nothing is made. No API key is made: the person connects their
+ * gateway with the Connect sign-in (by email, or with a one-time code from the administrator).
+ */
+export async function addTeamMember(
+  name: string,
+  email: string,
+): Promise<{ ok: true; user: { id: string; name: string; email: string }; team: CompanyTeamPlacement } | { ok: false; exists: true }> {
+  if (!isSelfHosted) throw new Error('adding team members is for a self-hosted server');
+  const did = await generateKeyBearingDid();
+  return getDb().transaction().execute(async (trx) => {
+    if (await getUserByEmailCaseInsensitive(email, trx)) return { ok: false as const, exists: true as const };
+    const id = randomUUID();
+    const { rows } = await sql<{ id: string }>`
+      insert into users (id, name, email, api_key_hash, did, status, created_at)
+      values (${id}, ${name}, ${email}, '', ${did}, 'active', ${Date.now()})
+      on conflict (email) do nothing returning id
+    `.execute(trx);
+    if (rows.length === 0) return { ok: false as const, exists: true as const };
+    const team = await joinCompanyTeam(id, trx);
+    return { ok: true as const, user: { id, name, email }, team };
+  });
 }

@@ -4,7 +4,8 @@
  * Plain node (the image has no tsx): scripts/build-runtime.mjs bundles this file into dist-runtime/cli.js.
  * The container's own environment applies (SUVEREN_DB_URL, SUVEREN_SIGNING_KEY_FILE, ...), so a command sees
  * exactly what the running server sees. Secret key material is never printed: key commands print the public key
- * and its fingerprint only. The one secret shown is the new admin's API key, once, as scripts/create-admin.ts does.
+ * and its fingerprint only. The secrets shown, once each: a new admin's API key (as scripts/create-admin.ts does) and a new
+ * member's one-time sign-in code (create-user).
  *
  * `runCli` returns the exit code and writes through `io`, so tests run it without a child process.
  */
@@ -19,6 +20,7 @@ import { getPublicKeyHex } from '../lib/keys';
 import { vapidKeys } from '../lib/device-keys/web-push';
 import { pushFetch, selectProxyUrl } from '../lib/device-keys/push-dispatch';
 import { createAdmin, teamLine } from '../../scripts/create-admin';
+import { MEMBER_CLI } from '../lib/member-texts';
 
 export interface CliIo {
   out: (line: string) => void;
@@ -29,8 +31,11 @@ const USAGE = `Usage: suveren-as <command>
 
   migrate                       apply pending database migrations and print what was applied
   schema-status                 read-only: how many migrations the database has recorded, and how many this image ships
+  create-user --email <email> [--name <name>] [--admin]
+                                add a person to the team and print a one-time sign-in code for them;
+                                --admin: an administrator instead (prints its API key and the ADMIN_USER_IDS line, no code)
   create-admin --email <email> [--name <name>]
-                                create the first (or another) admin account
+                                the same as create-user --admin
   key-fingerprint               fingerprint of the signing public key (what a gateway shows when it pairs)
   generate-signing-key <path>   write a new signing key file (mode 0400); refuses to overwrite
   generate-vapid-key <path>     write a new push (VAPID) key file (mode 0400); refuses to overwrite
@@ -95,10 +100,22 @@ function validateDbOnly(): void {
   if (!process.env.SUVEREN_DB_URL) throw new Error('SUVEREN_DB_URL (or SUVEREN_DB_URL_FILE) is not set');
 }
 
-async function cmdCreateAdmin(args: string[], io: CliIo): Promise<number> {
+/** UTC, to the minute: the server's clock, whatever the admin's time zone. */
+function utcMinute(sec: number): string {
+  return new Date(sec * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+}
+
+/**
+ * `create-user` (a team member, default) and `create-user --admin` / `create-admin` (an administrator).
+ * Lines install.sh reads, kept exactly: "  User id:  ", "  API key:  " and "  ADMIN_USER_IDS=" (admin only).
+ * A member gets a one-time sign-in code (self-hosted with device keys on), never an API key.
+ */
+async function cmdCreateUser(args: string[], io: CliIo, admin: boolean): Promise<number> {
   const email = flag(args, '--email');
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    io.err('Usage: suveren-as create-admin --email <email> [--name <name>]');
+    io.err(admin
+      ? 'Usage: suveren-as create-admin --email <email> [--name <name>]'
+      : 'Usage: suveren-as create-user --email <email> [--name <name>] [--admin]');
     return 2;
   }
   const name = flag(args, '--name') || email.split('@')[0];
@@ -114,7 +131,7 @@ async function cmdCreateAdmin(args: string[], io: CliIo): Promise<number> {
   const r = await createAdmin(name, email, {
     getUserByEmail, registerUser, generateApiKey,
     ...(team ? { placeAccount: (id: string) => team.joinCompanyTeam(id), hasAnyWorkspace: (id: string) => team.hasAnyWorkspace(id) } : {}),
-  });
+  }, { admin });
   if (!r.ok) {
     io.err(r.message);
     return 1;
@@ -123,16 +140,32 @@ async function cmdCreateAdmin(args: string[], io: CliIo): Promise<number> {
     io.out(r.message);
     return 0;
   }
+  io.out(MEMBER_CLI.created(email.trim().toLowerCase()));
+  io.out(`  User id:  ${r.userId}`);
+  if (admin) io.out(`  API key:  ${r.apiKey}`);
+  if (r.team) io.out(`  ${teamLine(r.team)}`);
+  if (!admin) {
+    const { deviceKeysEnabled } = await import('../lib/device-keys/flag');
+    if (isSelfHosted && deviceKeysEnabled()) {
+      const { issueMemberSigninCode } = await import('../lib/member-signin-code');
+      const { code, expiresAt } = await issueMemberSigninCode(r.userId!, null);
+      io.out(MEMBER_CLI.codeLine(code));
+      io.out(MEMBER_CLI.codeRules(utcMinute(expiresAt)));
+      io.out(MEMBER_CLI.codeHowTo);
+    } else if (isSelfHosted) {
+      io.out(MEMBER_CLI.noCodeDeviceKeysOff);
+    }
+    io.out(MEMBER_CLI.member);
+    return 0;
+  }
   const current = (process.env.ADMIN_USER_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   const next = [...current, r.userId!].join(',');
-  io.out('Admin account created.');
-  io.out(`  User id:  ${r.userId}`);
-  io.out(`  API key:  ${r.apiKey}`);
-  if (r.team) io.out(`  ${teamLine(r.team)}`);
   io.out('The API key is shown once and cannot be recovered; store it now.');
+  io.out(MEMBER_CLI.notAdminYet);
   io.out('Admin rights are not stored in the database: this server reads the list of admins from the environment variable ADMIN_USER_IDS.');
   io.out('Set it in the container environment (for example in the Compose file), then recreate the container:');
   io.out(`  ADMIN_USER_IDS=${next}`);
+  io.out(MEMBER_CLI.adminCodeLater);
   return 0;
 }
 
@@ -226,7 +259,8 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     switch (cmd) {
       case 'migrate': return await cmdMigrate(io);
       case 'schema-status': return await cmdSchemaStatus(io);
-      case 'create-admin': return await cmdCreateAdmin(args, io);
+      case 'create-user': return await cmdCreateUser(args.filter((a) => a !== '--admin'), io, args.includes('--admin'));
+      case 'create-admin': return await cmdCreateUser(args, io, true);
       case 'key-fingerprint': return await cmdKeyFingerprint(io);
       case 'generate-signing-key': return cmdGenerateSigningKey(args, io);
       case 'generate-vapid-key': return cmdGenerateVapidKey(args, io);
