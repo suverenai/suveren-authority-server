@@ -202,13 +202,24 @@ export function validateConfig(): void {
     return;
   }
   logEditionDeprecationOnce();
-  const problems: string[] = settingValueProblems();
   if (!isProd) {
+    const problems = settingValueProblems();
     if (problems.length > 0) refuse(problems);
     validated = true;
     return;
   }
+  const problems = productionConfigProblems({ database: true });
+  if (problems.length > 0) refuse(problems);
+  validated = true;
+}
 
+/**
+ * Every problem a production server refuses to start with. `database: false` leaves out the two checks of the
+ * database setting (SUVEREN_DB_URL present, its TLS settings) — only for a build that has no database of its own
+ * (a Vercel preview, selfhost/settings-check.ts); a running server always checks them (validateConfig).
+ */
+export function productionConfigProblems(opts: { database: boolean }): string[] {
+  const problems: string[] = settingValueProblems();
   const rawRetire = process.env.SUVEREN_API_KEY_RETIRE;
   if (rawRetire !== undefined && rawRetire !== '' && rawRetire !== 'on' && rawRetire !== 'off') {
     problems.push(`SUVEREN_API_KEY_RETIRE must be "on" or "off" (got "${rawRetire}").`);
@@ -226,14 +237,16 @@ export function validateConfig(): void {
   // move landed; self-hosted does not have its own
   // backend beyond it). lib/db.ts has no in-memory fallback at all, so a
   // missing SUVEREN_DB_URL is refused unconditionally in production.
-  if (!process.env.SUVEREN_DB_URL) {
-    problems.push('No durable store: set SUVEREN_DB_URL to a postgres:// connection string.');
-  }
+  if (opts.database) {
+    if (!process.env.SUVEREN_DB_URL) {
+      problems.push('No durable store: set SUVEREN_DB_URL to a postgres:// connection string.');
+    }
 
-  try {
-    validateDbTlsSettings();
-  } catch (err) {
-    problems.push((err as Error).message.replace(/^\[AS\] /, ''));
+    try {
+      validateDbTlsSettings();
+    } catch (err) {
+      problems.push((err as Error).message.replace(/^\[AS\] /, ''));
+    }
   }
 
   if (getEmailTransportName() === 'smtp' && !(process.env.SMTP_URL && process.env.EMAIL_FROM)) {
@@ -258,9 +271,7 @@ export function validateConfig(): void {
     );
   }
 
-  if (problems.length > 0) refuse(problems);
-
-  validated = true;
+  return problems;
 }
 
 function refuse(problems: string[]): never {
