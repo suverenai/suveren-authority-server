@@ -491,7 +491,12 @@ MOVES it.
   (`assertCompanyModeMatchesData`, `CompanyModeMismatchError`): a one-company
   server on a database with a Personal workspace refuses to start, from
   `src/instrumentation.ts` `register()` (Vercel, `next start`, `next dev`) and
-  from `migrateAtStart` (the image). The test suite runs with
+  from `migrateAtStart` (the image). On a Vercel build (`VERCEL=1`, which has the
+  target environment's settings) `npm run build` first runs
+  `scripts/check-settings-at-build.mjs`: it bundles `src/selfhost/settings-check.ts`
+  (`checkSettingsAtBuild`: `validateConfig` as in production, then the fail-safe
+  against the database) and stops the build when either refuses, so the previous
+  deployment keeps serving. Every other build skips it. The test suite runs with
   `SUVEREN_EDITION=master` unless a test chooses (`src/test/hosted-defaults.ts`);
   the twins compare suveren.ai's settings by name with the company defaults
   (`src/test/modes.ts`).

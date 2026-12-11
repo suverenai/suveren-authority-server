@@ -74,3 +74,34 @@ describe('instrumentation register(): the company mode against the data', () => 
     });
   });
 });
+
+describe('the same checks as a Vercel build step (selfhost/settings-check.ts)', () => {
+  const base = { NODE_ENV: 'production', NEXT_PHASE: '', SUVEREN_EDITION: '', SP_PRIVATE_KEY: 'aa'.repeat(32), SUVEREN_SIGNING_KEY_FILE: '',
+    SUVEREN_ISSUER_NAME: 'suveren.ai', NEXT_PUBLIC_SITE_URL: 'https://www.suveren.ai', SUVEREN_PUBLIC_URL: '', SUVEREN_TRUSTED_PROXY: 'vercel',
+    SUVEREN_PROFILE_SOURCE: '', HAP_PROFILE_SOURCES: '', EMAIL_TRANSPORT: '', SUVEREN_SEED_DEV_USERS: '', SUVEREN_VAPID_PRIVATE_KEY: '' };
+  async function check(env: Record<string, string>) {
+    vi.resetModules();
+    for (const [k, v] of Object.entries({ ...base, SUVEREN_DB_URL: url, ...env })) vi.stubEnv(k, v);
+    const { checkSettingsAtBuild } = await import('../selfhost/settings-check');
+    return checkSettingsAtBuild();
+  }
+
+  it('a missing setting stops the build with the start-up message', async () => {
+    const r = await check({ SUVEREN_MULTI_COMPANY: 'on', SUVEREN_ISSUER_NAME: '' });
+    expect(r.ok).toBe(false);
+    expect(r.lines[0]).toMatch(/Set SUVEREN_ISSUER_NAME/);
+  });
+
+  it('one company on this database (it holds a Personal workspace) stops the build; several companies pass', async () => {
+    const off = await check({ SUVEREN_MULTI_COMPANY: '' });
+    expect(off.ok).toBe(false);
+    expect(off.lines[0]).toMatch(/Refusing to start: this database holds 1 Personal workspace/);
+    expect((await check({ SUVEREN_MULTI_COMPANY: 'on' })).ok).toBe(true);
+  });
+
+  it('an unreachable database is reported, not counted', async () => {
+    const r = await check({ SUVEREN_MULTI_COMPANY: '', SUVEREN_DB_URL: 'postgres://nobody:x@127.0.0.1:1/none' });
+    expect(r.ok).toBe(true);
+    expect(r.lines[0]).toMatch(/could not reach the database/);
+  });
+});
