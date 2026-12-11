@@ -75,10 +75,9 @@ phone approval app is served by the same container, on its own address.
    do it right after the install. The log on the Users page ("Administrator changes") lists every
    passkey registered.
 
-   DRAFT, wording not yet approved: **Three ways to make the passkey.** Windows Hello on the
-   computer itself (PIN, face or fingerprint). Your phone: the browser shows a QR code, you scan it
-   with the phone's camera and confirm there; Bluetooth must be on, on both. Or a security key (a
-   USB or NFC key) with its own PIN. On a Mac, Touch ID works as well.
+   **Make the passkey with what you have:** Windows Hello or Touch ID on this computer, your phone
+   (scan the QR code the browser shows; Bluetooth on), or a security key. Use the one your company's
+   security rules allow.
 
 ## Push notifications and the network
 
