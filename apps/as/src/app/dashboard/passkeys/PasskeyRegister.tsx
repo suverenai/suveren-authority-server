@@ -8,8 +8,8 @@
 import { useState } from 'react';
 import { PASSKEY_TEXTS as T } from '@/lib/device-keys/passkey-texts';
 
-const toB64u = (b: ArrayBuffer): string => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const fromB64u = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
+export const toB64u = (b: ArrayBuffer): string => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export const fromB64u = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
 
 interface Pending { request_id: string; cred_id: string; rp_id: string; expires_at: number; code: string }
 
@@ -90,7 +90,7 @@ export function PasskeyRegister({ isSelfHosted = false }: { isSelfHosted?: boole
  * bytes after rpIdHash(32) flags(1) signCount(4) aaguid(16) credIdLen(2) credId. Read with a minimal CBOR walk of
  * the top-level map; the AS verifies all of it again.
  */
-function coseFromAttestation(att: Uint8Array): string | null {
+export function coseFromAttestation(att: Uint8Array): string | null {
   try {
     const authData = findAuthData(att);
     if (!authData) return null;

@@ -118,7 +118,8 @@ Follow the reference before you answer.
 | `src/lib/device-keys/mandate-bodies.ts` | Sealed mandate bodies: ciphertext and one wrap per active device, nothing else; prepared for 7 days, then until the signed expiry; deleted on revoke, on a newer version and at expiry; re-wrap for a later device, never replacing a wrap. Table `mandate_bodies` |
 | `src/lib/device-keys/mandate-receipts.ts` | Gateway receipts of a grant: verified with hap-core `verifyReceipt`, stored once per (mandate, version, gateway), served to devices that may see the mandate. Table `mandate_receipts` |
 | `src/lib/device-keys/device-route.ts` | `requireDeviceCaller`: a device session of an allowed kind for the mandate-grant routes, nothing else |
-| `src/lib/device-keys/passkey-registration.ts` | A phone's WebAuthn registration, verified. `parseRegistration` (structure, `clientDataJSON` type/origin/not cross-origin, relying party hash, flags UP+UV+AT, credential id and ES256 P-256 key on the curve, in a ~120-line CBOR reader on Node crypto: no WebAuthn library is a dependency), `matchRegistration` (challenge = `sha256("suveren-passkey-register-v1" 0x00 key_id)`, and the entry's `device.check` names this credential and key), `registrationChallenge`. Attestation "none": the registration does not prove possession of the key (the first sign-in check does) and the origin is a client-written field, so this guards against a look-alike page, not a program. "Phone" is not a security class: `kind` is the entry's claim, synced passkeys are accepted, `sign_count` is not checked, the origin is not checked at sign-in; nothing may rely on it for a phone-only rule  |
+| `src/lib/device-keys/passkey-registration.ts` | A phone's WebAuthn registration, verified. `parseRegistration` (structure, `clientDataJSON` type/origin/not cross-origin, relying party hash, flags UP+UV+AT, credential id and key; a phone's check key ES256 P-256 on the curve only, a dashboard or administrator sign-in passkey also RS256 or EdDSA; CBOR and keys in `passkey-keys.ts` on Node crypto: no WebAuthn library is a dependency), `matchRegistration` (challenge = `sha256("suveren-passkey-register-v1" 0x00 key_id)`, and the entry's `device.check` names this credential and key), `registrationChallenge`. Attestation "none": the registration does not prove possession of the key (the first sign-in check does) and the origin is a client-written field, so this guards against a look-alike page, not a program. "Phone" is not a security class: `kind` is the entry's claim, synced passkeys are accepted, `sign_count` is not checked, the origin is not checked at sign-in; nothing may rely on it for a phone-only rule  |
+| `src/lib/device-keys/passkey-keys.ts` | Passkey keys and signatures on Node crypto. `coseToKey` (a COSE_Key read strictly: ES256 P-256 on the curve, RS256 with a 2048 to 4096-bit modulus, EdDSA Ed25519), `verifySignInAssertion` (a sign-in passkey's assertion: relying party, UP+UV, `webauthn.get`, challenge, signature), `readCbor` (definite lengths, depth-limited). `CHECK_KEY_ALGS` = ES256 only: a device's check key signs protocol objects and hap-core `verifyCheck` reads ES256 only. `SIGN_IN_ALGS` = ES256, RS256, EdDSA for dashboard and administrator sign-in passkeys (Windows Hello often makes RS256 keys); `signInPubKeyCredParams` is what the creation options offer, in that order |
 | `src/lib/device-keys/app-origin.ts` | `appAddress` / `parseAppOrigin`: the phone app's address from `SUVEREN_APP_ORIGIN` (bare https origin; http for localhost only; unset = no phone is admitted, `503 APP_ORIGIN_NOT_CONFIGURED`). Its host is the passkey's relying-party id; its origin is the only one that may send `Authorization` across sites (`src/middleware.ts` answers its preflight; `next.config.mjs` no longer lists the header for every origin) |
 | `src/lib/device-keys/pairing.ts` | The pairing mailbox (migration `030_phone_pairing.sql`: `pairing_mailboxes`, `passkeys`, `sessions.last_use_at`). `createMailbox` (a granting device's session; 10 minutes; 5 open per person; pairing ids are 16 canonical bytes, checked before any rate-limit key; bodies are capped before parsing; NUL in a body is a 400), `readMailbox` (the id is the capability; messages and the owner's chain), `postMessage` (each kind once, first wins, 5 x 8 KB; the server cannot check a MAC), `storePairingPasskey` (a joining phone's registration under the pairing id, for the admitter's `add`). Routes `api/devices/pairings`, `…/[id]`, `…/[id]/messages`, `…/[id]/passkey`; a phone session may call exactly these (`approveAppMayCall`) |
 | `src/lib/device-keys/push.ts` | Notifications to phones (migration `033_push_notifications.sql`: `push_subscriptions`, `push_sends`, `push_held`). `notifyWaitingProposal` (called by `api/proposals` POST after the proposal is stored, only when it carries device wraps; never throws): one notification to every active phone that holds a wrap, payload `{ ids }` encrypted to the phone, limits per person: `PUSH_HOURLY_CAP` 50 an hour, every waiting proposal notifies at once, nothing is held for grouping (the phone groups them); over the cap nothing is sent or held. `flushHeldNotifications` (only `api/push/flush`, by hand: POST with `SUVEREN_PUSH_FLUSH_SECRET`, or GET with `CRON_SECRET`; no cron calls it; a submission never sends other people's held notifications; skips people at the cap). A send to nobody that failed in a retryable way (5xx, 429, network, timeout) is tried once more after ~1.5 s, then not counted and its ids are held again and go out with the person's next notification; device notices (`notifyDeviceNotice`) have their own cap of 20 an hour (`push_sends` rows with count 0), separate from the proposal cap; each phone is sent only the ids it holds a wrap of. `storeSubscription` / `deleteSubscription` (`api/devices/me/push` PUT/DELETE, phone session only; `isAllowedEndpoint`: known push services over HTTPS, plus exact `SUVEREN_PUSH_EXTRA_ORIGINS` for a test endpoint). A subscription is deleted with its device (`chain-store.ts` `deriveDevices`, `identity-reset.ts`), with the account (`users.ts` `deleteUser`) and on a 404/410 from the push service. `api/push/key` serves the VAPID public key |
@@ -130,7 +131,7 @@ Follow the reference before you answer.
 | `src/app/api/teams/[id]/{members/replace,members/resign,handover,handover/list,handover/sign,offers}/route.ts` | The member-list change routes (device session; flag off: 404): `POST members/replace`, `POST members/resign`, `POST/GET/DELETE handover`, `POST handover/list`, `POST handover/sign`, `GET offers` |
 | `src/lib/housekeeping.ts` | Deletions the privacy page promises for data with no other owner (migration `040_privacy_retention.sql`). `deleteExpiredRateLimitBuckets` (the rate-limit key is the caller's IP; deleted once the window plus one window is over), `deleteExpiredRegistrations` (expired `pending_registrations` and `resend_cooldowns`; `waitlist_entries` rejected for `REJECTED_KEEP_DAYS` = 90 days, counted from `rejected_at`, or undecided for `UNDECIDED_KEEP_DAYS` = 365; approved ones stay), `maybeSweepExpired` (lazy, once a minute per process, from `rateLimit` and `POST /api/auth/register`; no scheduler). Independent of `SUVEREN_DEVICE_KEYS` |
 | `src/lib/device-keys/proposal-retention.ts` | Retention of proposal content (switch on only; migration `032_retention_dashboard_passkeys.sql`: `proposals.content_deleted_at`). `deleteEndedContent` (ciphertext, content keys, device wraps and card context of an ended proposal: executed, refused, rejected, withdrawn, expired; called by `proposal-store.ts` in the same transaction as each terminal CAS), `deleteAllPastBackstop` (after `SUVEREN_RETENTION_BACKSTOP_DAYS`, default 30: ALL content, notes included, of every proposal that is not waiting, `committed` ones too; a change-needed note is read by the submitting gateway after the rejection, so only the backstop removes it), `deleteOldPasskeyRequests` (approved dashboard passkey requests after 30 days), `applyProposalRetention` / `maybeApplyProposalRetention` (lazy sweep from `GET /api/proposals` and `GET /api/proposals/:id`, once a minute per process, one awaited step of at most `RETENTION_BATCH` rows each, `for update skip locked`, partial indexes `proposals_retention_due` / `proposals_retention_backstop`; there is no scheduler). Also called from identity-reset's rejection SQL and from `updateProposal`, which never writes the encrypted content back. Keeps the row, decision, fingerprint, ticket (`api/tickets/export` then shows `content: null`, same shape); never touches legacy plaintext (PE8) |
-| `src/lib/device-keys/dashboard-passkeys.ts` | Dashboard sign-in by passkey (switch on only; migration 032: `passkey_registrations`, `passkey_login_challenges`, a unique dashboard credential id). `startRegistration` (a `browser` session of a chain account), `submitCredential` (the browser's registration, verified by `passkey-registration.ts` `parseRegistration` against `SUVEREN_DASHBOARD_ORIGIN`, challenge = the request's), `approveRegistration` (`suveren-passkey-register`, signed by the session's device, active and granting at the named head, with its check over the object hash; then `passkeys` kind 'dashboard'), `loginOptions` / `login` (single-use challenge, 30 per caller address a minute; the account from the assertion's user handle, then the credential; origin checked here, assertion by hap-core `verifyCheck`; valid only while the approving device is active; the passkey row is deleted with the device's `remove` and with a new root DID, in the same transaction). Routes `api/passkeys/register/{options,credential}`, `api/passkeys/register`, `api/passkeys/login/options`, `api/passkeys/login`; screens `app/dashboard/passkeys`, `app/login/PasskeySignIn.tsx` (texts DRAFT in `passkey-texts.ts`). `lib/auth.ts` `refuseEmailLinkWrite` (from `requireAuth`, `POST /api/profiles`, `/api/auth/generate-key`) refuses every write from an email-link session of a chain account (`EMAIL_LINK_READ_ONLY`); routes answer it with `authErrorOr401` (403 for it, 401 as before for everything else) |
+| `src/lib/device-keys/dashboard-passkeys.ts` | Dashboard sign-in by passkey (switch on only; migration 032: `passkey_registrations`, `passkey_login_challenges`, a unique dashboard credential id). `startRegistration` (a `browser` session of a chain account), `submitCredential` (the browser's registration, verified by `passkey-registration.ts` `parseRegistration` against `SUVEREN_DASHBOARD_ORIGIN`, challenge = the request's), `approveRegistration` (`suveren-passkey-register`, signed by the session's device, active and granting at the named head, with its check over the object hash; then `passkeys` kind 'dashboard'), `loginOptions` / `login` (single-use challenge, 30 per caller address a minute; the account from the assertion's user handle, then the credential; origin checked here, assertion by `passkey-keys.ts` `verifySignInAssertion` (ES256, RS256 or EdDSA); valid only while the approving device is active; the passkey row is deleted with the device's `remove` and with a new root DID, in the same transaction). Routes `api/passkeys/register/{options,credential}`, `api/passkeys/register`, `api/passkeys/login/options`, `api/passkeys/login`; screens `app/dashboard/passkeys`, `app/login/PasskeySignIn.tsx` (texts DRAFT in `passkey-texts.ts`). `lib/auth.ts` `refuseEmailLinkWrite` (from `requireAuth`, `POST /api/profiles`, `/api/auth/generate-key`) refuses every write from an email-link session of a chain account (`EMAIL_LINK_READ_ONLY`); routes answer it with `authErrorOr401` (403 for it, 401 as before for everything else) |
 | `src/app/api/mandates/[id]/grants/route.ts` | `POST`/`GET /api/mandates/:id/grants` (device session). Also `[id]/receipts`, `[id]/body`, and `api/mandates/prepared/route.ts` (`POST`/`GET`) |
 | `Dockerfile`, `start.js`, `app-server.js` (in `apps/as`) | Self-hosted image only; Vercel uses none of them. A build stage fetches the PUBLIC gateway source at `GATEWAY_REF` and fails unless it is commit `GATEWAY_SHA`, installs with `pnpm --frozen-lockfile` and builds `apps/approve` only; its `dist` is copied to `/app/approve-dist`. `start.js` (the CMD) starts `createAppServer` from `app-server.js` (no dependencies; GET/HEAD only, no path outside the app directory, SPA fallback, `index.html`/`sw.js` no-cache, `/assets` immutable, the live CSP of app.suveren.ai with `connect-src` = the AS origin, HSTS, writes `SUVEREN_PUBLIC_URL` into `<meta name="suveren-as-url">` at start) on `SUVEREN_APP_PORT` (default 3001) only while `SUVEREN_APP_ORIGIN` is set, then requires Next's `server.js`; either server dying ends the process non-zero. `/api/health` adds `approve_app` `{ref, sha}` (from the image's `SUVEREN_APPROVE_APP_REF/SHA`); hosted has no such key. Self-hosted `middleware.ts` also sets `Cache-Control: no-store` on `/api/` answers (Vary: Origin does not survive in Next 14) |
 | `start.js` (self-hosted part), `src/selfhost/boot.ts`, `src/selfhost/scheduler.ts`, `scripts/build-runtime.mjs` (in `apps/as`) | Self-hosted runtime; hosted (Vercel, or an image started without `SUVEREN_EDITION=self-hosted`) never loads it. `scripts/build-runtime.mjs` (esbuild; `npm run build:runtime`, run by the Dockerfile builder stage) bundles `src/selfhost/boot.ts` and `src/selfhost/cli-main.ts` into plain node files under `dist-runtime/` (git-ignored), because the image has no tsx. Before any server listens, `start.js` calls `migrateAtStart` (`validateConfig`, then the schema guard, then `applyMigrationsListed` from `db.ts` (`applyMigrations` is the same thing without a return value, which db tests pin); it logs `[suveren] applied N migrations:...` or `database is current`); a failure ends the process with exit 1 and one line. After the servers listen it calls `startScheduler`: `SCHEDULER_JOBS` run once a minute (first run 10 s after start), calling the functions directly: `housekeeping` (`deleteExpiredRateLimitBuckets`, `deleteExpiredRegistrations`), `proposal-retention` (`applyProposalRetention`), `push-flush` (`flushHeldNotifications`) and `live-events-prune` (only with live events on). Hosted has no cron (`vercel.json` has none; `api/push/flush` is a manual secret route), so every job there is lazy. Each run takes a per-job transaction-scoped Postgres advisory lock on its own connection (`withJobLock`; a second instance skips the run) and logs a run only when it changed something (`[scheduler] <job> ok in N ms:...`) or failed, plus one `[scheduler] <job> alive: N runs, nothing to do` heartbeat per job per hour (a skipped run is counted, not logged); a `SchedulerJob.run` returns `{ summary, changed }` |
@@ -461,6 +462,87 @@ MOVES it.
   ends its Personal mandates/proposals via the same `applyMemberSideEffects`
   path. `--dry-run` (default) reports counts per account (userId only);
   `--apply` writes. Idempotent.
+- **Self-hosted: accounts are team only** (owner decision 2026-12-10). With
+  `SUVEREN_EDITION=self-hosted` no Personal workspace is ever created.
+  `src/lib/company-team.ts`: `provisionWorkspace` is what every account-making
+  path calls (master: `createPersonalWorkspace`, unchanged; self-hosted:
+  `joinCompanyTeam`). The company team is the oldest non-personal group (no
+  column, no migration); `joinCompanyTeam` creates it, named `ISSUER_NAME`,
+  with the first account as its team admin, under a transaction advisory lock,
+  and adds every later account as a member. `suveren-as create-admin` passes
+  it to `createAdmin` (`scripts/create-admin.ts`) as `placeAccount`, and adds
+  an existing account with no workspace (made by an older image) to the team
+  without a new key. `POST /api/groups`, `POST /api/groups/:id/leave`,
+  `POST /api/teams/:id/leave` and `DELETE /api/groups/:id` refuse with
+  `TEAM_ONLY` there; the dashboard hides create/join/leave/invite/delete. No
+  response shape a gateway reads changes; a gateway sees no `isPersonal` group.
+- **Self-hosted: adding members and the one-time sign-in code** (owner decision
+  2026-12-11). The admin's copied login link (`send-login`) opens a dashboard
+  session only; Connect accepts only a `connect-signin` session, so without
+  email no gateway could connect. `src/lib/member-signin-code.ts`:
+  `issueMemberSigninCode` (6 digits, SHA-256 of `<account id>:<code>` stored,
+  24 h, one open code per account, ends the address's wrong-try lock),
+  `memberCodeMatches` (read by `completeConnectSignin` in
+  `src/lib/device-keys/connect-signin.ts`, self-hosted only, in the same code
+  field and under the same counters as the emailed code),
+  `consumeMemberSigninCode` (in the session's transaction: one use),
+  `revokeMemberSigninCode`, `openMemberSigninCodes`. `addTeamMember`
+  (`src/lib/company-team.ts`) makes the account and its team row in one
+  transaction, no API key. Routes `api/admin/members` and
+  `api/admin/users/[userId]/signin-code` take only the administrator in person
+  (`src/lib/admin-in-person.ts`, `requireAdminInPerson` in `src/lib/auth.ts`:
+  a browser dashboard session; never the API key, a device or a gateway
+  session); so does `send-login`, on both editions. Dashboard: `app/admin/users/MemberActions.tsx`. Command:
+  `suveren-as create-user [--admin]` (`create-admin` = `--admin`). The Connect
+  page wording for self-hosted is `connectScript` in
+  `src/lib/device-keys/connect-page.ts` (suveren.ai gets `CONNECT_SCRIPT`
+  unchanged). Texts: `src/lib/member-texts.ts`. Table `member_signin_codes`
+  (migration `043_member_signin_codes.sql`).
+- **Administrators** (owner decision 2026-12-11). `src/lib/server-admins.ts`:
+  `isServerAdmin` is what every admin check calls (`requireAdmin` in
+  `src/lib/auth.ts`, `requireBrowserAdmin` in
+  `src/lib/device-keys/admin-session.ts`, the admin and dashboard layouts, the
+  profiles route). Master: `ADMIN_USER_IDS` only, unchanged. Self-hosted:
+  `ADMIN_USER_IDS` OR a `server_admins` row; the setting is the emergency route
+  and cannot be taken away on the dashboard (`SET_ON_SERVER`).
+  `grantServerAdmin` / `removeServerAdmin` run under one advisory lock and log
+  to `server_admin_events` (`recentAdminEvents`, shown on the Users page);
+  `takeOutOfServiceUnlessLastAdmin` guards suspend and delete; the last active
+  administrator (both sources counted) is refused with `LAST_ADMIN`. Route
+  `api/admin/users/[userId]/admin` (administrator in person only).
+  `suveren-as create-user --admin` grants the role and still prints the
+  `ADMIN_USER_IDS=` line install.sh reads (migration `044_server_admins.sql`).
+- **Administrators act only after a passkey sign-in** (owner decision
+  2026-12-11, both editions). `src/lib/admin-passkey.ts`. `requireAdminInPerson`
+  (`src/lib/auth.ts`), `requireBrowserAdmin`
+  (`src/lib/device-keys/admin-session.ts`) and the admin layout
+  (`adminGate`, screen `src/app/admin/AdminPasskeyGate.tsx`) accept only a
+  `browser` session with `opened_by = 'passkey'`. Bootstrap: a key-opened
+  session of an administrator without a sign-in passkey reaches only
+  `startAdminPasskey` / `finishAdminPasskey` (routes `api/admin/passkey/*`,
+  caller check `src/lib/admin-passkey-route.ts`), which store a `passkeys` row
+  of kind 'admin' (no device behind it; `login` in
+  `src/lib/device-keys/dashboard-passkeys.ts` accepts it while the account is an
+  administrator); the check runs again under a row lock on the account.
+  Every older admin route that changes something (suspend, activate, delete,
+  verify, the waitlist, invites, pending registrations, profiles, the
+  content-index backfill) takes the same administrator in person through
+  `adminChange` (`src/lib/admin-in-person.ts`), which keeps each route's other
+  answers; the GET routes (`api/admin/invites`, `api/admin/waitlist`) keep
+  `requireAdmin`, so the API key alone only reads.
+  Break-glass `resetAdminPasskeys`: route `api/admin/users/[userId]/passkeys`
+  (another administrator in person) and `suveren-as reset-admin-passkey`.
+  Logged as 'passkey-add' / 'passkey-reset' in `server_admin_events`
+  (self-hosted; migration `045_admin_passkeys.sql`).
+- **An administrator's API key after the passkey.** `src/lib/admin-key.ts`,
+  run only from the server's own command (no dashboard button).
+  `rotateAdminKey` (`suveren-as rotate-admin-key`): a new key printed once; in
+  one transaction the old hash is replaced, the gateway sessions and the
+  browser sessions the old key opened (or of unknown origin) end, and
+  'key-rotate' is logged (self-hosted; migration `046_admin_key_rotate.sql`).
+  `adminKeyStatus` (`suveren-as admin-key-status`, the key on stdin): what
+  install.sh asks on a rerun before it removes `secrets/admin_api_key` once the
+  key's administrator has a sign-in passkey.
 
 ---
 

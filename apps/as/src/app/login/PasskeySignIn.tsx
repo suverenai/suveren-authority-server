@@ -8,7 +8,7 @@ import { PASSKEY_TEXTS as T } from '@/lib/device-keys/passkey-texts';
 const toB64u = (b: ArrayBuffer): string => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const fromB64u = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
 
-export function PasskeySignIn() {
+export function PasskeySignIn({ next = '/dashboard' }: { next?: string } = {}) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const router = useRouter();
@@ -36,7 +36,7 @@ export function PasskeySignIn() {
         }),
       });
       if (!res.ok) { setError(T.signInFailed); return; }
-      router.push('/dashboard');
+      router.push(next);
       router.refresh();
     } catch {
       setError(T.signInFailed);

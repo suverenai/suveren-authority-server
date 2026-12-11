@@ -326,11 +326,25 @@ variant_smtp() {
   dc exec -T as sh -c 'test -r /run/secrets/smtp_url && test -z "${SMTP_URL:-}"' || fail "the server does not read the SMTP URL from its secret file only"
   ok "SMTP URL only as a secret file (mode 444)"
 
-  step "an administrator sends the login email (POST /api/admin/users/<id>/send-login): it arrives in the mail server"
+  step "an administrator signs in to the dashboard and sends the login email (POST /api/admin/users/<id>/send-login): it arrives in the mail server"
   curl -sf -X DELETE "http://$CO_FROM_HOST:$MAILAPIPORT/api/v1/messages" >/dev/null
   admin_header
   IDS="$(dc exec -T as printenv ADMIN_USER_IDS | tr -d '[:space:]')"
-  resp="$(curl_as -w '\n%{http_code}' -X POST -H "@$WORK/admin.hdr" "https://$ASH:$PORT/api/admin/users/$IDS/send-login")" || fail "send-login: no answer"
+  # send-login needs the administrator's own dashboard sign-in WITH A PASSKEY (apps/as/src/lib/admin-passkey.ts). The first
+  # sign-in with the key may only register the passkey; a software passkey (scripts/selfhost-kit-webauthn.mjs) stands in
+  # for the person's device here.
+  ( umask 077; curl_as -sf -o /dev/null -c "$WORK/admin.jar" -X POST -H "@$WORK/admin.hdr" "https://$ASH:$PORT/api/auth/session" ) || fail "dashboard sign-in with the admin key failed"
+  resp="$(curl_as -w '\n%{http_code}' -X POST -b "$WORK/admin.jar" "https://$ASH:$PORT/api/admin/users/$IDS/send-login")" || fail "send-login: no answer"
+  [ "$(printf '%s' "$resp" | tail -1)" = 403 ] && printf '%s' "$resp" | grep -q ADMIN_SIGNIN_REQUIRED || fail "send-login with the key-opened session answered $(printf '%s' "$resp" | tail -1), not 403 ADMIN_SIGNIN_REQUIRED"
+  ok "send-login with the key-opened session: 403 ADMIN_SIGNIN_REQUIRED"
+  curl_as -sf -o "$WORK/pk-options.json" -X POST -b "$WORK/admin.jar" "https://$ASH:$PORT/api/admin/passkey/options" || fail "administrator passkey: no creation options"
+  node scripts/selfhost-kit-webauthn.mjs register "$WORK/pk-options.json" "$WORK/pk.key" "https://$ASH:$PORT" > "$WORK/pk-reg.json" || fail "administrator passkey: could not make the registration"
+  curl_as -sf -o /dev/null -X POST -b "$WORK/admin.jar" -H 'content-type: application/json' --data-binary "@$WORK/pk-reg.json" "https://$ASH:$PORT/api/admin/passkey/credential" || fail "administrator passkey: registration refused"
+  curl_as -sf -o "$WORK/pk-login-options.json" -X POST "https://$ASH:$PORT/api/passkeys/login/options" || fail "passkey sign-in: no challenge"
+  node scripts/selfhost-kit-webauthn.mjs assert "$WORK/pk-login-options.json" "$WORK/pk.key" "https://$ASH:$PORT" > "$WORK/pk-login.json" || fail "passkey sign-in: could not sign"
+  ( umask 077; curl_as -sf -o /dev/null -c "$WORK/admin.jar" -X POST -H 'content-type: application/json' --data-binary "@$WORK/pk-login.json" "https://$ASH:$PORT/api/passkeys/login" ) || fail "passkey sign-in refused"
+  ok "administrator passkey registered from the key-opened session; signed in with it"
+  resp="$(curl_as -w '\n%{http_code}' -X POST -b "$WORK/admin.jar" "https://$ASH:$PORT/api/admin/users/$IDS/send-login")" || fail "send-login: no answer"
   [ "$(printf '%s' "$resp" | tail -1)" = 200 ] || { printf '%s\n' "$resp" | sed '$d' | head -c 400; echo; fail "send-login answered HTTP $(printf '%s' "$resp" | tail -1)"; }
   printf '%s' "$resp" | sed '$d' | node -e "const r=JSON.parse(require('fs').readFileSync(0,'utf8'));if(r.delivered!==true||r.loginUrl){console.error(JSON.stringify({delivered:r.delivered,message:r.message}));process.exit(1)}" || fail "send-login did not report delivered by email (or showed the link)"
   ok "send-login: HTTP 200, delivered by email"
@@ -356,9 +370,26 @@ console.log(m.ID)" "$WORK/mail-list.json")" || fail "the delivered email is not 
   [ "$(grep -c "https://$ASH:$PORT/api/auth/welcome?token=" "$WORK/mail.txt")" -ge 2 ] || fail "the text and HTML bodies do not both link to https://$ASH:$PORT/api/auth/welcome"
   if grep -qi 'suveren\.ai' "$WORK/mail.txt"; then fail "the email (headers or body) names suveren.ai: $(grep -oi '[^ ]*suveren\.ai[^ ]*' "$WORK/mail.txt" | head -3 | sed 's/token=[^&"]*/token=.../g')"; fi
   ok "text and HTML link to https://$ASH:$PORT/api/auth/welcome; no 'suveren.ai' in the bodies or headers"
-  rm -f "$WORK/mail.txt" "$WORK/admin.hdr"
+  rm -f "$WORK/mail.txt" "$WORK/admin.hdr" "$WORK/admin.jar" "$WORK/pk.key" "$WORK"/pk-*.json
 
   check_no_secret_leaks signing_key db_password admin_api_key db_url smtp_url
+
+  # The administrator has a passkey now (above). The kit's key file is not needed any more; a new key comes from the
+  # server's own command, and the old key stops at once (apps/as/src/lib/admin-key.ts).
+  step "install.sh again after the passkey: it removes secrets/admin_api_key; rotate-admin-key makes a new key and the old one stops"
+  ( umask 077; printf 'x-api-key: %s\n' "$(tr -d '\n' < "$KIT/secrets/admin_api_key")" > "$WORK/old.hdr" )
+  kit_rerun "$WORK/install2.out" AS_IMAGE="$AS_IMAGE" || { cat "$WORK/install2.out"; fail "install.sh again failed"; }
+  grep -q 'administrator: has a passkey, so ./secrets/admin_api_key is removed' "$WORK/install2.out" || { cat "$WORK/install2.out"; fail "the second run did not remove the key file"; }
+  [ ! -e "$KIT/secrets/admin_api_key" ] || fail "secrets/admin_api_key is still there"
+  grep -qF -- "$(sed 's/^x-api-key: //' "$WORK/old.hdr")" "$WORK/install2.out" && fail "the key appears in the installer output"
+  ok "key file removed by the second run; the key is not in its output"
+  ( umask 077; dc exec -T as suveren-as rotate-admin-key --email "$EMAIL" > "$WORK/rotate.out" ) || { cat "$WORK/rotate.out" | grep -v 'API key:'; fail "rotate-admin-key failed"; }
+  grep -q '^The old key stopped working' "$WORK/rotate.out" || fail "rotate-admin-key did not say the old key stopped"
+  ( umask 077; printf 'x-api-key: %s\n' "$(sed -n 's/^  API key:  //p' "$WORK/rotate.out")" > "$WORK/new.hdr" )
+  [ "$(curl_as -o /dev/null -w '%{http_code}' -X POST -H "@$WORK/old.hdr" "https://$ASH:$PORT/api/auth/session")" = 401 ] || fail "the old key still signs in"
+  [ "$(curl_as -o /dev/null -w '%{http_code}' -X POST -H "@$WORK/new.hdr" "https://$ASH:$PORT/api/auth/session")" = 200 ] || fail "the new key does not sign in"
+  ok "rotate-admin-key: the new key signs in, the old one is refused (401)"
+  rm -f "$WORK/old.hdr" "$WORK/new.hdr" "$WORK/rotate.out"
 }
 
 # ======================================================================================================================

@@ -4,6 +4,8 @@ import { requireAuth, AuthError, authErrorOr401 } from '@/lib/auth';
 import { createGroup, getUserGroups, getGroupMember, getActiveTeamMembership, getPersonalGroup } from '@/lib/groups-store';
 import { applyMemberSideEffects } from '@/lib/member-side-effects';
 import { deleteJoinRequestForUser } from '@/lib/group-join-requests-store';
+import { isSelfHosted } from '@/lib/config';
+import { TEAM_ONLY, TEAM_ONLY_TEXT } from '@/lib/company-team';
 
 /**
  * MUST be dynamic. This route touches Postgres (lib/db.ts) — without
@@ -46,6 +48,10 @@ export async function POST(request: NextRequest) {
 
   try {
     const auth = await requireAuth(request);
+    // Self-hosted: accounts are team only — the company team is made by `suveren-as create-admin`, never here.
+    if (isSelfHosted) {
+      return NextResponse.json({ error: TEAM_ONLY_TEXT.create, code: TEAM_ONLY }, { status: 403 });
+    }
     const { name } = await request.json();
 
     if (!name) {

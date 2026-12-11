@@ -22,6 +22,8 @@ import { deviceKeysEnabled, apiKeyRetireEnabled } from './device-keys/flag';
 import { resolveDeviceAuth, touchPhoneSession } from './device-keys/device-session';
 import { DeviceRouteError } from './device-keys/errors';
 import { PASSKEY_TEXTS } from './device-keys/passkey-texts';
+import { isServerAdmin } from './server-admins';
+import { ADMIN_PASSKEY } from './member-texts';
 
 export interface AuthResult {
   userId: string;
@@ -214,9 +216,27 @@ export async function requireAdmin(request: NextRequest): Promise<AuthResult> {
   if (auth.authMode === 'device') {
     throw new AuthError('Admin access required');
   }
-  const adminIds = (process.env.ADMIN_USER_IDS ?? '').split(',').map(s => s.trim()).filter(Boolean);
-  if (!adminIds.includes(auth.userId)) {
+  // ADMIN_USER_IDS; self-hosted also the administrators granted in the database (lib/server-admins.ts).
+  if (!(await isServerAdmin(auth.userId))) {
     throw new AuthError('Admin access required');
   }
   return auth;
 }
+
+/**
+ * The administrator in person: `requireAdmin` AND a `browser` dashboard session opened with a passkey
+ * (`opened_by` 'passkey', api/passkeys/login). Owner decision 2026-12-11, both editions (lib/admin-passkey.ts).
+ * Refused with 403 ADMIN_SIGNIN_REQUIRED: the API key header, a browser session opened with the API key (before or after
+ * the account has a passkey), an email-link session (whoever reads the administrator's mail), a session from before
+ * migration 037 (origin unknown), a device session and a gateway's session. A passkey needs the person's own device,
+ * so no program holding the key (an AI agent among them) reaches these actions.
+ */
+export async function requireAdminInPerson(request: NextRequest): Promise<AuthResult> {
+  const auth = await requireAdmin(request);
+  if (auth.authMode !== 'session' || auth.sessionKind !== 'browser' || auth.openedBy !== 'passkey') {
+    throw new AuthError(ADMIN_IN_PERSON_TEXT, 'ADMIN_SIGNIN_REQUIRED');
+  }
+  return auth;
+}
+
+export const ADMIN_IN_PERSON_TEXT = ADMIN_PASSKEY.inPerson;

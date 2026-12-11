@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
-import { requireAdmin, AuthError, authErrorOr401 } from '@/lib/auth';
+import { AuthError, authErrorOr401 } from '@/lib/auth';
+import { adminChange } from '@/lib/admin-in-person';
 import { getUserById, deleteUser } from '@/lib/users';
 import { removeWaitlistEntry } from '@/lib/registration-store';
+import { takeOutOfServiceUnlessLastAdmin } from '@/lib/server-admins';
+import { ADMIN_UI } from '@/lib/member-texts';
 
 export async function DELETE(
   request: NextRequest,
@@ -12,11 +15,12 @@ export async function DELETE(
 
   let admin;
   try {
-    admin = await requireAdmin(request);
+    admin = await adminChange(request);
   } catch (e) {
     if (e instanceof AuthError) return authErrorOr401(e, e.message);
     throw e;
   }
+  if (admin instanceof NextResponse) return admin;
 
   // Prevent self-deletion
   if (params.userId === admin.userId) {
@@ -26,6 +30,11 @@ export async function DELETE(
   const user = await getUserById(params.userId);
   if (!user) {
     return NextResponse.json({ error: 'User not found' }, { status: 404 });
+  }
+
+  // Self-hosted: the last administrator is never deleted (lib/server-admins.ts). Master: nothing changes.
+  if (!(await takeOutOfServiceUnlessLastAdmin(params.userId))) {
+    return NextResponse.json({ error: ADMIN_UI.lastAdmin, code: 'LAST_ADMIN' }, { status: 409 });
   }
 
   await deleteUser(params.userId);

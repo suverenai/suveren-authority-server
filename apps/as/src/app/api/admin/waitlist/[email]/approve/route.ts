@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
-import { requireAdmin, AuthError, authErrorOr401 } from '@/lib/auth';
+import { AuthError, authErrorOr401 } from '@/lib/auth';
+import { adminChange } from '@/lib/admin-in-person';
 import { getWaitlistEntry, updateWaitlistEntry, createLoginToken } from '@/lib/registration-store';
 import { registerUser } from '@/lib/users';
-import { createPersonalWorkspace } from '@/lib/groups-store';
+import { provisionWorkspace } from '@/lib/company-team';
 import { sendWelcomeEmail, WELCOME_MAIL_FAILED } from '@/lib/email';
 import { sql } from 'kysely';
 import { getDb } from '@/lib/db';
@@ -16,11 +17,12 @@ export async function POST(
 
   let admin;
   try {
-    admin = await requireAdmin(request);
+    admin = await adminChange(request);
   } catch (e) {
     if (e instanceof AuthError) return authErrorOr401(e, e.message);
     throw e;
   }
+  if (admin instanceof NextResponse) return admin;
 
   const email = decodeURIComponent(params.email).toLowerCase();
   const entry = await getWaitlistEntry(email);
@@ -53,7 +55,7 @@ export async function POST(
 
   // Create user account (plainApiKey is not stored, only shown via login link)
   const { user } = await registerUser(entry.name, email);
-  await createPersonalWorkspace(user.id, user.name);
+  await provisionWorkspace(user.id, user.name);
 
   // Update waitlist entry
   await updateWaitlistEntry(email, {

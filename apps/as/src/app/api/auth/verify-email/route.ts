@@ -3,7 +3,7 @@ import { relativeRedirect, localPath } from '@/lib/relative-redirect';
 import { ensureInit } from '@/lib/init';
 import { getUserByEmailCaseInsensitive, registerUser } from '@/lib/users';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
-import { createPersonalWorkspace } from '@/lib/groups-store';
+import { provisionWorkspace } from '@/lib/company-team';
 import { createSession } from '@/lib/session';
 import {
   getPendingRegistration,
@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
 
     await consumeInviteCode(pending.inviteCode, pending.email);
     const { user } = await registerUser(pending.name, pending.email);
-    await createPersonalWorkspace(user.id, user.name);
+    await provisionWorkspace(user.id, user.name);
 
     // Auto sign-in
     const sessionToken = await createSession(user.id, 'email-link', 'email-link');

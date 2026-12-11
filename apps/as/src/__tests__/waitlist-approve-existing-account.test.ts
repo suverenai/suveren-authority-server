@@ -11,14 +11,16 @@ import { newActor } from './store-contract/harness';
 import { addToWaitlist, getWaitlistEntry } from '../lib/registration-store';
 import { registerUser } from '../lib/users';
 import { getDb } from '../lib/db';
+import { createSession } from '../lib/session';
 
 const route = await import('../app/api/admin/waitlist/[email]/approve/route');
 
-function approve(email: string, apiKey: string) {
+/** The administrator in person: a dashboard session opened with a passkey (lib/admin-in-person.ts `adminChange`). */
+async function approve(email: string, adminId: string) {
   return route.POST(
     new NextRequest(`http://localhost/api/admin/waitlist/${encodeURIComponent(email)}/approve`, {
       method: 'POST',
-      headers: { 'x-api-key': apiKey },
+      headers: { cookie: `hap-session=${await createSession(adminId, 'browser', 'passkey')}` },
     }),
     { params: { email: encodeURIComponent(email) } },
   );
@@ -41,7 +43,7 @@ describe('waitlist approve for an address that already has an account', () => {
     await registerUser('Existing', email);
     await addToWaitlist(email, 'Existing');
 
-    const res = await approve(email, admin.apiKey);
+    const res = await approve(email, admin.user.id);
     expect(res.status).toBe(200);
     expect((await getWaitlistEntry(email))?.status).toBe('approved');
     expect(await countUsers(email)).toBe(1);
@@ -55,7 +57,7 @@ describe('waitlist approve for an address that already has an account', () => {
     await registerUser('Mixed', mixed);
     await addToWaitlist(lower, 'Mixed');
 
-    const res = await approve(lower, admin.apiKey);
+    const res = await approve(lower, admin.user.id);
     expect(res.status).toBe(200);
     expect(await countUsers(lower)).toBe(1);
   });
@@ -66,7 +68,7 @@ describe('waitlist approve for an address that already has an account', () => {
     const email = `wl-new-${Date.now()}@example.test`;
     await addToWaitlist(email, 'New Person');
 
-    const res = await approve(email, admin.apiKey);
+    const res = await approve(email, admin.user.id);
     expect(res.status).toBe(200);
     expect(await countUsers(email)).toBe(1);
     expect((await getWaitlistEntry(email))?.status).toBe('approved');

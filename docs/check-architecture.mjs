@@ -48,6 +48,23 @@ function resolvePath(rel) {
 
 /** `path` → symbols that must be defined in it. */
 const EXPECTED = {
+  'suveren-authority-server/apps/as/src/lib/member-signin-code.ts': [
+    'issueMemberSigninCode', 'memberCodeMatches', 'consumeMemberSigninCode', 'revokeMemberSigninCode', 'openMemberSigninCodes',
+  ],
+  'suveren-authority-server/apps/as/src/lib/admin-in-person.ts': ['adminInPerson', 'adminChange'],
+  'suveren-authority-server/apps/as/src/lib/server-admins.ts': [
+    'isServerAdmin', 'grantServerAdmin', 'removeServerAdmin', 'takeOutOfServiceUnlessLastAdmin', 'recentAdminEvents',
+  ],
+  'suveren-authority-server/apps/as/src/lib/device-keys/admin-session.ts': ['requireBrowserAdmin'],
+  'suveren-authority-server/apps/as/src/lib/admin-passkey.ts': [
+    'adminGate', 'hasSignInPasskey', 'startAdminPasskey', 'finishAdminPasskey', 'resetAdminPasskeys',
+  ],
+  'suveren-authority-server/apps/as/src/lib/admin-passkey-route.ts': ['adminPasskeyCaller'],
+  'suveren-authority-server/apps/as/src/lib/admin-key.ts': ['rotateAdminKey', 'adminKeyStatus'],
+  'suveren-authority-server/apps/as/src/app/admin/AdminPasskeyGate.tsx': ['AdminPasskeyGate'],
+  'suveren-authority-server/apps/as/src/lib/auth.ts': ['requireAdminInPerson'],
+  'suveren-authority-server/apps/as/src/lib/company-team.ts': ['addTeamMember', 'provisionWorkspace'],
+  'suveren-authority-server/apps/as/src/lib/device-keys/connect-page.ts': ['connectScript', 'CONNECT_SCRIPT'],
   'hap-core/src/gatekeeper.ts': ['verify', 'boundActionTypes'],
   'hap-core/src/frame.ts': ['canonicalBounds', 'computeBoundsHash', 'computeScopeHash'],
   'hap-core/src/mandate.ts': ['decodeMandateBlob', 'verifyMandateSignature'],
