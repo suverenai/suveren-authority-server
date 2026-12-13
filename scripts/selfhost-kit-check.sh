@@ -13,10 +13,6 @@
 # Environment (all optional):
 #   KIT_PORT          the one published HTTPS port on 127.0.0.1 (default 18443; must be 18000 or higher)
 #   AS_IMAGE          use this already built image instead of building one
-#   KIT_GATEWAY_SHA   the gateway commit the phone app is built from for THIS check. The Dockerfile's pin
-#                     (838b0db9) predates the suveren-as-url tag: an image built from it refuses to start with a phone
-#                     app origin set, which is exactly what the kit sets. Default: commit e6548af2 (the tag, branch
-#                     selfhost/approve-runtime-as-url). Set it to the Dockerfile's own pin once that contains the tag.
 #   KIT_SHELL         the shell that runs install.sh (default sh; on Debian/Ubuntu that is dash)
 set -euo pipefail
 
@@ -27,7 +23,8 @@ case "$P" in selfhost-kit-*) ;; *) echo "the prefix must start with selfhost-kit
 PORT="${KIT_PORT:-18443}"
 [ "$PORT" -ge 18000 ] || { echo "KIT_PORT must be 18000 or higher" >&2; exit 2; }
 SH="${KIT_SHELL:-sh}"
-GW_SHA="${KIT_GATEWAY_SHA:-e6548af2739115993b26aa72adab9fb412d9a766}"
+# The phone app is built from the gateway commit pinned in the Dockerfile (GATEWAY_SHA); no override here.
+GW_SHA="$(sed -n 's/^ARG GATEWAY_SHA=//p' Dockerfile | head -1)"
 BUILT_IMAGE=0
 if [ -z "${AS_IMAGE:-}" ]; then AS_IMAGE="$P-as:check"; BUILT_IMAGE=1; fi
 WORK="$(mktemp -d)"
@@ -67,7 +64,7 @@ fi
 
 if [ "$BUILT_IMAGE" = 1 ]; then
   step "build the image (phone app from gateway commit $GW_SHA)"
-  docker build -t "$AS_IMAGE" --build-arg "GATEWAY_REF=$GW_SHA" --build-arg "GATEWAY_SHA=$GW_SHA" .
+  docker build -t "$AS_IMAGE" .
 fi
 
 step "throwaway CA and one certificate for $ASH and $APPH"

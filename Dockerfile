@@ -18,8 +18,9 @@ ARG NODE_IMAGE=node:22-alpine@sha256:9b3daf9d7e9859e656fbee474011092d9235b866b0f
 # (a tag or a commit sha); GATEWAY_SHA is the commit it MUST resolve to: the build fails if they differ, so a
 # moved tag or a rewritten branch can never change what ships. To move to a new gateway release change both
 # together. This is the only place they are written (scripts/selfhost-image-check.sh reads GATEWAY_SHA here).
-ARG GATEWAY_REF=838b0db977193d8daa555dcb9aca259dd8f4eb26
-ARG GATEWAY_SHA=838b0db977193d8daa555dcb9aca259dd8f4eb26
+# Gateway release 0.54.0 (tag v0.54.0), the first release with the runtime AS-address tag (`suveren-as-url`).
+ARG GATEWAY_REF=61c208057bcce42ebbf70e068589a3aa8000875c
+ARG GATEWAY_SHA=61c208057bcce42ebbf70e068589a3aa8000875c
 
 # ---- deps: install once, cached while source changes ----------------------
 FROM ${NODE_IMAGE} AS deps
@@ -51,8 +52,8 @@ RUN npm run build:runtime --workspace=apps/as
 # The app lives in github.com/suverenai/suveren-gateway (apps/approve); GATEWAY_REF / GATEWAY_SHA are pinned at the
 # top of this file. Only apps/approve and the workspace packages it needs are installed (lockfile frozen) and only
 # apps/approve is built.
-# Needs the gateway release that contains the runtime AS-address tag (commit e6548af2, `suveren-as-url`): without
-# it the app is built with its default address and the image is not usable self-hosted (start.js says so at start).
+# Needs a gateway release that contains the runtime AS-address tag (`suveren-as-url`, since 0.54.0): without it
+# the app is built with its default address and the image is not usable self-hosted (start.js says so at start).
 FROM ${NODE_IMAGE} AS approve
 ARG GATEWAY_REPO=https://github.com/suverenai/suveren-gateway.git
 ARG GATEWAY_REF

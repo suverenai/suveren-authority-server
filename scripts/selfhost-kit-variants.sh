@@ -27,7 +27,6 @@
 #
 # Environment (all optional):
 #   AS_IMAGE          use this already built image instead of building one (kitvar-<variant>-<random>-as:check)
-#   KIT_GATEWAY_SHA   the gateway commit the phone app is built from (see selfhost-kit-check.sh). Default e6548af2.
 #   KIT_SHELL         the shell that runs install.sh (default sh)
 #   KITVAR_COMPANY_HOST / KITVAR_COMPANY_BIND
 #                     how containers reach the "company" servers (database, mail) that live OUTSIDE the stack, and
@@ -46,7 +45,8 @@ DBPORT=28432
 SMTPPORT=28025
 MAILAPIPORT=28080
 SH="${KIT_SHELL:-sh}"
-GW_SHA="${KIT_GATEWAY_SHA:-e6548af2739115993b26aa72adab9fb412d9a766}"
+# The phone app is built from the gateway commit pinned in the Dockerfile (GATEWAY_SHA); no override here.
+GW_SHA="$(sed -n 's/^ARG GATEWAY_SHA=//p' Dockerfile | head -1)"
 BUILT_IMAGE=0
 if [ -z "${AS_IMAGE:-}" ]; then AS_IMAGE="$P-as:check"; BUILT_IMAGE=1; fi
 WORK="$(mktemp -d)"
@@ -115,7 +115,7 @@ done
 [ "$V" = acme-dns-config ] && [ "$BUILT_IMAGE" = 1 ] && { AS_IMAGE="$P-as:not-built"; BUILT_IMAGE=0; }
 if [ "$BUILT_IMAGE" = 1 ]; then
   step "build the image (phone app from gateway commit $GW_SHA)"
-  docker build -t "$AS_IMAGE" --build-arg "GATEWAY_REF=$GW_SHA" --build-arg "GATEWAY_SHA=$GW_SHA" .
+  docker build -t "$AS_IMAGE" .
 fi
 
 step "throwaway CA and one certificate for $ASH and $APPH"

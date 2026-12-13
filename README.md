@@ -54,8 +54,7 @@ docker build -t suveren-authority-server:<version> .
 To install it on a Linux server, use the install kit in `deploy/compose/`. It runs the server, its
 Postgres database, a TLS proxy and a nightly backup with Docker Compose. Follow
 [deploy/compose/README.md](deploy/compose/README.md) step by step. The kit is still a draft: read
-its open items first. Today the image does not start in the kit, because the phone app is built
-from a gateway version that cannot be pointed at your server yet.
+its open items first.
 
 ## The `suveren-as` command
 
