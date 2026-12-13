@@ -217,14 +217,6 @@ from what Caddy adds, to count login and approval attempts per caller.
 
 ## Open items before this is released
 
-- The phone app must be built from a gateway version that has the `suveren-as-url` tag (gateway
-  commit `e6548af2`, branch `selfhost/approve-runtime-as-url`). No gateway release has it yet, and
-  the `Dockerfile` pins gateway commit `838b0db9`, which does not. The kit always sets a phone app
-  address, so an image built from the `Dockerfile` as it is **refuses to start** in the kit (one
-  line in the log) rather than serve an app that would talk to the wrong server. The kit checks
-  (`scripts/selfhost-kit-check.sh`, `scripts/selfhost-kit-variants.sh`) build the image with
-  `GATEWAY_REF` and `GATEWAY_SHA` set to that commit. This stays open until the `Dockerfile` pins a
-  gateway release that has the tag.
 - The versions pinned in the `Dockerfile` (Node) and in `compose.yaml` / `.env.example` (Caddy, Postgres)
   were looked up on 2026-12-09 and are the owner's to confirm.
 - Not yet checked on a real Linux server by a person: root install, rootless Docker, a load balancer in front.
