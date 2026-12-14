@@ -249,7 +249,6 @@ export function RegisterSplit({ lang, allowRegistration, door: doorProp, setDoor
             </ol>
           ) : (
             <>
-              <p className="reg-note">{t('reg.next_ai_note', lang)}</p>
               <ol className="reg-steps">
                 <li>
                   <StepBadge n={2} locked />

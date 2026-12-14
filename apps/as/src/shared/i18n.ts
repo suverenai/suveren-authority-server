@@ -86,7 +86,6 @@ export const SHARED_T: Record<string, BiLingual> = {
   'reg.next_leader_email': { en: 'by email', de: 'per E-Mail' },
   'reg.next_leader_phone': { en: 'by phone', de: 'telefonisch' },
   'reg.next_leader_b': { en: ' and arrange the thirty minutes. The confirmation is there so nobody can register you without your knowledge.', de: ' und vereinbare die dreißig Minuten. Die Bestätigung schützt Sie: Niemand kann Sie ohne Ihr Wissen anmelden.' },
-  'reg.next_ai_note': { en: 'Unlocked after I activate your account.', de: 'Freigeschaltet, sobald ich Ihren Zugang aktiviert habe.' },
   'reg.npm_sub': { en: 'Needs Node 22 or newer', de: 'Braucht Node 22 oder neuer' },
   'reg.docker_sub': { en: 'Needs Docker Desktop', de: 'Braucht Docker Desktop' },
   /* Install panel (2026-10-07): Windows installer first, Mac coming soon, npm/Docker as other ways */

@@ -19,8 +19,7 @@ Do not test against accounts or data that are not yours.
 
 ## What happens next
 
-We confirm your report within 3 working days.
-Within 14 days we tell you whether we accept it and when a fix will ship.
+We aim to confirm your report within 3 working days and to tell you within 14 days whether we accept it and when a fix will ship.
 
 We agree the publication date with you. With your consent, we name you in the release notes.
 
