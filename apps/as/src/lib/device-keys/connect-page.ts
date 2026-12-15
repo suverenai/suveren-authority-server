@@ -21,7 +21,8 @@
  * elsewhere (listed in the work report).
  */
 import { escapeHtml, shell } from './page-shell';
-import { SUPPORT_SHORT } from '../config';
+import { SUPPORT_SHORT, isOneCompany } from '../config';
+import { emailDeliversToRecipient } from '../email';
 import type { NextResponse } from 'next/server';
 
 /** The script. Plain ES2017 in one string: no backtick and no dollar-brace inside (String.raw). */
@@ -382,13 +383,65 @@ export const CONNECT_SCRIPT = String.raw`(function () {
 })();
 `;
 
+/**
+ * Self-hosted: the code field also takes the one-time code the administrator made (lib/member-signin-code.ts). The
+ * page then says so (texts approved by the owner, 2026-12-11). suveren.ai gets CONNECT_SCRIPT unchanged, byte for byte. Each pair replaces one exact text of
+ * CONNECT_SCRIPT; a text that is not found exactly once throws when the page is built, so a later edit of the script
+ * cannot silently drop a replacement (a test renders every variant).
+ */
+const SELF_HOSTED_WITH_EMAIL: [string, string][] = [
+  ["sentCode: 'Or type the 6-digit code from the email.'",
+    "sentCode: 'Or type the 6-digit code from the email, or the sign-in code from your administrator.'"],
+  ["codeLabel: 'Code from the email'", "codeLabel: 'Code from the email or from your administrator'"],
+  ["return 'Too many wrong codes. Use the link in the email, or start again from the gateway page.';",
+    "return 'Too many wrong codes. Use the link in the email, or ask your administrator for a new code.';"],
+];
+/** No email on this server (EMAIL_TRANSPORT none or console): the administrator's code is the only way. */
+const SELF_HOSTED_NO_EMAIL: [string, string][] = [
+  ["emailLead: 'Enter your email address. We send you a link. Open the link in this browser.'",
+    "emailLead: 'Enter your email address. Then type the sign-in code your administrator gave you.'"],
+  ["send: 'Send the link'", "send: 'Continue'"],
+  ["sentTitle: 'We sent you a link'", "sentTitle: 'Type your sign-in code'"],
+  ["sentLink: 'Open the link in this browser. This page goes on by itself. The link works for 10 minutes.'",
+    "sentLink: 'Your administrator gives you this 6-digit code. It works once.'"],
+  ["sentCode: 'Or type the 6-digit code from the email.'", "sentCode: 'Type it below within 10 minutes.'"],
+  ["codeLabel: 'Code from the email'", "codeLabel: 'Sign-in code'"],
+  ["spam: 'Nothing there? Look in your spam folder.'", "spam: 'No code? Ask your administrator for one.'"],
+  ["h('p', null, 'We wrote to ', h('strong', null, s.email), '.'),",
+    "h('p', null, 'You sign in as ', h('strong', null, s.email), '.'),"],
+  ["'Type the 6 digits from the email.'", "'Type the 6 digits of the code.'"],
+  ["return 'Too many wrong codes. Use the link in the email, or start again from the gateway page.';",
+    "return 'Too many wrong codes. Ask your administrator for a new code.';"],
+];
+
+export function withTexts(script: string, pairs: [string, string][]): string {
+  let out = script;
+  for (const [from, to] of pairs) {
+    if (out.split(from).length !== 2) throw new Error(`connect page: text not found exactly once: ${from}`);
+    out = out.replace(from, () => to);
+  }
+  return out;
+}
+
+let selfHostedScripts: { email: string; noEmail: string } | null = null;
+
+/** The page script for this server: CONNECT_SCRIPT on suveren.ai; the self-hosted wording otherwise. */
+export function connectScript(): string {
+  if (!isOneCompany) return CONNECT_SCRIPT;
+  selfHostedScripts ??= {
+    email: withTexts(CONNECT_SCRIPT, SELF_HOSTED_WITH_EMAIL),
+    noEmail: withTexts(CONNECT_SCRIPT, SELF_HOSTED_NO_EMAIL),
+  };
+  return emailDeliversToRecipient() ? selfHostedScripts.email : selfHostedScripts.noEmail;
+}
+
 const NOSCRIPT = `<noscript><div class="card"><h1>Connect this computer to your Suveren account</h1><p class="err">This page needs JavaScript to sign you in by email. Turn JavaScript on for this site, then reload the page. Nothing changed.</p></div></noscript>`;
 
 /** `mode`: 'connect' is the page the gateway opens; 'signin' is the page the mailed link opens. */
 export function connectPage(mode: 'connect' | 'signin'): NextResponse {
   return shell(`<div id="app" data-mode="${escapeHtml(mode)}"></div>${NOSCRIPT}`, {
     tab: mode === 'connect' ? 'Connect this computer' : 'Sign in to connect',
-    script: CONNECT_SCRIPT,
+    script: connectScript(),
   });
 }
 

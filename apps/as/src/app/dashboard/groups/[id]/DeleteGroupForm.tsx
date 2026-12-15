@@ -110,10 +110,13 @@ export function DeleteGroupForm({
   groupId,
   groupName,
   eligibleTransferMembers = [],
+  allowDelete = true,
 }: {
   groupId: string;
   groupName: string;
   eligibleTransferMembers?: MemberOption[];
+  /** false on a self-hosted server: accounts are team only and its team is never deleted. */
+  allowDelete?: boolean;
 }) {
   const router = useRouter();
   const [confirmation, setConfirmation] = useState('');
@@ -156,6 +159,7 @@ export function DeleteGroupForm({
       <AdminTransferSection groupId={groupId} eligibleMembers={eligibleTransferMembers} />
 
       {/* Delete form */}
+      {allowDelete && (
       <div className="card" style={{ borderColor: 'var(--text-danger, #dc2626)', borderWidth: '1px', borderStyle: 'solid' }}>
         <p className="text-secondary" style={{ marginBottom: '1rem' }}>
           This removes all members, domain assignments, limits, and path configurations. This action cannot be undone.
@@ -190,6 +194,7 @@ export function DeleteGroupForm({
           {deleting ? 'Deleting...' : 'Delete Team'}
         </button>
       </div>
+      )}
     </>
   );
 }

@@ -8,13 +8,13 @@
 import { useState } from 'react';
 import { PASSKEY_TEXTS as T } from '@/lib/device-keys/passkey-texts';
 
-const toB64u = (b: ArrayBuffer): string => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const fromB64u = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
+export const toB64u = (b: ArrayBuffer): string => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export const fromB64u = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
 
 interface Pending { request_id: string; cred_id: string; rp_id: string; expires_at: number; code: string }
 
-/** `isSelfHosted` (from the server page; client code cannot read the edition) only picks the intro sentence. Default false = hosted, unchanged. */
-export function PasskeyRegister({ isSelfHosted = false }: { isSelfHosted?: boolean }) {
+/** `companySite` (from the server page; client code cannot read the settings) only picks the intro sentence. Default false = Suveren's product site, unchanged. */
+export function PasskeyRegister({ companySite = false }: { companySite?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [pending, setPending] = useState<Pending | null>(null);
@@ -60,7 +60,7 @@ export function PasskeyRegister({ isSelfHosted = false }: { isSelfHosted?: boole
 
   return (
     <div className="card" data-testid="passkey-register">
-      <p className="text-secondary text-sm mb-2">{isSelfHosted ? T.pageIntroSelfHosted : T.pageIntro}</p>
+      <p className="text-secondary text-sm mb-2">{companySite ? T.pageIntroSelfHosted : T.pageIntro}</p>
       {error && <div className="alert alert-danger">{error}</div>}
       {!pending && (
         <button type="button" className="btn btn-primary" onClick={create} disabled={busy}>{busy ? T.creating : T.createButton}</button>
@@ -90,7 +90,7 @@ export function PasskeyRegister({ isSelfHosted = false }: { isSelfHosted?: boole
  * bytes after rpIdHash(32) flags(1) signCount(4) aaguid(16) credIdLen(2) credId. Read with a minimal CBOR walk of
  * the top-level map; the AS verifies all of it again.
  */
-function coseFromAttestation(att: Uint8Array): string | null {
+export function coseFromAttestation(att: Uint8Array): string | null {
   try {
     const authData = findAuthData(att);
     if (!authData) return null;

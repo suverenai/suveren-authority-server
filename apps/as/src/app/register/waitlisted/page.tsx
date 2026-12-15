@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 import { redirect } from 'next/navigation';
 import { Nav } from '@/components/Nav';
-import { isSelfHosted } from '@/lib/config';
+import { isOneCompany } from '@/lib/config';
 
 /**
  * Post-email-confirmation page: the demo booking step.
@@ -33,15 +33,14 @@ export default function WaitlistedPage({
 }: {
   searchParams: { name?: string; email?: string; flow?: string; phone?: string };
 }) {
-  if (isSelfHosted) {
+  if (isOneCompany) {
     redirect('/login');
   }
 
-  // v7 doors land here without a calendar: the leader is contacted, the
-  // AI-implementation lead waits for activation. Legacy purposes keep the
-  // booking flow below.
+  // v7 doors land here without a calendar. Registering never gives an account
+  // (terms v3, 2026-12-15): both doors get the same "we get in touch" answer.
+  // Legacy purposes keep the booking flow below.
   if (searchParams.flow === 'contact' || searchParams.flow === 'account') {
-    const contact = searchParams.flow === 'contact';
     return (
       <>
         <Nav />
@@ -49,13 +48,9 @@ export default function WaitlistedPage({
           <div style={{ fontSize: '2.5rem', marginBottom: '1.5rem' }}>&#10003;</div>
           <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '0.75rem' }}>Email confirmed</h1>
           <p style={{ color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-            {contact
-              ? (searchParams.phone
-                  ? 'We get in touch by phone and arrange the thirty minutes.'
-                  : 'We get in touch by email and arrange the thirty minutes.')
-              : (searchParams.phone
-                  ? 'We activate your account and get in touch by phone to arrange an online demo.'
-                  : 'We activate your account and get in touch by email to arrange an online demo.')}
+            {searchParams.phone
+              ? 'We get in touch by phone and arrange the thirty minutes.'
+              : 'We get in touch by email and arrange the thirty minutes.'}
           </p>
         </main>
       </>

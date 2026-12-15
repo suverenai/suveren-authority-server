@@ -1,7 +1,5 @@
 # Suveren Authority Server: install on one Linux server (Docker Compose)
 
-**DRAFT. The wording will be reviewed. Not yet released.**
-
 This installs the Authority Server, its database, a TLS proxy and a nightly backup on one Linux
 server. The Authority Server is the part that signs mandates and tickets for your company. The
 phone approval app is served by the same container, on its own address.
@@ -15,7 +13,9 @@ phone approval app is served by the same container, on its own address.
   name. A rename later means every phone is paired again. Use real names, not IP addresses.
   The names may resolve only inside your network.
 - A certificate that phones and computers trust for both names (see step 2).
-- The Authority Server image, as a registry address or as a file for `docker load` (offline).
+- The Authority Server image, as a registry address or as a file for `docker load`.
+- Access to Docker Hub, or to a mirror of it (see "Offline mirror" below): install.sh pulls the
+  Caddy and Postgres images, also when the Authority Server image comes from a file.
 - Phones: they must be able to reach both names. If the server is only inside the company
   network, people connect to the company VPN first. Push notifications do not need the VPN
   (the server sends them outward), opening the app does.
@@ -69,10 +69,17 @@ docker pull "$IMAGE"
      it for you. Names appear in public certificate logs.
    - There is no HTTP challenge: the server does not need to be reachable from the internet.
 
-3. **Run `./install.sh`.** It asks for the two names, the company name, the administrator's
-   email, bundled or your own Postgres, email (SMTP or none), push on or off, and the
-   certificate. It writes `.env` (readable by you only), generates the signing key and the push
-   key on this server, starts everything and waits until it is healthy. It then creates the first
+3. **Run `./install.sh`.** It first asks for the Authority Server image. If you loaded it from a
+   file, answer with the name `docker load` printed after `Loaded image:`; otherwise give the
+   registry address. Both name an exact version or digest. Then it asks for the two names, the
+   company name, the administrator's email, bundled or your own Postgres, email (SMTP or none),
+   push on or off, and the certificate. A path may start with `~/`. A wrong answer is asked
+   again. If the run stops after the questions, run it again: it offers your earlier answers,
+   and Enter keeps each one. Only an address with a password in it (your own database, SMTP) is
+   typed again.
+
+   It writes `.env` (readable by you only), generates the signing key and the push key on this
+   server, starts everything and waits until it is healthy. It then creates the first
    administrator and writes that account's API key to `secrets/admin_api_key` (readable by you only).
    It never prints the keys. You can run it again at any time **as long as `./secrets` is still
    there**: it keeps what exists and creates no second administrator. Run it without `./secrets`
@@ -101,6 +108,22 @@ docker pull "$IMAGE"
 
 6. **Keep the administrator's API key.** Move `secrets/admin_api_key` into your password manager,
    then delete the file. It cannot be recovered.
+
+7. **Register your passkey now.** Open `https://<AS_HOST>` in your browser, choose "Sign in with an
+   API key instead" and paste the key. You land on "Register your passkey": register one with
+   Touch ID, Face ID, Windows Hello or a security key, then sign in with it. Administrator actions
+   (adding people, sign-in codes, administrator rights) need a passkey sign-in; the API key alone
+   never reaches them. Until you register, whoever has the key can register the first passkey, so
+   do it right after the install. The log on the Users page ("Administrator changes") lists every
+   passkey registered.
+   Then run `./install.sh` again: once the administrator has a passkey, it removes
+   `secrets/admin_api_key` from the server.
+
+   **Make the passkey with what you have:** Windows Hello or Touch ID on this computer, your phone
+   (scan the QR code the browser shows; Bluetooth on), or a security key. Use the one your company's
+   security rules allow.
+
+   If the Windows Security window doesn't appear, click its flashing icon in the taskbar.
 
 ## Push notifications and the network
 
@@ -184,16 +207,20 @@ from what Caddy adds, to count login and approval attempts per caller.
      with the same number twice; `docker compose ps` must show `as` healthy; sign in.
   A restore into a scratch database (`createdb restore_check`, same `pg_restore` with
   `-d restore_check`, then `dropdb restore_check`) tests a dump without touching the server. Do it once.
-- **Lost administrator key.** The key is shown once and cannot be shown again. There is no
-  command that gives an existing account a new key: renewing a key signs the account out of
-  every gateway and makes what that gateway stored locally unreadable, so the server refuses it.
-  Make another administrator instead:
-  `docker compose exec as suveren-as create-admin --email <another address>`, put the new id
-  after the old ones in `ADMIN_USER_IDS` in `.env` (comma separated, inside the quotes), run
-  `docker compose up -d --force-recreate as`, and save the new key. Remove the old id from
-  `ADMIN_USER_IDS` to take the old account's administrator rights away.
+- **New or lost administrator key.** The key is shown once and cannot be shown again. Make
+  a new one on the server:
+  `docker compose exec as suveren-as rotate-admin-key --email <administrator's address>`.
+  It prints the new key once; the old key stops working at once, and every sign-in made with it
+  ends. The change is logged on the Users page. A gateway that keeps its local data locked with
+  the old key cannot open that data any more; a computer connected with Connect is not affected.
   If install.sh stopped half way, run it again: it finishes the job (it keeps the answer of
   `create-admin` in `secrets/.admin-create.out` until the key file is saved).
+- **Lost administrator passkey.** Another administrator signs in with their passkey, opens
+  the Users page and presses "Remove passkeys" on your account. If no administrator can sign in
+  with a passkey any more, run on the server
+  `docker compose exec as suveren-as reset-admin-passkey --email <your address>`
+  (it needs access to the server itself). Both end your passkey sign-ins and are logged. Then sign
+  in once with your API key and register a new passkey (step 7 of the install).
 - **Update:** make a backup, set the new `AS_IMAGE` in `.env`, run `docker compose up -d`.
   Go back only by restoring the backup taken before and starting the previous image.
 - **Postgres major version.** The bundled database is `postgres:16.x`, pinned by digest in
@@ -219,12 +246,6 @@ from what Caddy adds, to count login and approval attempts per caller.
 
 ## Open items before this is released
 
-- The phone app must be built from a gateway release that has the `suveren-as-url` tag (commit
-  `e6548af2`, branch `selfhost/approve-runtime-as-url`). The gateway source the Dockerfile pins
-  today does not have it. The server therefore **refuses to start** with a phone app address set
-  (one line in the log) rather than serve an app that would talk to the wrong server. Until the pin
-  moves to a gateway release that has the tag, this image cannot run in the kit. The kit check
-  (`scripts/selfhost-kit-check.sh`) builds with that commit explicitly.
 - The versions pinned in the `Dockerfile` (Node) and in `compose.yaml` / `.env.example` (Caddy, Postgres)
   were looked up on 2026-12-09 and are the owner's to confirm.
 - Not yet checked on a real Linux server by a person: root install, rootless Docker, a load balancer in front.

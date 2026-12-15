@@ -11,7 +11,9 @@ import { resolveProfileConfig } from '@/lib/profile-config-inherit';
 import { resolvePinnedProfile } from '@/lib/profile-pin';
 import { isUngovernedActionType } from '@/lib/ticket-governance';
 import { getGroup, getGroupMember, memberStatus } from '@/lib/groups-store';
-import { getActiveWorkspace, personalPausedError } from '@/lib/active-workspace';
+import { getActiveWorkspace, personalPausedError, NoActiveWorkspaceError } from '@/lib/active-workspace';
+import { isOneCompany } from '@/lib/config';
+import { NO_TEAM, TEAM_ONLY_TEXT } from '@/lib/company-team';
 import { computeToolArgsContentHash, validateProposalContent, validateNormativeProposalContent, legacyAccountKeys } from '@/lib/proposal-content';
 import { errorResponse, type StructuredError } from '@/lib/error-envelope';
 import { isV08, latestMandatePayloadFor } from '@/lib/hap-version';
@@ -489,6 +491,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ proposals: await withDeviceDecisions(auth, await withMandateEnded(pending)) });
   } catch (error) {
     if (error instanceof AuthError) return authErrorResponse(error);
+    // Self-hosted (team only): an account its administrator removed from the team has no workspace.
+    if (isOneCompany && error instanceof NoActiveWorkspaceError) {
+      return NextResponse.json({ error: TEAM_ONLY_TEXT.noTeam, code: NO_TEAM }, { status: 403 });
+    }
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

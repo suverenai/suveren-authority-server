@@ -108,16 +108,16 @@ describe('buildPoolConfig — TLS parameters in the URL', () => {
     expect(c.ssl).toEqual({ rejectUnauthorized: true });
   });
 
-  it('hosted twin: only sslmode is removed, exactly as before', async () => {
-    vi.stubEnv('SUVEREN_EDITION', '');
+  it('master twin: every TLS parameter is removed too (now the same rule for every server)', async () => {
+    vi.stubEnv('SUVEREN_EDITION', 'master');
     const { buildPoolConfig } = await load();
     const q = new URL(buildPoolConfig(MANY).connectionString!).searchParams;
-    expect(q.has('sslmode')).toBe(false);
-    for (const k of ['ssl', 'sslrootcert', 'sslcert', 'sslkey', 'sslnegotiation']) expect(q.has(k)).toBe(true);
+    for (const k of ['sslmode', 'ssl', 'sslrootcert', 'sslcert', 'sslkey', 'sslnegotiation']) expect(q.has(k)).toBe(false);
+    expect(q.get('channel_binding')).toBe('require');
   });
 
   it('hosted twin: a typical Neon URL comes out as before (sslmode gone, channel_binding kept, verified TLS)', async () => {
-    vi.stubEnv('SUVEREN_EDITION', '');
+    vi.stubEnv('SUVEREN_EDITION', 'master');
     vi.stubEnv('SUVEREN_DB_TLS', '');
     vi.stubEnv('SUVEREN_DB_CA_FILE', '');
     const { buildPoolConfig } = await load();
@@ -161,10 +161,10 @@ describe('buildPoolConfig — self-hosted: verify always means TLS (except loopb
     expect(buildPoolConfig('postgres://u:p@host.docker.internal:5432/x').ssl).toBeUndefined();
   });
 
-  it('hosted twin: host.docker.internal and localhost keep running without TLS, a name keeps exactly { rejectUnauthorized: true }', async () => {
-    vi.stubEnv('SUVEREN_EDITION', '');
+  it('master twin: localhost runs without TLS, host.docker.internal now gets verified TLS like any name (the same rule for every server)', async () => {
+    vi.stubEnv('SUVEREN_EDITION', 'master');
     const { buildPoolConfig } = await load();
-    expect(buildPoolConfig('postgres://u:p@host.docker.internal:5432/x').ssl).toBeUndefined();
+    expect(buildPoolConfig('postgres://u:p@host.docker.internal:5432/x').ssl).toStrictEqual({ rejectUnauthorized: true });
     expect(buildPoolConfig(LOCAL).ssl).toBeUndefined();
     expect(buildPoolConfig('postgres://u:p@127.0.0.1:55432/x').ssl).toBeUndefined();
     expect(buildPoolConfig(REMOTE).ssl).toStrictEqual({ rejectUnauthorized: true });
@@ -178,7 +178,7 @@ describe('buildPoolConfig — a database reached by IP address', () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  it.each(['self-hosted', ''])('edition %j: the certificate is checked against the IP (not "localhost")', async (edition) => {
+  it.each(['self-hosted', 'master'])('edition %j: the certificate is checked against the IP (not "localhost")', async (edition) => {
     vi.stubEnv('SUVEREN_EDITION', edition);
     const { buildPoolConfig } = await load();
     expect(buildPoolConfig('postgres://u:p@10.0.0.5:5432/x').ssl).toStrictEqual({ rejectUnauthorized: true, host: '10.0.0.5' });

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { runtimePublicOrigin } from './settings';
 
 /**
  * A redirect to one of this Authority Server's own pages with a RELATIVE Location (`/login?…`): the browser keeps the scheme and
@@ -18,23 +19,22 @@ export function relativeRedirect(path: string, status: 302 | 303 | 307 | 308 = 3
  * Location throws "Invalid URL" and the request fails with a 500. Route handlers do not pass through that wrapper and keep
  * `relativeRedirect`.
  *
- * Self-hosted (SUVEREN_EDITION=self-hosted): the origin of SUVEREN_PUBLIC_URL, the address the operator configured. The
- * request's own host cannot be used there: the standalone server (the image's `node server.js`) gives the middleware
- * the address it LISTENS on (`0.0.0.0:3000`), not the one the browser asked for, so a signed-out /dashboard was sent to
- * `https://0.0.0.0:3000/login`. No client header (Host, X-Forwarded-*) is read. The server refuses to start without a
- * valid SUVEREN_PUBLIC_URL (lib/config.ts validateConfig); should it still be missing here, the redirect throws (a 500)
- * rather than point the browser at the listen address.
+ * SUVEREN_PUBLIC_URL set: its origin, the address the operator configured. The request's own host cannot be used
+ * there: the standalone server (the image's `node server.js`) gives the middleware the address it LISTENS on
+ * (`0.0.0.0:3000`), not the one the browser asked for, so a signed-out /dashboard was sent to
+ * `https://0.0.0.0:3000/login`. No client header (Host, X-Forwarded-*) is read. Set but not an http(s) address: the
+ * redirect throws (a 500) rather than point the browser at the listen address (validateConfig refuses it at start).
  *
- * Hosted (unchanged): the host is the one the browser asked for (the request's Host on Vercel). The scheme is https,
- * except for loopback hosts (localhost, 127.0.0.1, [::1]), which stay http — the same rule the gateway applies to an
- * Authority Server address.
+ * SUVEREN_PUBLIC_URL unset (an address given at build, NEXT_PUBLIC_SITE_URL, as on Vercel): the host is the one the
+ * browser asked for (the request's Host). The scheme is https, except for loopback hosts (localhost, 127.0.0.1,
+ * [::1]), which stay http — the same rule the gateway applies to an Authority Server address.
  */
 export function middlewareRedirect(request: { nextUrl: URL }, path: string, status: 302 | 303 | 307 | 308 = 307): NextResponse {
   if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) throw new Error(`middlewareRedirect: not a local path: ${path}`);
   let base: string;
-  if (process.env.SUVEREN_EDITION === 'self-hosted') {
-    const origin = selfHostedPublicOrigin();
-    if (!origin) throw new Error('middlewareRedirect: SUVEREN_PUBLIC_URL is not a valid address (self-hosted needs it for redirects)');
+  if (process.env.SUVEREN_PUBLIC_URL) {
+    const origin = runtimePublicOrigin();
+    if (!origin) throw new Error('middlewareRedirect: SUVEREN_PUBLIC_URL is not a valid address');
     base = origin;
   } else {
     const host = request.nextUrl.host;
@@ -42,16 +42,6 @@ export function middlewareRedirect(request: { nextUrl: URL }, path: string, stat
     base = `${scheme}://${host}`;
   }
   return new NextResponse(null, { status, headers: { Location: new URL(path, base).toString() } });
-}
-
-/** The origin of SUVEREN_PUBLIC_URL (read per request, never inlined at build); null when unset or not an http(s) address. */
-function selfHostedPublicOrigin(): string | null {
-  try {
-    const u = new URL(process.env.SUVEREN_PUBLIC_URL ?? '');
-    return u.protocol === 'https:' || u.protocol === 'http:' ? u.origin : null;
-  } catch {
-    return null;
-  }
 }
 
 function isLoopbackHost(hostname: string): boolean {

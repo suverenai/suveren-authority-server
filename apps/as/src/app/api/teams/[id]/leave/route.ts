@@ -4,6 +4,8 @@ import { deviceKeysEnabled, deviceKeysOff } from '@/lib/device-keys/flag';
 import { deviceErrorResponse, jsonBody, refuse } from '@/lib/device-keys/errors';
 import { requireDeviceCaller } from '@/lib/device-keys/device-route';
  import { storeLeave } from '@/lib/device-keys/team-trust';
+import { isOneCompany } from '@/lib/config';
+import { TEAM_ONLY, TEAM_ONLY_TEXT } from '@/lib/company-team';
 
 /** MUST be dynamic: it touches Postgres (see api/as/pubkey/route.ts). */
 export const dynamic = 'force-dynamic';
@@ -22,6 +24,8 @@ export async function POST(request: NextRequest, ctx: Ctx) {
   try {
     const { id } = await ctx.params;
     const caller = await requireDeviceCaller(request, ['gateway', 'approve-app']);
+    // Self-hosted: accounts are team only — no self-leave, signed or not; the administrator removes the account.
+    if (isOneCompany) refuse(403, TEAM_ONLY, TEAM_ONLY_TEXT.leave);
     const body = await jsonBody(request);
     const r = await storeLeave({ userId: caller.userId, teamId: id, env: { leave: body.leave, sig: body.sig, check: body.check } });
     return NextResponse.json({ hash: r.hash, list_version: r.listVersion }, { status: r.status });

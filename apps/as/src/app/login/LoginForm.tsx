@@ -28,8 +28,9 @@ export function LoginForm() {
         return;
       }
 
-      // Session cookie was set by the server
-      router.push('/dashboard');
+      // Session cookie was set by the server. An administrator without a passkey goes to the admin pages to register one.
+      const data = await res.json().catch(() => ({}));
+      router.push(data?.next === '/admin/users' ? '/admin/users' : '/dashboard');
       router.refresh();
     } catch {
       setError('Network error');

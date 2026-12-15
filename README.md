@@ -10,22 +10,36 @@
 > is the **Gateway** (Gatekeeper + Executor). The protocol is open — anyone can
 > build their own compliant Authority Server.
 
-This is Suveren's Authority Server. It signs the mandates people give and a ticket for each action before it runs. It comes in two editions. The self-hosted edition runs at your company, from a Docker image and the install kit in `deploy/compose/`. The hosted edition runs at suveren.ai and is for testing only.
+This is Suveren's Authority Server. It signs the mandates people give and a ticket for each action before it runs. It runs at your company, from a Docker image and the install kit in `deploy/compose/`.
 
-## The two editions
+## How the server behaves
 
-One setting chooses the edition: `SUVEREN_EDITION`. Both run the same code.
+There is no public registration and no waitlist. New accounts belong to the company's team; administrators add people on the dashboard (or with `suveren-as create-user`) and let them in with a sign-in email or a one-time code. Profiles come from the copy inside the image (`apps/as/bundled-profiles/`). Tickets are signed in your company's name (`SUVEREN_ISSUER_NAME`). Search engines are told not to index it. On the dashboard, administrator actions need a passkey sign-in; the admin API key alone can only read.
 
-| `SUVEREN_EDITION` | Edition | How it differs |
+The server checks its settings and applies database migrations before it accepts requests. It
+refuses to start when a setting is missing, for example `SUVEREN_PUBLIC_URL`, `SUVEREN_ISSUER_NAME`
+or `SUVEREN_TRUSTED_PROXY`; the message lists every missing setting. It also refuses a database
+that is newer than the image. A scheduler inside the server does the cleanup jobs once a minute.
+
+## Settings
+
+Each behaviour has its own setting. With none of the optional ones set, the server is one
+company's server.
+
+| Setting | Default | What it does |
 |---|---|---|
-| `master`, or not set | Hosted, at suveren.ai | Anyone can sign up. Without an invite code, an administrator lets them in from a waitlist. Profiles are read live from GitHub (`hap-profiles`). Tickets are signed in the name `suveren.ai`. |
-| `self-hosted` | At your company | No public registration and no waitlist. Profiles come from the copy inside the image (`apps/as/bundled-profiles/`). Tickets are signed in your company's name (`SUVEREN_ISSUER_NAME`). Search engines are told not to index it. |
+| `SUVEREN_PUBLIC_URL` | required | This server's address (`https://...`), used in links, emails and the allowed browser origin. On Vercel, `NEXT_PUBLIC_SITE_URL` at build time can give it instead. |
+| `SUVEREN_ISSUER_NAME` | required | The name tickets are signed in, usually your company's name. |
+| `SUVEREN_TRUSTED_PROXY` | required | `none` (no reverse proxy in front), or the number of reverse proxies you run in front of the server, or `vercel` on Vercel. It decides which caller address the rate limits count. |
+| `SUVEREN_PROFILE_SOURCE` | `bundled` | `bundled`: profiles from the copy inside the image. `remote`: read live from the GitHub repositories in `HAP_PROFILE_SOURCES`. |
+| `SUVEREN_SEARCH_INDEXING` | `off` | `on`: search engines may index the server. |
+| `SUVEREN_MULTI_COMPANY` | `off` | `on`: several companies on one server, kept apart. People sign up with an invite code or from a waitlist, each account gets its own personal workspace, and people make their own teams. The install kit is made for one company; running several companies through it is not tested. |
+| `SUVEREN_PRODUCT_SITE` | `off` | `on`: the pages carry Suveren's own sales title, legal links and brand. Only for Suveren's own website. |
+| `SUVEREN_EDITION` | — | Deprecated. `self-hosted` is the defaults above. The server logs a warning when it is set. |
 
-The self-hosted edition also checks its settings and applies database migrations before it accepts
-requests. It refuses to start when a setting is missing, for example `SUVEREN_PUBLIC_URL`,
-`SUVEREN_ISSUER_NAME` or `SUVEREN_TRUSTED_PROXY`; the message lists every missing setting. It also
-refuses a database that is newer than the image. A scheduler inside the server does the cleanup
-jobs once a minute.
+A server that runs as one company refuses to start on a database that holds personal workspaces,
+because only a server with several companies makes them. Set `SUVEREN_MULTI_COMPANY=on` if that
+server hosts several companies.
 
 ## Self-hosting: the Docker image and the install kit
 
@@ -40,8 +54,7 @@ docker build -t suveren-authority-server:<version> .
 To install it on a Linux server, use the install kit in `deploy/compose/`. It runs the server, its
 Postgres database, a TLS proxy and a nightly backup with Docker Compose. Follow
 [deploy/compose/README.md](deploy/compose/README.md) step by step. The kit is still a draft: read
-its open items first. Today the image does not start in the kit, because the phone app is built
-from a gateway version that cannot be pointed at your server yet.
+its open items first.
 
 ## The `suveren-as` command
 
@@ -52,7 +65,9 @@ The image has a command for the operator. Run it inside the container:
 |---|---|
 | `migrate` | Applies the database migrations that are still pending, and lists them. |
 | `schema-status` | Shows how many migrations the database has and how many the image has. Changes nothing. |
-| `create-admin --email <email> [--name <name>]` | Creates an administrator and prints its API key once. Then add the printed id to `ADMIN_USER_IDS` and recreate the container. |
+| `create-user --email <email> [--name <name>]` | Adds a person to the team and prints a one-time sign-in code for them (24 hours, one use). They type it on the Connect page instead of an emailed code. No API key. |
+| `create-user --admin --email <email> [--name <name>]` | Creates an administrator and prints its API key once. The `ADMIN_USER_IDS` line it prints is optional emergency access: an id in that setting stays an administrator whatever the dashboard says. |
+| `create-admin --email <email> [--name <name>]` | The same as `create-user --admin`. |
 | `key-fingerprint` | Prints the fingerprint of the signing key. A gateway shows the same fingerprint when it connects. |
 | `generate-signing-key <path>` | Writes a new signing key file. Never overwrites a file. |
 | `generate-vapid-key <path>` | Writes a new key file for push notifications. Never overwrites a file. |
@@ -64,13 +79,13 @@ There is no backup command. Use Postgres's own tools, as the install kit's READM
 
 `GET /api/health` answers with the version, for example `"version": "0.3.0"`. It is the version
 in `apps/as/package.json`; each release is tagged `vX.Y.Z` in this repository. The answer also says
-whether the database and the signing key work. The self-hosted edition adds how many migrations are
-applied. No login is needed.
+whether the database and the signing key work. A server started from the image adds how many
+migrations are applied. No login is needed.
 
-## Connect a gateway to a self-hosted server
+## Connect a gateway to your Authority Server
 
-A gateway connects to suveren.ai unless you tell it otherwise. On each computer, before the
-gateway's first sign-in:
+Tell your gateway the address of your Authority Server. On each computer, before the gateway's
+first sign-in:
 
 ```bash
 suveren-gateway config set as-url https://as.company.example
@@ -87,9 +102,9 @@ IT can also set the address centrally; see the gateway's
 ## Repository layout
 
 An npm-workspaces repo with one app, `apps/as`. The marketing site is the
-separate `suveren-website` repo. On suveren.ai, the AS's `next.config.mjs`
-forwards anything it doesn't own to that site (`WEB_ORIGIN`, build-time);
-without `WEB_ORIGIN` (self-hosted) unmatched paths return 404.
+separate `suveren-website` repo. With `WEB_ORIGIN` set at build time, the AS's
+`next.config.mjs` forwards anything it doesn't own to that site; without it,
+unmatched paths return 404.
 
 | Path | What |
 |---|---|
@@ -116,11 +131,6 @@ Checks, as CI runs them: `npm run typecheck`, `npm run lint:hooks`, `npm test`,
 `node docs/check-architecture.mjs`. `npm test` creates a throwaway database on the Postgres in
 `SUVEREN_TEST_DB_ADMIN_URL` (default `postgres://postgres:suveren_test@localhost:55432/postgres`)
 and deletes it afterwards.
-
-## Deploying the hosted edition
-
-A push to `main` deploys the hosted edition at suveren.ai. Work on a branch and open a pull request.
-Merge only what is ready for production.
 
 ---
 
@@ -215,6 +225,12 @@ cd apps/as
 npx tsx scripts/migrate-team-approvers.ts            # dry run
 npx tsx scripts/migrate-team-approvers.ts --apply    # write
 ```
+
+## Support
+
+We publish security fixes and new versions. We don't offer support: no answers to questions, no help with installs, no issues or pull requests. Report security problems privately as described in [SECURITY.md](SECURITY.md).
+
+The software comes under its open-source licence, as it is. Your IT tests it and decides when it goes live.
 
 ## Licence
 

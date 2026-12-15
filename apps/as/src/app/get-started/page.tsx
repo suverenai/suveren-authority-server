@@ -6,7 +6,7 @@ import { Nav } from '@/components/Nav';
 import { RegisterForm } from '@/shared/components/RegisterForm';
 import { validateSession } from '@/lib/session';
 import { getUserById } from '@/lib/users';
-import { ALLOW_REGISTRATION, isSelfHosted, SITE_URL } from '@/lib/config';
+import { ALLOW_REGISTRATION, isOneCompany, isProductSite, SITE_URL } from '@/lib/config';
 import { GetStartedFlow } from './GetStartedFlow';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
 
@@ -15,13 +15,13 @@ import { deviceKeysEnabled } from '@/lib/device-keys/flag';
  * the description is suveren.ai's demo-onboarding pitch, which has no
  * business in a self-hosted install's <head> even though the whole app is
  * already noindexed there (middleware) — a meta description is still
- * plainly visible in page source. `generateMetadata` reads `isSelfHosted`
+ * plainly visible in page source. `generateMetadata` reads `isProductSite`
  * per-request instead of baking one static string in at build time.
  */
 export async function generateMetadata(): Promise<Metadata> {
   return {
     title: 'Suveren - Get started',
-    description: isSelfHosted
+    description: !isProductSite
       ? 'Set up your Suveren gateway.'
       : 'Access to Suveren starts with a 30-minute demo. Register, confirm your email, pick a slot, and your account is activated afterwards.',
     alternates: alternates('/get-started'),
@@ -56,7 +56,7 @@ export default async function GetStartedPage({
   // — so only the logged-out path redirects; the logged-in path renders
   // with the one remaining demo-specific string (the Step 1 heading)
   // swapped out below.
-  if (isSelfHosted && !user) {
+  if (isOneCompany && !user) {
     redirect('/login');
   }
 
@@ -69,9 +69,11 @@ export default async function GetStartedPage({
         userName={user ? user.name.split(' ')[0] : null}
         hasApiKey={!!user?.apiKeyHash}
         isLoggedIn={!!user}
-        isSelfHosted={isSelfHosted}
-        // Only in self-hosted, so the hosted page (including the props sent to the browser) stays byte-identical.
-        {...(isSelfHosted ? { asUrl: SITE_URL } : {})}
+        {...(isOneCompany ? { oneCompany: true } : {})}
+        {...(!isProductSite ? { companySite: true } : {})}
+        // Not on Suveren's product site (the gateway's built-in address), so its page (including the props sent to the
+        // browser) stays byte-identical.
+        {...(!isProductSite ? { asUrl: SITE_URL } : {})}
         connectFlow={deviceKeysEnabled()}
         userEmail={user?.email ?? null}
         allowRegistration={allowRegistration}

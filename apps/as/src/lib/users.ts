@@ -70,7 +70,7 @@ export function hashApiKey(apiKey: string): string {
 // deployment. Deliberately its OWN flag, SUVEREN_SEED_DEV_USERS, tied to
 // nothing else: Postgres is durable, so a seeded row would outlive whatever
 // setting allowed it. config.ts's validateConfig() refuses to start with
-// SUVEREN_SEED_DEV_USERS=1 under SUVEREN_EDITION=self-hosted — master/prod
+// SUVEREN_SEED_DEV_USERS=1 on a one-company server — master/prod
 // never sets this var. hap-e2e's ProcessManager sets it when spawning the
 // AS, and its authority-hardening.test.ts / identity-assurance.test.ts
 // (ADMIN_USER_IDS pointed at this id) depend on the account existing.

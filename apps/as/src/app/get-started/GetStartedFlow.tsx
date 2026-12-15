@@ -76,16 +76,14 @@ interface Props {
   isLoggedIn: boolean;
   allowRegistration: boolean;
   /**
-   * Self-hosted: this component is only ever
-   * reached logged-in in that edition (the page-level redirect handles
-   * logged-out visitors) — default false keeps every existing caller
-   * (master) byte-identical. It changes: the Step 1 heading, which
-   * otherwise literally says "Register for a demo" even though a
-   * self-hosted admin is already signed in and never registered through
-   * this flow at all; and the link to Suveren's IT page in Step 2, which
-   * is not shown.
+   * One company (SUVEREN_MULTI_COMPANY off): this component is only ever reached logged-in there (the page-level
+   * redirect handles logged-out visitors) — default false keeps every multi-company caller byte-identical. It
+   * changes the Step 1 heading, which otherwise literally says "Register for a demo" even though the person never
+   * registered through this flow, and the API key step's "contact your administrator".
    */
-  isSelfHosted?: boolean;
+  oneCompany?: boolean;
+  /** A company's server, not Suveren's product site: the link to Suveren's IT page in Step 2 is not shown. */
+  companySite?: boolean;
   /**
    * Device keys on: no API key is shown or created; the gateway connects with the person's email
    * (Connect). Default false keeps every existing caller byte-identical.
@@ -125,7 +123,7 @@ function StepNumber({ number, state }: { number: number; state: 'active' | 'comp
   );
 }
 
-export function GetStartedFlow({ userName, hasApiKey, registrationForm, isLoggedIn, allowRegistration, isSelfHosted = false, connectFlow = false, userEmail = null, asUrl = null }: Props) {
+export function GetStartedFlow({ userName, hasApiKey, registrationForm, isLoggedIn, allowRegistration, oneCompany = false, companySite = false, connectFlow = false, userEmail = null, asUrl = null }: Props) {
   // Step 2: which install method the user picked + whether they've
   // confirmed its prerequisite is in place.
   const [installMethod, setInstallMethod] = useState<InstallMethod | null>(null);
@@ -164,7 +162,7 @@ export function GetStartedFlow({ userName, hasApiKey, registrationForm, isLogged
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.5rem' }}>
               <StepNumber number={1} state={keyConfirmed ? 'completed' : 'active'} />
               <h2 style={{ fontSize: '1.5rem', fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--text-primary)' }}>
-                {isSelfHosted ? 'Your account' : 'Register for a demo'}
+                {oneCompany ? 'Your account' : 'Register for a demo'}
               </h2>
             </div>
             {userName && (
@@ -178,7 +176,7 @@ export function GetStartedFlow({ userName, hasApiKey, registrationForm, isLogged
                 Your account is ready. Install the gateway on the computer where your AI works, then connect it with this email address.
               </p>
             ) : (
-              <ApiKeyReveal hasKey={hasApiKey} contactAdmin={isSelfHosted} onConfirmed={() => setKeyConfirmed(true)} />
+              <ApiKeyReveal hasKey={hasApiKey} contactAdmin={oneCompany} onConfirmed={() => setKeyConfirmed(true)} />
             )}
           </div>
         ) : (
@@ -197,12 +195,6 @@ export function GetStartedFlow({ userName, hasApiKey, registrationForm, isLogged
       <div className="register-split-right">
         <div style={{ width: '100%', maxWidth: '28rem' }}>
 
-          {!isLoggedIn && (
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-tertiary)', marginBottom: '1.5rem' }}>
-              Unlocked after we activate your account.
-            </p>
-          )}
-
           {/* Step 2: Install the Gateway (pick a platform) */}
           <div style={{ marginBottom: '2.5rem', pointerEvents: step1Done ? 'auto' : 'none', opacity: step1Done ? 1 : 0.45, transition: 'opacity 0.3s' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
@@ -214,7 +206,7 @@ export function GetStartedFlow({ userName, hasApiKey, registrationForm, isLogged
                 One installer puts the Gateway on the computer where your AI works.
               </p>
               {/* Suveren's own IT page describes the hosted offer; a company's own server does not link to it. */}
-              {!isSelfHosted && <a className="reg-more" href={itPageUrl('en')}>What the Gateway is and what it does →</a>}
+              {!companySite && <a className="reg-more" href={itPageUrl('en')}>What the Gateway is and what it does →</a>}
 
               {/* The wrapper above already dims and blocks this step until step 1 is done. */}
               <div style={{ marginBottom: '1rem' }}>

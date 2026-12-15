@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { ensureInit } from '@/lib/init';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
-import { isSelfHosted } from '@/lib/config';
+import { isProductSite } from '@/lib/config';
 import { PASSKEY_TEXTS as T } from '@/lib/device-keys/passkey-texts';
 import { PasskeyRegister } from './PasskeyRegister';
 
@@ -17,7 +17,7 @@ export default async function PasskeysPage() {
         <h1>{T.pageTitle}</h1>
       </div>
       {/* Passed only when true: the hosted page, including the props sent to the browser, stays byte-identical. */}
-      <PasskeyRegister {...(isSelfHosted ? { isSelfHosted: true } : {})} />
+      <PasskeyRegister {...(!isProductSite ? { companySite: true } : {})} />
     </>
   );
 }

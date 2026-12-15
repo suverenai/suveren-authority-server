@@ -5,6 +5,8 @@ import { createSession, createGatewaySession, GATEWAY_SESSION_TTL } from '@/lib/
 import { apiKeyRetireEnabled } from '@/lib/device-keys/flag';
 import { RETIRED_KEY_TEXT } from '@/lib/device-keys/passkey-texts';
 import { readClientIdentity } from '@/lib/client-compat';
+import { isServerAdmin } from '@/lib/server-admins';
+import { adminGate } from '@/lib/admin-passkey';
 
 /**
  * MUST be dynamic. This route touches Postgres (lib/db.ts) — without
@@ -40,16 +42,22 @@ export async function POST(request: NextRequest) {
   const isGateway = readClientIdentity(request.headers).gatewayVersion !== null;
   let token: string;
   let sessionExpiresAt: number;
+  // Browser only: an administrator without a sign-in passkey goes straight to the admin pages, which offer exactly
+  // one thing to a session opened with the key: register a passkey (lib/admin-passkey.ts). A gateway's answer is
+  // unchanged.
+  let next: string | undefined;
   if (isGateway) {
     ({ token, expiresAt: sessionExpiresAt } = await createGatewaySession(user.id));
   } else {
     token = await createSession(user.id, 'browser', 'apikey');
     sessionExpiresAt = Math.floor(Date.now() / 1000) + 24 * 60 * 60;
+    if ((await isServerAdmin(user.id)) && (await adminGate(user.id, 'apikey')) === 'register') next = '/admin/users';
   }
 
   const response = NextResponse.json({
     user: { id: user.id, name: user.name, email: user.email, did: user.did },
     sessionExpiresAt,
+    ...(next ? { next } : {}),
   });
 
   response.cookies.set('hap-session', token, {

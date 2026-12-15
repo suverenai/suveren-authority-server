@@ -33,7 +33,6 @@ services:
     restart: unless-stopped
     logging: *logging
     environment:
-      SUVEREN_EDITION: self-hosted
       SUVEREN_PUBLIC_URL: https://${AS_HOST:?set AS_HOST in .env}${PUBLIC_PORT_SUFFIX:-}
       SUVEREN_APP_ORIGIN: https://${APP_HOST:?set APP_HOST in .env}${PUBLIC_PORT_SUFFIX:-}
       SUVEREN_DASHBOARD_ORIGIN: https://${AS_HOST}${PUBLIC_PORT_SUFFIX:-}

@@ -1,12 +1,13 @@
 /**
- * Self-hosted: a self-hosted install never contacts suveren.ai or GitHub and never presents
- * itself as suveren.ai. The hosted edition (SUVEREN_EDITION unset) must behave exactly as before:
- * every self-hosted case below has a hosted twin that pins the old value.
+ * A company's server (the default; here also through the deprecated SUVEREN_EDITION=self-hosted) never contacts
+ * suveren.ai or GitHub and never presents itself as suveren.ai. The deprecated SUVEREN_EDITION=master stands for
+ * the values suveren.ai ran with: its twins pin them. Where a behaviour is now the same for every server, the
+ * test says so.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
-function prodEnv(edition: '' | 'self-hosted') {
+function prodEnv(edition: 'master' | 'self-hosted') {
   vi.stubEnv('NODE_ENV', 'production');
   vi.stubEnv('NEXT_PHASE', '');
   vi.stubEnv('SUVEREN_ALLOW_EPHEMERAL', '');
@@ -44,7 +45,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe('SITE_URL / ISSUER_NAME', () => {
   it('hosted: unchanged defaults', async () => {
-    prodEnv('');
+    prodEnv('master');
     const c = await import('../lib/config');
     expect(c.SITE_URL).toBe('https://www.suveren.ai');
     expect(c.ISSUER_NAME).toBe('suveren.ai');
@@ -85,15 +86,25 @@ describe('public address: SUVEREN_PUBLIC_URL (run time) versus NEXT_PUBLIC_SITE_
     vi.stubEnv('SUVEREN_TRUSTED_PROXY', 'none');
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://baked-in.example');
     const { validateConfig } = await import('../lib/config');
-    expect(() => validateConfig()).toThrow(/set SUVEREN_PUBLIC_URL/);
+    expect(() => validateConfig()).toThrow(/set SUVEREN_PUBLIC_URL/i);
   });
-  it('hosted twin: NEXT_PUBLIC_SITE_URL is used exactly as before, SUVEREN_PUBLIC_URL is ignored', async () => {
-    prodEnv('');
+  it('master twin: NEXT_PUBLIC_SITE_URL is used as before when SUVEREN_PUBLIC_URL is unset', async () => {
+    prodEnv('master');
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://www.suveren.ai/');
-    vi.stubEnv('SUVEREN_PUBLIC_URL', 'https://other.example');
     const c = await import('../lib/config');
     expect(c.SITE_URL).toBe('https://www.suveren.ai');
     expect(c.ISSUER_NAME).toBe('suveren.ai');
+  });
+  it('every mode: SUVEREN_PUBLIC_URL, when set, wins over NEXT_PUBLIC_SITE_URL', async () => {
+    for (const multi of ['on', 'off']) {
+      vi.resetModules();
+      prodEnv('master');
+      vi.stubEnv('SUVEREN_EDITION', '');
+      vi.stubEnv('SUVEREN_MULTI_COMPANY', multi);
+      vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://www.suveren.ai/');
+      vi.stubEnv('SUVEREN_PUBLIC_URL', 'https://other.example');
+      expect((await import('../lib/config')).SITE_URL).toBe('https://other.example');
+    }
   });
 });
 
@@ -158,32 +169,34 @@ describe('validateConfig — self-hosted requirements', () => {
     const { validateConfig } = await import('../lib/config');
     expect(() => validateConfig()).toThrow(re);
   });
-  it('hosted twin: the same unusable sources are not checked at start (unchanged)', async () => {
-    prodEnv('');
+  it('master twin: the same unusable sources are refused at start too (now the same check for every server)', async () => {
+    prodEnv('master');
     vi.stubEnv('HAP_PROFILE_SOURCES', '[{"name":"own","url":"https://git.example-company.test/profiles"}]');
     const { validateConfig } = await import('../lib/config');
-    expect(() => validateConfig()).not.toThrow();
+    expect(() => validateConfig()).toThrow(/remote profiles can only be read from https:\/\/github\.com/);
   });
-  it('the parse-failure log says what really happens in each edition', async () => {
+  it('an unreadable HAP_PROFILE_SOURCES means no remote sources, in every mode (no GitHub fallback)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    selfHostedOk();
-    vi.stubEnv('HAP_PROFILE_SOURCES', '{bad');
-    const sh = await import('../lib/profile-fetcher');
-    expect(sh.getProfileSources()).toEqual([]);
-    expect(warn).toHaveBeenLastCalledWith('[ProfileFetcher] Failed to parse HAP_PROFILE_SOURCES, using no remote sources');
-    vi.resetModules();
-    prodEnv('');
-    vi.stubEnv('HAP_PROFILE_SOURCES', '{bad');
-    const h = await import('../lib/profile-fetcher');
-    expect(h.getProfileSources()[0].url).toContain('github.com');
-    expect(warn).toHaveBeenLastCalledWith('[ProfileFetcher] Failed to parse HAP_PROFILE_SOURCES, using default');
+    for (const edition of ['self-hosted', 'master'] as const) {
+      vi.resetModules();
+      prodEnv(edition);
+      vi.stubEnv('HAP_PROFILE_SOURCES', '{bad');
+      const f = await import('../lib/profile-fetcher');
+      expect(f.getProfileSources()).toEqual([]);
+      expect(warn).toHaveBeenLastCalledWith('[ProfileFetcher] Failed to parse HAP_PROFILE_SOURCES, using no remote sources');
+    }
     warn.mockRestore();
   });
-  it('hosted: none of these are required, and both keys set is not an error (unchanged)', async () => {
-    prodEnv('');
-    vi.stubEnv('SUVEREN_SIGNING_KEY_FILE', '/run/secrets/key');
+  it('master twin: the alias supplies address, issuer and proxy, so none of them must be set', async () => {
+    prodEnv('master');
     const { validateConfig } = await import('../lib/config');
     expect(() => validateConfig()).not.toThrow();
+  });
+  it('master twin: both signing keys set is refused too (now the same for every server)', async () => {
+    prodEnv('master');
+    vi.stubEnv('SUVEREN_SIGNING_KEY_FILE', '/run/secrets/key');
+    const { validateConfig } = await import('../lib/config');
+    expect(() => validateConfig()).toThrow(/Set only one of SP_PRIVATE_KEY and SUVEREN_SIGNING_KEY_FILE/);
   });
 });
 
@@ -194,20 +207,37 @@ describe('signing key precedence', () => {
     const { getKeyPair } = await import('../lib/keys');
     await expect(getKeyPair()).rejects.toThrow(/Both SP_PRIVATE_KEY and SUVEREN_SIGNING_KEY_FILE/);
   });
-  it('hosted: SP_PRIVATE_KEY still wins silently', async () => {
-    prodEnv('');
+  it('master twin: both set is an error at key load too (now the same for every server)', async () => {
+    prodEnv('master');
     vi.stubEnv('SUVEREN_SIGNING_KEY_FILE', '/does/not/exist');
     const { getKeyPair } = await import('../lib/keys');
-    await expect(getKeyPair()).resolves.toBeTruthy();
+    await expect(getKeyPair()).rejects.toThrow(/Both SP_PRIVATE_KEY and SUVEREN_SIGNING_KEY_FILE/);
   });
 });
 
 describe('profile source', () => {
   it('hosted default: remote with the GitHub source', async () => {
-    prodEnv('');
+    prodEnv('master');
     const f = await import('../lib/profile-fetcher');
     expect(f.getProfileSourceMode()).toBe('remote');
     expect(f.getProfileSources()[0].url).toContain('github.com');
+  });
+  it('SUVEREN_MULTI_COMPANY=on alone does not change the profile source: bundled, no GitHub source', async () => {
+    prodEnv('master');
+    vi.stubEnv('SUVEREN_EDITION', '');
+    vi.stubEnv('SUVEREN_MULTI_COMPANY', 'on');
+    const f = await import('../lib/profile-fetcher');
+    expect(f.getProfileSourceMode()).toBe('bundled');
+    expect(f.getProfileSources()).toEqual([]);
+  });
+  it('the suveren.ai settings by name give the alias values: remote from the GitHub source', async () => {
+    prodEnv('master');
+    vi.stubEnv('SUVEREN_EDITION', '');
+    vi.stubEnv('SUVEREN_PROFILE_SOURCE', 'remote');
+    vi.stubEnv('HAP_PROFILE_SOURCES', '[{"name":"core","url":"https://github.com/humanagencyprotocol/hap-profiles"}]');
+    const f = await import('../lib/profile-fetcher');
+    expect(f.getProfileSourceMode()).toBe('remote');
+    expect(f.getProfileSources()).toEqual([{ name: 'core', url: 'https://github.com/humanagencyprotocol/hap-profiles' }]);
   });
   it('self-hosted default: bundled, and no GitHub source', async () => {
     selfHostedOk();
@@ -233,9 +263,22 @@ describe('profile source', () => {
 
 describe('caller key (x-forwarded-for)', () => {
   const req = (xff = '198.51.100.7, 203.0.113.9, 10.0.0.1') => new Request('http://x/', { headers: { 'x-forwarded-for': xff, 'x-real-ip': '198.51.100.2' } });
-  it('hosted: leftmost, trusted as before (even with SUVEREN_TRUSTED_PROXY set)', async () => {
-    prodEnv('');
+  it('master twin (alias, nothing set): leftmost, as before = SUVEREN_TRUSTED_PROXY=vercel', async () => {
+    prodEnv('master');
+    const { callerKey } = await import('../lib/rate-limit');
+    expect(callerKey(req())).toBe('198.51.100.7');
+    expect(callerKey(new Request('http://x/', { headers: { 'x-real-ip': '198.51.100.2' } }))).toBe('198.51.100.2');
+    expect(callerKey(new Request('http://x/'))).toBe('unknown');
+  });
+  it('a setting by name wins over the alias: master with SUVEREN_TRUSTED_PROXY=2 counts from the right', async () => {
+    prodEnv('master');
     vi.stubEnv('SUVEREN_TRUSTED_PROXY', '2');
+    const { callerKey } = await import('../lib/rate-limit');
+    expect(callerKey(req())).toBe('203.0.113.9');
+  });
+  it('SUVEREN_TRUSTED_PROXY=vercel on a one-company server: the leftmost entry, then x-real-ip', async () => {
+    selfHostedOk();
+    vi.stubEnv('SUVEREN_TRUSTED_PROXY', 'vercel');
     const { callerKey } = await import('../lib/rate-limit');
     expect(callerKey(req())).toBe('198.51.100.7');
     expect(callerKey(new Request('http://x/', { headers: { 'x-real-ip': '198.51.100.2' } }))).toBe('198.51.100.2');
@@ -281,7 +324,7 @@ describe('caller key (x-forwarded-for)', () => {
     expect(() => validateConfig()).not.toThrow();
   });
   it('hosted twin: SUVEREN_TRUSTED_PROXY is not required', async () => {
-    prodEnv('');
+    prodEnv('master');
     const { validateConfig } = await import('../lib/config');
     expect(() => validateConfig()).not.toThrow();
   });
@@ -313,15 +356,22 @@ describe('VAPID subject', () => {
     const { validateConfig } = await import('../lib/config');
     expect(() => validateConfig()).not.toThrow();
   });
-  it.each(['Example Company', 'it@example-company.test', 'http://as.example-company.test', 'mailto:', 'mailto:nobody', 'https://', 'mailto:it@suveren.ai', 'https://www.suveren.ai', 'https://x.test/?a=Suveren.AI'])('self-hosted: refuses %j', async (v) => {
+  it.each(['Example Company', 'it@example-company.test', 'http://as.example-company.test', 'mailto:', 'mailto:nobody', 'https://', ])('self-hosted: refuses %j', async (v) => {
     selfHostedOk();
     vi.stubEnv('SUVEREN_VAPID_PRIVATE_KEY', KEY);
     vi.stubEnv('SUVEREN_VAPID_SUBJECT', v);
     const { validateConfig } = await import('../lib/config');
     expect(() => validateConfig()).toThrow(/SUVEREN_VAPID_SUBJECT/);
   });
-  it('hosted twin: no subject check at start; the fallback is still https://<issuer name>', async () => {
-    prodEnv('');
+  it('a suveren.ai address is accepted like any other (the rule against it was a hardcoded host)', async () => {
+    selfHostedOk();
+    vi.stubEnv('SUVEREN_VAPID_PRIVATE_KEY', KEY);
+    vi.stubEnv('SUVEREN_VAPID_SUBJECT', 'https://suveren.ai');
+    const { validateConfig } = await import('../lib/config');
+    expect(() => validateConfig()).not.toThrow();
+  });
+  it('master twin: the alias supplies https://suveren.ai, as the old fallback https://<issuer name> did', async () => {
+    prodEnv('master');
     vi.stubEnv('SUVEREN_VAPID_PRIVATE_KEY', KEY);
     const { validateConfig } = await import('../lib/config');
     expect(() => validateConfig()).not.toThrow();
@@ -330,7 +380,7 @@ describe('VAPID subject', () => {
 
 describe('texts that named Suveren support', () => {
   it('hosted: the mail texts are byte-identical to before', async () => {
-    prodEnv('');
+    prodEnv('master');
     const { DEVICE_EVENT_MAIL: M } = await import('../lib/device-keys/device-event-mail-texts');
     expect(M.recoveryReplaced.notYou).toBe('If this was not you, someone had your old master code. Contact Suveren support at once.');
     expect(M.reset.notYou).toBe('If this was not you, someone has your master code. Contact Suveren support at once.');
@@ -346,7 +396,7 @@ describe('texts that named Suveren support', () => {
     }
   });
   it('renew-key route: hosted unchanged', async () => {
-    prodEnv('');
+    prodEnv('master');
     const r = await (await import('../app/api/auth/renew-key/route')).POST();
     expect((await r.json()).error).toBe('Key rotation is an enterprise feature. Contact service@suveren.ai if you have lost your key.');
   });
@@ -358,7 +408,7 @@ describe('texts that named Suveren support', () => {
     expect(e).not.toMatch(/suveren\.ai/);
   });
   it('connect page script: suspended text, hosted unchanged', async () => {
-    prodEnv('');
+    prodEnv('master');
     expect((await import('../lib/device-keys/connect-page')).CONNECT_SCRIPT).toContain("'This account is suspended. Contact support.'");
   });
   it('connect page script: suspended text, self-hosted administrator', async () => {
@@ -375,7 +425,7 @@ describe('middleware CORS on /api', () => {
     return middleware(new NextRequest(`http://localhost${path}`, { headers }));
   };
   it('hosted: middleware adds no CORS header (next.config keeps its `*`)', async () => {
-    prodEnv('');
+    prodEnv('master');
     const res = await call('https://evil.test');
     expect(res.headers.get('access-control-allow-origin')).toBeNull();
   });
@@ -408,7 +458,7 @@ describe('middleware CORS on /api', () => {
     }
   });
   it('hosted twin: no Vary added by middleware', async () => {
-    prodEnv('');
+    prodEnv('master');
     expect((await call('https://evil.test')).headers.get('vary')).toBeNull();
   });
   it('self-hosted: non-api paths untouched', async () => {

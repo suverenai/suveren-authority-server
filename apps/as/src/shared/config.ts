@@ -11,18 +11,27 @@
  * to import from packages/shared, so the app builds without it).
  */
 export const SITE_URL = (() => {
-  // Self-hosted: SUVEREN_PUBLIC_URL, a run-time setting read only on the server. NEXT_PUBLIC_SITE_URL is
-  // NOT used here: Next inlines it into the build, so one image could never take each company's address.
-  // validateConfig refuses to start without SUVEREN_PUBLIC_URL; the localhost placeholder only keeps
-  // `next build` and local runs importable. Never suveren.ai.
-  if (process.env.SUVEREN_EDITION === 'self-hosted') {
-    const own = process.env.SUVEREN_PUBLIC_URL;
-    return own ? own.replace(/\/$/, '') : 'http://localhost:4100';
-  }
+  // 1. SUVEREN_PUBLIC_URL, a run-time setting read only on the server (a company's server; one image, each company's
+  //    own address). 2. NEXT_PUBLIC_SITE_URL, fixed at build (a Vercel deployment). 3. A Vercel preview's own
+  //    address. 4. The deprecated SUVEREN_EDITION=master: the address suveren.ai used before it was a setting.
+  // Otherwise a localhost placeholder that only keeps `next build` and local runs importable: validateConfig
+  // (lib/config.ts) refuses to start a production server without an address.
+  const own = process.env.SUVEREN_PUBLIC_URL;
+  if (own) return own.replace(/\/$/, '');
+  if (process.env.SUVEREN_EDITION === 'self-hosted') return 'http://localhost:4100';
   const explicit = process.env.NEXT_PUBLIC_SITE_URL;
   if (explicit) return explicit.replace(/\/$/, '');
   if (process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_URL) {
     return `https://${process.env.VERCEL_URL}`;
   }
-  return 'https://www.suveren.ai';
+  if (process.env.SUVEREN_EDITION === 'master') return 'https://www.suveren.ai';
+  return 'http://localhost:4100';
 })();
+
+/** True when SITE_URL is a configured address, not the localhost placeholder (validateConfig asks this). */
+export const SITE_URL_CONFIGURED =
+  !!process.env.SUVEREN_PUBLIC_URL ||
+  (process.env.SUVEREN_EDITION !== 'self-hosted' &&
+    (!!process.env.NEXT_PUBLIC_SITE_URL ||
+      (process.env.VERCEL_ENV === 'preview' && !!process.env.VERCEL_URL) ||
+      process.env.SUVEREN_EDITION === 'master'));

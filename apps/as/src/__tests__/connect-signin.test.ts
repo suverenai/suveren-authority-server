@@ -981,7 +981,7 @@ describe('Connect email sign-in: a later waitlist approval for an address that a
   it('marks the entry approved, makes no second account and does not fail', async () => {
     const approve = await import('../app/api/admin/waitlist/[email]/approve/route');
     const { user: admin } = await registerUser('Admin', uniqueEmail());
-    const adminSession = await createSession(admin.id, 'browser');
+    const adminSession = await createSession(admin.id, 'browser', 'passkey');
     const prev = process.env.ADMIN_USER_IDS;
     process.env.ADMIN_USER_IDS = admin.id;
     try {
@@ -1311,7 +1311,7 @@ describe('Connect email sign-in: with the flag off nothing else in the AS change
   it('waitlist approval of an address that already has an account is done, also with the flag off (the live fix from #138)', async () => {
     const approve = await import('../app/api/admin/waitlist/[email]/approve/route');
     const { user: admin } = await registerUser('Admin Off', uniqueEmail());
-    const adminSession = await createSession(admin.id, 'browser');
+    const adminSession = await createSession(admin.id, 'browser', 'passkey');
     const prev = process.env.ADMIN_USER_IDS;
     process.env.ADMIN_USER_IDS = admin.id;
     process.env.SUVEREN_DEVICE_KEYS = 'off';

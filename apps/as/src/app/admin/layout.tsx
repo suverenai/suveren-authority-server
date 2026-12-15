@@ -16,6 +16,10 @@ import { Nav } from '@/components/Nav';
 import { ensureInit } from '@/lib/init';
 import { validateSession } from '@/lib/session';
 import { getUserById } from '@/lib/users';
+import { isServerAdmin } from '@/lib/server-admins';
+import { adminGate } from '@/lib/admin-passkey';
+import { isOneCompany } from '@/lib/config';
+import { AdminPasskeyGate } from './AdminPasskeyGate';
 
 export default async function AdminLayout({
   children,
@@ -35,8 +39,11 @@ export default async function AdminLayout({
   const user = await getUserById(session.userId);
   if (!user) redirect('/login');
 
-  const adminIds = (process.env.ADMIN_USER_IDS ?? '').split(',').map(s => s.trim()).filter(Boolean);
-  if (!adminIds.includes(user.id)) redirect('/dashboard');
+  if (!(await isServerAdmin(user.id))) redirect('/dashboard');
+
+  // Administrators act only after a passkey sign-in (lib/admin-passkey.ts). A session opened with the API key or an
+  // email link sees one thing here: register a passkey (none yet) or sign in with it.
+  const gate = await adminGate(user.id, session.openedBy);
 
   return (
     <>
@@ -60,7 +67,7 @@ export default async function AdminLayout({
             </ul>
           </aside>
           <div className="dashboard-content">
-            {children}
+            {gate === 'ok' ? children : <AdminPasskeyGate gate={gate} selfHosted={isOneCompany} />}
           </div>
         </div>
       </div>

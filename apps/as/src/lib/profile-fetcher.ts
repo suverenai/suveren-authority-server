@@ -2,18 +2,20 @@
  * Profile Fetcher — loads profiles from git-hosted profile repositories, or
  * from a bundled local copy (offline installs).
  *
- * Remote (default, unchanged): fetches index.json manifests and individual
- * .profile.json files via the GitHub raw content API, cached with a 5-minute
- * TTL so updates propagate without requiring a restart.
- *
- * Bundled (`SUVEREN_PROFILE_SOURCE=bundled`): reads the same manifest shape
+ * Bundled (`SUVEREN_PROFILE_SOURCE=bundled`, the default): reads the manifest
  * from apps/as/bundled-profiles/ on disk — no network, works fully offline.
+ *
+ * Remote (`SUVEREN_PROFILE_SOURCE=remote`): fetches index.json manifests and
+ * individual .profile.json files from the GitHub repositories named in
+ * HAP_PROFILE_SOURCES (no default), via the GitHub raw content API, cached
+ * with a 5-minute TTL so updates propagate without requiring a restart.
  * See scripts/sync-bundled-profiles.ts for how that directory is produced.
  */
 
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentProfile } from '@humanagencyp/hap-core';
+import { HOSTED_DEFAULTS, hostedAlias } from './settings';
 
 export interface ProfileSource {
   name: string;
@@ -38,13 +40,9 @@ const manifestCache = new Map<string, CachedManifest>();
 const profileCache = new Map<string, { profile: AgentProfile; fetchedAt: number }>();
 const profilePathCache = new Map<string, string>(); // profileId → last known path
 
-const DEFAULT_SOURCE: ProfileSource = {
-  name: 'core',
-  url: 'https://github.com/humanagencyprotocol/hap-profiles',
-};
-
 /**
- * Read profile sources from environment or use default.
+ * The profile sources: HAP_PROFILE_SOURCES, or none. The deprecated SUVEREN_EDITION=master stands for the source
+ * suveren.ai read before this was a setting (lib/settings.ts HOSTED_DEFAULTS).
  */
 export function getProfileSources(): ProfileSource[] {
   const envVal = process.env.HAP_PROFILE_SOURCES;
@@ -52,20 +50,16 @@ export function getProfileSources(): ProfileSource[] {
     try {
       return JSON.parse(envVal) as ProfileSource[];
     } catch {
-      console.warn(
-        process.env.SUVEREN_EDITION === 'self-hosted'
-          ? '[ProfileFetcher] Failed to parse HAP_PROFILE_SOURCES, using no remote sources'
-          : '[ProfileFetcher] Failed to parse HAP_PROFILE_SOURCES, using default',
-      );
+      console.warn('[ProfileFetcher] Failed to parse HAP_PROFILE_SOURCES, using no remote sources');
+      return [];
     }
   }
-  // Self-hosted never defaults to GitHub: remote sources must be named by the operator.
-  if (process.env.SUVEREN_EDITION === 'self-hosted') return [];
-  return [DEFAULT_SOURCE];
+  if (hostedAlias()) return HOSTED_DEFAULTS.profileSources.map((s) => ({ ...s }));
+  return [];
 }
 
 /**
- * Self-hosted start check for HAP_PROFILE_SOURCES (when set): valid JSON, a list of {name, url}, and every
+ * Start check for HAP_PROFILE_SOURCES (when set): valid JSON, a list of {name, url}, and every
  * url a github.com repository, the only kind remote mode can read (it fetches raw.githubusercontent.com).
  * Anything else would silently serve zero profiles. Returns one message per problem.
  */
@@ -99,13 +93,13 @@ export function profileSourceProblems(): string[] {
 export type ProfileSourceMode = 'remote' | 'bundled';
 
 /**
- * `SUVEREN_PROFILE_SOURCE=bundled|remote`. Hosted default: remote (today's behaviour).
- * Self-hosted default: bundled — remote (GitHub) only when explicitly set.
+ * `SUVEREN_PROFILE_SOURCE=bundled|remote`. Default: bundled — remote (GitHub) only when set (or with the deprecated
+ * SUVEREN_EDITION=master).
  */
 export function getProfileSourceMode(): ProfileSourceMode {
   const v = process.env.SUVEREN_PROFILE_SOURCE;
   if (v === 'bundled' || v === 'remote') return v;
-  return process.env.SUVEREN_EDITION === 'self-hosted' ? 'bundled' : 'remote';
+  return hostedAlias() ? HOSTED_DEFAULTS.profileSource : 'bundled';
 }
 
 /**
