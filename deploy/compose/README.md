@@ -1,7 +1,5 @@
 # Suveren Authority Server: install on one Linux server (Docker Compose)
 
-**DRAFT. The wording will be reviewed. Not yet released.**
-
 This installs the Authority Server, its database, a TLS proxy and a nightly backup on one Linux
 server. The Authority Server is the part that signs mandates and tickets for your company. The
 phone approval app is served by the same container, on its own address.

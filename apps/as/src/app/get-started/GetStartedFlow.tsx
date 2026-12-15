@@ -195,12 +195,6 @@ export function GetStartedFlow({ userName, hasApiKey, registrationForm, isLogged
       <div className="register-split-right">
         <div style={{ width: '100%', maxWidth: '28rem' }}>
 
-          {!isLoggedIn && (
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-tertiary)', marginBottom: '1.5rem' }}>
-              Unlocked after we activate your account.
-            </p>
-          )}
-
           {/* Step 2: Install the Gateway (pick a platform) */}
           <div style={{ marginBottom: '2.5rem', pointerEvents: step1Done ? 'auto' : 'none', opacity: step1Done ? 1 : 0.45, transition: 'opacity 0.3s' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>

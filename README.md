@@ -230,6 +230,8 @@ npx tsx scripts/migrate-team-approvers.ts --apply    # write
 
 We publish security fixes and new versions. We don't offer support: no answers to questions, no help with installs, no issues or pull requests. Report security problems privately as described in [SECURITY.md](SECURITY.md).
 
+The software comes under its open-source licence, as it is. Your IT tests it and decides when it goes live.
+
 ## Licence
 
 Apache-2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE). The licence does not cover the Suveren name and logo: see [TRADEMARKS.md](TRADEMARKS.md).
