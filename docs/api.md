@@ -657,8 +657,9 @@ oldest); a server process holds at most 500 (`503` beyond). `listen` mode uses P
 
 ## Other routes
 
-**Profiles.** `GET /api/profiles?type=&author=&q=` → `{ profiles }`; `GET /api/profiles/:id` → the profile, or
-`404`; `POST /api/profiles` `{ profile }` → `201`, publishes a community profile.
+**Profiles.** `GET /api/profiles?q=` → `{ profiles }`; `GET /api/profiles/:id` → the profile, or `404`.
+Profiles come only from the configured sources (the bundled folder, or `HAP_PROFILE_SOURCES`); `POST /api/profiles`
+answers `405`. `?type=community` still answers, with an empty list.
 `GET /api/domains` → `{ domains }`.
 
 **Users and keys.** `GET /api/users` → the caller and the members of the caller's groups.

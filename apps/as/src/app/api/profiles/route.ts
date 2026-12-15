@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
-import { resolveAuth, refuseEmailLinkWrite, AuthError, unauthorizedResponse, authErrorOr401 } from '@/lib/auth';
-import { listAllProfiles, createCommunityProfile } from '@/lib/profiles-store';
+import { listAllProfiles } from '@/lib/profiles-store';
 
 /**
  * MUST be dynamic. This route touches Postgres (lib/db.ts) — without
@@ -17,15 +16,11 @@ export async function GET(request: NextRequest) {
   await ensureInit();
 
   const { searchParams } = new URL(request.url);
-  const type = searchParams.get('type') as 'protocol' | 'community' | null;
-  const author = searchParams.get('author') ?? undefined;
+  const type = searchParams.get('type');
   const q = searchParams.get('q') ?? undefined;
 
-  const profiles = await listAllProfiles({
-    type: type ?? undefined,
-    author,
-    q,
-  });
+  // `type=community` is still understood by callers that ask for it; there are no such profiles any more.
+  const profiles = type === 'community' ? [] : await listAllProfiles({ q });
 
   return NextResponse.json({
     // Explicit whitelist — a field added to the profile schema is dropped here
@@ -45,32 +40,13 @@ export async function GET(request: NextRequest) {
   });
 }
 
-export async function POST(request: NextRequest) {
-  await ensureInit();
-
-  try {
-    const auth = await resolveAuth(request);
-    if (!auth) return unauthorizedResponse();
-    // Device keys: an email-link session of a chain account only reads.
-    await refuseEmailLinkWrite(auth, request.method);
-
-    const { profile } = await request.json();
-    if (!profile) {
-      return NextResponse.json({ error: 'Missing profile object' }, { status: 400 });
-    }
-
-    const created = await createCommunityProfile(profile, auth.userId);
-
-    return NextResponse.json({
-      profile_id: created.id,
-      created_at: Math.floor(Date.now() / 1000),
-    }, { status: 201 });
-  } catch (error) {
-    if (error instanceof AuthError) return authErrorOr401(error);
-    if (error instanceof Error) {
-      const status = error.message.includes('already exists') ? 409 : 400;
-      return NextResponse.json({ error: error.message }, { status });
-    }
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
-  }
+/**
+ * Profiles are not uploaded: they come only from the configured sources (the bundled folder or
+ * HAP_PROFILE_SOURCES). A write answers 405 and names what is allowed.
+ */
+export async function POST() {
+  return NextResponse.json(
+    { error: 'Profiles come only from the configured sources and cannot be created here.' },
+    { status: 405, headers: { Allow: 'GET, OPTIONS' } },
+  );
 }

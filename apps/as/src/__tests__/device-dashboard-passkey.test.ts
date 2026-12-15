@@ -45,7 +45,6 @@ const loginOptionsRoute = await import('../app/api/passkeys/login/options/route'
 const loginRoute = await import('../app/api/passkeys/login/route');
 const groupsRoute = await import('../app/api/groups/route');
 const groupsMeRoute = await import('../app/api/groups/me/route');
-const profilesRoute = await import('../app/api/profiles/route');
 const generateKeyRoute = await import('../app/api/auth/generate-key/route');
 const disclosureRoute = await import('../app/api/users/me/identity-disclosure/route');
 const revokeRoute = await import('../app/api/authorizations/[id]/revoke/route');
@@ -346,7 +345,6 @@ describe('an email-link session of an account with a device chain changes nothin
     const cookie = { cookie: `hap-session=${await createSession(p.actor.user.id, 'email-link')}` };
     const writes: Array<[string, Response]> = [
       ['POST /api/groups', await post(groupsRoute, '/api/groups', { name: 'X' }, cookie)],
-      ['POST /api/profiles', await post(profilesRoute, '/api/profiles', { profile: { id: 'x@1' } }, cookie)],
       ['POST /api/auth/generate-key', await post(generateKeyRoute, '/api/auth/generate-key', undefined, cookie)],
       ['PUT /api/users/me/identity-disclosure', await disclosureRoute.PUT(req('/api/users/me/identity-disclosure', { method: 'PUT', body: { always: true }, headers: cookie }))],
       ['POST /api/authorizations/:id/revoke', await revokeRoute.POST(req('/api/authorizations/a1/revoke', { body: {}, headers: cookie }), { params: { id: 'a1' } })],
@@ -360,7 +358,7 @@ describe('an email-link session of an account with a device chain changes nothin
     const read = await groupsMeRoute.GET(req('/api/groups/me', { method: 'GET', headers: cookie }));
     expect(read.status).toBe(200);
     // The same account's browser session still writes.
-    expect((await post(profilesRoute, '/api/profiles', { profile: { id: 'x@1' } }, p.browser)).status).not.toBe(403);
+    expect((await post(groupsRoute, '/api/groups', { name: 'X' }, p.browser)).status).not.toBe(403);
   });
 
   it('without a chain, an email-link session still gets its API key at first sign-in (today\'s onboarding)', async () => {

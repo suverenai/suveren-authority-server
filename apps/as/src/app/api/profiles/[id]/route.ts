@@ -8,7 +8,7 @@ export async function GET(
 ) {
   await ensureInit();
 
-  // Profile IDs may contain slashes (community/userId/name@version)
+  // Profile IDs may contain slashes (github.com/owner/repo/name@version)
   // Next.js will URL-encode them, so we decode
   const profileId = decodeURIComponent(params.id);
   const profile = await resolveProfile(profileId);

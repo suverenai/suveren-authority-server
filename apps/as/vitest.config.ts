@@ -9,7 +9,7 @@ export default defineConfig({
     // there is no in-memory fallback (lib/db.ts): every store needs a real DB.
     globalSetup: ['src/test/global-setup.ts'],
     // Several companies with suveren.ai's values unless a test chooses otherwise (src/test/hosted-defaults.ts).
-    setupFiles: ['src/test/hosted-defaults.ts'],
+    setupFiles: ['src/test/hosted-defaults.ts', 'src/test/profile-fixtures.ts'],
     // Test files share ONE Postgres database (not one per file, unlike the old
     // per-process in-memory Maps) and a number of older unit tests call a
     // reset*Store() between tests that now truncates real tables. Running
