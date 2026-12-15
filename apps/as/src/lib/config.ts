@@ -263,6 +263,18 @@ export function productionConfigProblems(opts: { database: boolean }): string[] 
   // never sets it.
   validateServerSettings(problems);
 
+  // The hosted production deployment (Vercel's production environment) never runs with the test switches: direct
+  // registration skips the email check, and the dev users seed a public admin credential. CI, the e2e suite and the
+  // install kit run with NODE_ENV=production but never with VERCEL_ENV=production, so they are not affected.
+  if (process.env.VERCEL_ENV === 'production') {
+    for (const name of ['SUVEREN_TEST_DIRECT_REGISTER', 'SUVEREN_SEED_DEV_USERS']) {
+      const v = process.env[name];
+      if (v !== undefined && v !== '' && v !== '0' && v !== 'false') {
+        problems.push(`${name} is set on the hosted production deployment. It is a test switch and is refused here; unset it.`);
+      }
+    }
+  }
+
   if (!multiCompanyNow() && process.env.SUVEREN_SEED_DEV_USERS === '1') {
     problems.push(
       'SUVEREN_SEED_DEV_USERS=1 is not allowed on a one-company server (SUVEREN_MULTI_COMPANY off) — ' +

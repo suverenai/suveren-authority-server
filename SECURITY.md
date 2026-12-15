@@ -6,6 +6,7 @@ Please do not report a vulnerability in a public issue, pull request or discussi
 
 Report it on this repository's **Security** tab: click **Report a vulnerability**.
 Only the maintainers can see the report.
+If you have no GitHub account, email development@suveren.ai.
 
 ## What to include
 

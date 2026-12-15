@@ -32,6 +32,9 @@ const WORKSPACE_ROOT = join(APP_DIR, '..', '..');
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // The app uses no next/image: the optimiser endpoint (/_next/image) is off.
+  images: { unoptimized: true },
+
   // Item 9 (container): a self-contained `node server.js` output instead of
   // requiring the full node_modules tree + npm workspaces layout in the
   // image. `outputFileTracingRoot` must point at the workspace root, not

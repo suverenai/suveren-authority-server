@@ -398,7 +398,7 @@ describe('texts that named Suveren support', () => {
   it('renew-key route: hosted unchanged', async () => {
     prodEnv('master');
     const r = await (await import('../app/api/auth/renew-key/route')).POST();
-    expect((await r.json()).error).toBe('Key rotation is an enterprise feature. Contact service@suveren.ai if you have lost your key.');
+    expect((await r.json()).error).toBe('Key rotation is not available on this server.');
   });
   it('renew-key route: self-hosted names the administrator', async () => {
     selfHostedOk();

@@ -168,6 +168,31 @@ describe('config.ts — validateConfig() fails closed in production', () => {
     expect(() => validateConfig()).toThrow(/SUVEREN_SEED_DEV_USERS=1 is not allowed/);
   });
 
+  it('refuses the test switches on the hosted production deployment (VERCEL_ENV=production)', async () => {
+    for (const [name, value] of [['SUVEREN_TEST_DIRECT_REGISTER', 'true'], ['SUVEREN_SEED_DEV_USERS', '1']]) {
+      vi.resetModules();
+      baseProdEnv();
+      vi.stubEnv('SUVEREN_MULTI_COMPANY', 'on');
+      vi.stubEnv('VERCEL_ENV', 'production');
+      vi.stubEnv(name, value);
+      const { validateConfig } = await import('../lib/config');
+      expect(() => validateConfig()).toThrow(new RegExp(`${name} is set on the hosted production deployment`));
+    }
+  });
+
+  it('accepts the test switches on a Vercel preview and on a server that is not Vercel (CI, e2e)', async () => {
+    for (const env of ['preview', '']) {
+      vi.resetModules();
+      baseProdEnv();
+      vi.stubEnv('SUVEREN_MULTI_COMPANY', 'on');
+      vi.stubEnv('VERCEL_ENV', env);
+      vi.stubEnv('SUVEREN_TEST_DIRECT_REGISTER', 'true');
+      vi.stubEnv('SUVEREN_SEED_DEV_USERS', '1');
+      const { validateConfig } = await import('../lib/config');
+      expect(() => validateConfig()).not.toThrow();
+    }
+  });
+
   it('several companies (SUVEREN_MULTI_COMPANY=on) accept SUVEREN_SEED_DEV_USERS — the test suites run that way', async () => {
     baseProdEnv();
     vi.stubEnv('SUVEREN_MULTI_COMPANY', 'on');

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Suveren Authority Server: install kit for Docker Compose (DRAFT).
+# Suveren Authority Server: install kit for Docker Compose.
 # POSIX sh. Safe to run again: it keeps the values and secrets it already wrote and only asks what is missing.
 #
 #   ./install.sh              asks questions

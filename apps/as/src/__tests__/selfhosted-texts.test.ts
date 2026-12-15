@@ -305,10 +305,10 @@ describe('Brevo sender name', () => {
 // ─── A7: "key already generated" note ───────────────────────────────────────────────────────────────
 
 describe('API key already generated', () => {
-  it('hosted twin: the old text, unchanged', async () => {
+  it('hosted twin', async () => {
     const { ApiKeyReveal } = await import('../components/ApiKeyReveal');
     const html = renderToStaticMarkup(createElement(ApiKeyReveal, { hasKey: true }));
-    expect(html).toContain('>API key already generated. Key rotation is an enterprise feature — if you&#x27;ve lost your key, contact us at service@suveren.ai.</div>');
+    expect(html).toContain('>API key already generated. Key rotation is not available on this server.</div>');
   });
 
   it('self-hosted: the approved administrator text', async () => {

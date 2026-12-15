@@ -11,10 +11,8 @@ import { isOneCompany } from '@/lib/config';
  */
 export const dynamic = 'force-dynamic';
 
-// Key rotation is an enterprise feature. On self-serve plans, rotating would
-// brick the gateway's local state: vault credentials, gate content, and the
-// execution log are encrypted with a key derived from the API key. The managed
-// re-encryption flow that solves this is gated to enterprise. The UI no longer
+// Rotating the key would brick the gateway's local state: vault credentials, gate content, and the
+// execution log are encrypted with a key derived from the API key. The UI no longer
 // exposes a renew button; this route stays wired up so direct callers (curl,
 // older UI builds) get a clear error instead of silently corrupting data.
 export function POST() {
@@ -23,7 +21,7 @@ export function POST() {
       error:
         isOneCompany
           ? 'Key rotation is not available here. Contact your administrator if you have lost your key.'
-          : 'Key rotation is an enterprise feature. Contact service@suveren.ai if you have lost your key.',
+          : 'Key rotation is not available on this server.',
     },
     { status: 410 },
   );

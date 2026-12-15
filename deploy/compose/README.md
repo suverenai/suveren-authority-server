@@ -27,9 +27,6 @@ Each release `vX.Y.Z` has two parts: this kit as `suveren-as-compose-X.Y.Z.tar.g
 The kit names its image by version and digest in `image.ref`; `install.sh` offers it as the answer.
 There is no `latest` tag.
 
-**Until the repository and the image are public**, the downloads below need a GitHub login with
-access (`gh release download`, `docker login ghcr.io`). Steps marked *(public only)* do not work before.
-
 ```sh
 VERSION=X.Y.Z    # the release you install
 REPO=https://github.com/suverenai/suveren-authority-server
@@ -51,7 +48,7 @@ cosign verify "$IMAGE" \
 docker pull "$IMAGE"
 ```
 
-*(public only)* GitHub's build provenance of the same image:
+GitHub's build provenance of the same image:
 `gh attestation verify "oci://$IMAGE" --repo suverenai/suveren-authority-server`.
 
 ## Install
@@ -178,7 +175,7 @@ from what Caddy adds, to count login and approval attempts per caller.
   a load balancer in front of Caddy make every caller look like one address: the limits then
   apply to all people together. Use rootful Docker, or a front proxy that keeps the address;
   with one in front of Caddy the kit needs `SUVEREN_TRUSTED_PROXY=2` and `trusted_proxies` in
-  the Caddyfile: ask before you do that.
+  the Caddyfile. This is not tested; you do it on your own.
 
 ## Everyday work
 
@@ -244,9 +241,6 @@ from what Caddy adds, to count login and approval attempts per caller.
 - **Offline mirror:** pin by digest (`image@sha256:...`) in `AS_IMAGE` and `PROXY_IMAGE`; the
   Postgres image is named in `compose.yaml`.
 
-## Open items before this is released
+## Not tested yet
 
-- The versions pinned in the `Dockerfile` (Node) and in `compose.yaml` / `.env.example` (Caddy, Postgres)
-  were looked up on 2026-12-09 and are the owner's to confirm.
-- Not yet checked on a real Linux server by a person: root install, rootless Docker, a load balancer in front.
-- The registry address of the image.
+Not tested yet: an install by a person on a real Linux server, as root, with rootless Docker, and behind a load balancer.
