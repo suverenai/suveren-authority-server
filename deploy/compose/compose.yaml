@@ -1,4 +1,4 @@
-# Suveren Authority Server, self-hosted: Docker Compose kit (DRAFT).
+# Suveren Authority Server, self-hosted: Docker Compose kit.
 #
 # This file is the base. install.sh writes COMPOSE_FILE into .env so that `docker compose ...` picks up the
 # parts you chose, and nothing else:

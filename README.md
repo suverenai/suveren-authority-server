@@ -44,8 +44,9 @@ server hosts several companies.
 ## Self-hosting: the Docker image and the install kit
 
 The `Dockerfile` in this repository builds one image. It holds the Authority Server (port 3000) and
-the phone approval app (port 3001). There is no public registry address for the image yet. Build it
-from this repository:
+the phone approval app (port 3001). The image is `ghcr.io/suverenai/suveren-authority-server:<version>`.
+How to get and check it: [deploy/compose/README.md](deploy/compose/README.md). To build it from this
+repository instead:
 
 ```bash
 docker build -t suveren-authority-server:<version> .
@@ -53,8 +54,7 @@ docker build -t suveren-authority-server:<version> .
 
 To install it on a Linux server, use the install kit in `deploy/compose/`. It runs the server, its
 Postgres database, a TLS proxy and a nightly backup with Docker Compose. Follow
-[deploy/compose/README.md](deploy/compose/README.md) step by step. The kit is still a draft: read
-its open items first.
+[deploy/compose/README.md](deploy/compose/README.md) step by step.
 
 ## The `suveren-as` command
 
@@ -109,7 +109,7 @@ unmatched paths return 404.
 | Path | What |
 |---|---|
 | `apps/as/` | This app — the Authority Server: signing, mandates, teams, tickets, the dashboard/admin UI, `/api/**`. Needs Postgres (`SUVEREN_DB_URL`) and the signing key. |
-| `docs/` | Internal engineering docs — `api.md`, `architecture.md` (+ its checker `check-architecture.mjs`), `data-model.md`. |
+| `docs/` | Engineering docs — `api.md`, `architecture.md` (+ its checker `check-architecture.mjs`), `data-model.md`. |
 | `scripts/` | `check-boundaries.mjs` (workspace import rules), `personal-name-scan.mjs`, `selfhost-image-check.sh` and `selfhost-kit-check.sh` at the repo root; `apps/as/scripts/` has the AS's own one-off maintenance scripts (below). |
 
 ## Local development
@@ -179,7 +179,7 @@ Together they ensure your AI agents act within the bounds you set — high auton
 | Document | What it is |
 |---|---|
 | [docs/api.md](docs/api.md) | The full API surface, authentication, and integration details. |
-| [docs/architecture.md](docs/architecture.md) | The code-level map across all repos — which module owns what, the flows, and the seams where bugs cluster. Validated by a checker (`node docs/check-architecture.mjs`), so it cannot silently rot. **Read before assuming how a flow works.** |
+| [docs/architecture.md](docs/architecture.md) | Validated by a checker (`node docs/check-architecture.mjs`), so it cannot silently rot. **Read before assuming how a flow works.** |
 | [suveren-gateway/docs/CONFORMANCE.md](https://github.com/suverenai/suveren-gateway/blob/main/docs/CONFORMANCE.md) | **Public.** Suveren's implementation report: which protocol version this server claims on the wire, which conformance vectors it reproduces, and every normative requirement it does not yet meet. |
 
 ### Where conformance status lives — and where it must not
@@ -191,10 +191,7 @@ not belong in it.
 
 So: anything shipped here that changes whether a normative requirement is met
 updates **`suveren-gateway/docs/CONFORMANCE.md` in the same change**, in the specification's
-own terms and without naming internals a reader cannot inspect. File-level
-detail, and anything not yet safe to publish, goes to
-`doc/internal/conformance-detail.md` on the maintainer's machine (not in
-this repo). Neither goes into
+own terms and without naming internals a reader cannot inspect. Neither goes into
 `hap-protocol/content/`.
 
 ---

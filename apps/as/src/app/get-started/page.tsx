@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: 'Suveren - Get started',
     description: !isProductSite
       ? 'Set up your Suveren gateway.'
-      : 'Access to Suveren starts with a 30-minute demo. Register, confirm your email, pick a slot, and your account is activated afterwards.',
+      : 'Access to Suveren starts with a 30-minute conversation. Register, confirm your email and pick a slot.',
     alternates: alternates('/get-started'),
   };
 }

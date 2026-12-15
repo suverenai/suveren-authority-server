@@ -70,8 +70,7 @@ export function ApiKeyReveal({ hasKey, onConfirmed, contactAdmin = false }: { ha
         {contactAdmin
           // Self-hosted (approved 2026-12-10): the renew-key route's wording, no hosted pricing language.
           ? <>API key already generated. Key rotation is not available here. Contact your administrator if you have lost your key.</>
-          // Hosted: the same two text pieces as before, so the rendered HTML stays byte-identical.
-          : <>API key already generated. Key rotation is an enterprise feature — if you&apos;ve lost your key, {'contact us at service@suveren.ai.'}</>}
+          : <>API key already generated. Key rotation is not available on this server.</>}
       </div>
     );
   }
@@ -165,7 +164,7 @@ export function ApiKeyReveal({ hasKey, onConfirmed, contactAdmin = false }: { ha
           marginTop: '0.5rem',
           lineHeight: 1.5,
         }}>
-          Save a copy somewhere safe — this key cannot be shown again. Key rotation is an enterprise feature.
+          Save a copy somewhere safe — this key cannot be shown again. Key rotation is not available on this server.
         </div>
       )}
     </div>

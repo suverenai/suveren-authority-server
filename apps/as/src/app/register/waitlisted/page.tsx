@@ -76,7 +76,7 @@ export default function WaitlistedPage({
       <main className="container" style={{ maxWidth: bookingUrl ? '52rem' : '28rem', textAlign: 'center', paddingTop: '4rem' }}>
         <div style={{ fontSize: '2.5rem', marginBottom: '1.5rem' }}>&#10003;</div>
         <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '0.75rem' }}>
-          {bookingUrl ? 'Email confirmed — pick your demo slot' : "You're on the list"}
+          {bookingUrl ? 'Email confirmed — pick your demo slot' : 'Email confirmed'}
         </h1>
         {bookingUrl ? (
           <>
@@ -104,7 +104,7 @@ export default function WaitlistedPage({
           </>
         ) : (
           <p style={{ color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: '2rem' }}>
-            Your email has been verified. We&apos;ll send you an email when your account is ready.
+            Your email has been verified. We get in touch by email and arrange the thirty minutes.
           </p>
         )}
         <a href="/" className="btn btn-secondary">

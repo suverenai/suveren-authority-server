@@ -71,6 +71,8 @@ RUN pnpm install --frozen-lockfile --filter @suveren/approve...
 RUN pnpm --filter @hap/core build \
  && pnpm --filter @suveren/approve build \
  && test -f apps/approve/dist/index.html
+# The gateway source is MIT-licensed: its licence notice travels with the built app.
+RUN test -f LICENSE && cp LICENSE apps/approve/dist/LICENSE
 
 # ---- runner: the actual production image -----------------------------------
 FROM ${NODE_IMAGE} AS runner

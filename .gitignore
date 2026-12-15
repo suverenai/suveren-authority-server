@@ -17,9 +17,6 @@ test-results/
 playwright-report/
 .vercel
 .env*.local
-# Backups of env files are still env files. `.env*.local` does not match
-# `.env.local.bak-<date>`, and one such backup — holding the production Redis
-# token and the AS signing key — sat untracked-but-committable on 2026-09-04.
 .env*.bak*
 *.env.bak*
 .hap-protocol
