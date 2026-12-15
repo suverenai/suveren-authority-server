@@ -177,7 +177,9 @@ if [ "$YES" != 1 ]; then
   say "The Authority Server image: if you loaded it from a file with docker load, use the name docker load printed"
   say "after \"Loaded image:\". Otherwise its registry address. Both must name an exact version or digest."
 fi
-ask AS_IMAGE "Authority Server image" "$(envget AS_IMAGE)" "" chk_image
+# default: the old .env value, else the release kit's image.ref (an AS_IMAGE in the environment still wins in ask)
+_imgdef=$(envget AS_IMAGE); [ -n "$_imgdef" ] || _imgdef=$(cat image.ref 2>/dev/null || true)
+ask AS_IMAGE "Authority Server image" "$_imgdef" "" chk_image
 
 say ""
 say "The two hostnames below are PERMANENT: they are inside every signed ticket and every phone passkey."

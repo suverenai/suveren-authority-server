@@ -1,0 +1,245 @@
+name: Release (self-hosted image and install kit)
+
+# On a version tag vX.Y.Z (the same tag every production release gets), this publishes the self-hosted edition:
+#   image  the Docker image to GitHub Container Registry, linux/amd64 + linux/arm64, tag X.Y.Z only (never
+#          `latest`), signed with cosign (keyless: this workflow's GitHub OIDC identity, logged in the public
+#          Sigstore transparency log), with an SBOM and build provenance attached by buildx, plus a GitHub
+#          build-provenance attestation (only once the repository is public, see the step).
+#   kit    deploy/compose as suveren-as-compose-X.Y.Z.tar.gz + SHA256SUMS on the GitHub Release vX.Y.Z (created if
+#          it does not exist yet; an existing release keeps its notes). The kit pins the image by version AND
+#          digest (image.ref, .env.example), so it never depends on a moving tag.
+#
+# A pull request that changes this file or the Dockerfile, and workflow_dispatch, run the dry run instead: the same
+# multi-arch build and the same kit, nothing logged in, pushed, signed or uploaded except a workflow artifact.
+# (workflow_dispatch only works once this file is on the default branch; the pull request covers the time before.)
+#
+# Nothing here writes on `main` or deploys the hosted service.
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - Dockerfile
+      - scripts/release-kit.sh
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  # The registry name of the image. Lower case. The owner confirms it before the first release.
+  IMAGE: ghcr.io/suverenai/suveren-authority-server
+  PLATFORMS: linux/amd64,linux/arm64
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # ---- the dry run: build everything, publish nothing --------------------------------------------------------
+  dry-run:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Version from apps/as/package.json
+        id: v
+        run: |
+          VERSION=$(node -p "require('./apps/as/package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "dry run for $VERSION (no tag, nothing is published)"
+
+      - name: Set up QEMU (arm64)
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The same check the release makes, here only reported: today the Dockerfile's gateway pin predates the
+      # suveren-as-url tag, so a dry run says so and goes on.
+      - name: Build linux/amd64 and check the phone app has the suveren-as-url tag
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: release-check:local
+      - name: Phone app check (reported only in a dry run)
+        run: |
+          if docker run --rm --entrypoint grep release-check:local -q 'name="suveren-as-url"' /app/approve-dist/index.html; then
+            echo "phone app: suveren-as-url tag present"
+          else
+            echo "::warning::The phone app in this image has no suveren-as-url tag (the Dockerfile's gateway pin predates it). A release from this commit would FAIL here."
+          fi
+
+      - name: Build linux/amd64 + linux/arm64 (not pushed)
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: false
+          provenance: mode=max
+          sbom: true
+          tags: ${{ env.IMAGE }}:${{ steps.v.outputs.version }}
+
+      - name: Package the kit (with a placeholder digest)
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          # No image was pushed, so there is no registry digest: the kit gets an all-zero one, clearly not real.
+          scripts/release-kit.sh "$VERSION" "$IMAGE:$VERSION@sha256:$(printf '%064d' 0)" dist
+          cd dist && sha256sum -c SHA256SUMS
+
+      - name: Keep the kit as a workflow artifact (for inspection only)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kit-dry-run
+          path: dist/
+          retention-days: 7
+
+  # ---- release, step 1: the image ------------------------------------------------------------------------------
+  image:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write       # push to ghcr.io
+      id-token: write       # cosign keyless signing and the provenance attestation
+      attestations: write   # the GitHub build-provenance attestation
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The tag matches apps/as/package.json
+        id: v
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION=$(node -p "require('./apps/as/package.json').version")
+          [ "$TAG" = "v$VERSION" ] || { echo "::error::tag $TAG does not match apps/as/package.json version $VERSION"; exit 1; }
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU (arm64)
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # An image whose phone app has no suveren-as-url tag refuses to start in the kit (apps/as/start.js). Never
+      # publish one: build linux/amd64 first, look inside, stop the release if the tag is missing.
+      - name: Build linux/amd64 for the phone app check
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: release-check:local
+      - name: Phone app check (stops the release)
+        run: |
+          docker run --rm --entrypoint grep release-check:local -q 'name="suveren-as-url"' /app/approve-dist/index.html \
+            || { echo "::error::The phone app in this image has no suveren-as-url tag: the image would refuse to start in the kit. Move the Dockerfile's gateway pin first."; exit 1; }
+
+      - name: Log in to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push linux/amd64 + linux/arm64 (tag X.Y.Z, SBOM, provenance)
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          provenance: mode=max
+          sbom: true
+          tags: ${{ env.IMAGE }}:${{ steps.v.outputs.version }}
+          labels: |
+            org.opencontainers.image.title=Suveren Authority Server (self-hosted)
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.v.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=Apache-2.0
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # Signed by digest, never by tag. Keyless: the certificate names this workflow file and the tag ref.
+      - name: Sign the image (cosign, keyless)
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$IMAGE@$DIGEST"
+
+      # GitHub artifact attestations need a public repository (or GitHub Enterprise Cloud); in a private
+      # repository this step would fail, so it waits until the repository is public. The buildx provenance and
+      # SBOM above and the cosign signature do not depend on it.
+      - name: Build-provenance attestation (public repository only)
+        if: github.event.repository.private == false
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      - name: Summary
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          echo "Image: \`$IMAGE:$VERSION@$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+
+  # ---- release, step 2: the kit on the GitHub Release ----------------------------------------------------------
+  kit:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write   # create the GitHub Release / upload its files
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Package the kit
+        env:
+          VERSION: ${{ needs.image.outputs.version }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          scripts/release-kit.sh "$VERSION" "$IMAGE:$VERSION@$DIGEST" dist
+          cd dist && sha256sum -c SHA256SUMS
+
+      # An existing release (made by hand with its own notes) only gets the two files. Files already there are not
+      # replaced: a second run fails instead, because a rebuilt image has a different digest.
+      - name: Attach to the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.image.outputs.version }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          FILES=("dist/suveren-as-compose-$VERSION.tar.gz" dist/SHA256SUMS)
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --repo "$GITHUB_REPOSITORY"
+          else
+            printf 'Self-hosted image: `%s`\n\nInstall kit: `suveren-as-compose-%s.tar.gz` (check it with `SHA256SUMS`, see the kit README).\n' \
+              "$IMAGE:$VERSION@$DIGEST" "$VERSION" > notes.md
+            gh release create "$TAG" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file notes.md
+          fi
