@@ -228,7 +228,7 @@ run a script that writes.
 | `migrate-team-approvers.ts` | Gives existing teams an approver list, so the team approver check does not lock them out. Written for the deploy that brought that check (done); idempotent. | With `--apply` |
 | `migrate-upstash-to-postgres.ts` | Copied the data from Redis into Postgres, once, at the move to Postgres (done). See `docs/data-model.md`. | With `--apply` |
 | `purge-legacy-identity.ts` | Retired; refuses to run. Kept only for the logic its test covers. | No |
-| `test-attest-route.ts`, `test-personal-group.ts` | Old manual checks. They no longer run: one calls the retired `/api/as/attest`, the other needs the in-memory store, which is gone. The unit tests cover both. | No |
+| `test-personal-group.ts` | An old manual check. It no longer runs: it needs the in-memory store, which is gone. The unit tests cover it. | No |
 | `build-runtime.mjs` | Not a maintenance script: builds the self-hosted start-up code and the `suveren-as` command for the Docker image. | Build output |
 
 ```bash
