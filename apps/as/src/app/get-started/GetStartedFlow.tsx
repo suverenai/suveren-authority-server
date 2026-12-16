@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ApiKeyReveal } from '@/components/ApiKeyReveal';
 import { RegisterPanel } from '../register/RegisterPanel';
 import { t } from '@/shared/i18n';
-import { InstallPlatforms, itPageUrl, GATEWAY_RELEASES_URL, type InstallMethod } from '@/shared/components/RegisterDoors';
+import { InstallPlatforms, itPageUrl, IT_SETUP_URL, GATEWAY_RELEASES_URL, type InstallMethod } from '@/shared/components/RegisterDoors';
 import { installCommand, windowsAsUrlCommand } from './install-commands';
 
 /** The two command-line ways (the Windows installer has no command or prerequisite). */
@@ -205,6 +205,12 @@ export function GetStartedFlow({ userName, hasApiKey, registrationForm, isLogged
               <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.55, marginBottom: 0 }}>
                 One installer puts the Gateway on the computer where your AI works.
               </p>
+              {/* A company's own server: its IT has already set it up, so the pointer to the IT setup is not shown. */}
+              {!companySite && (
+                <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.55, marginTop: '0.5rem', marginBottom: 0 }}>
+                  {t('reg.it_setup_pre', 'en')}<a href={IT_SETUP_URL}>{t('reg.it_setup_link', 'en')}</a>{t('reg.it_setup_post', 'en')}
+                </p>
+              )}
               {/* Suveren's own IT page describes the hosted offer; a company's own server does not link to it. */}
               {!companySite && <a className="reg-more" href={itPageUrl('en')}>What the Gateway is and what it does →</a>}
 

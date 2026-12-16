@@ -19,6 +19,9 @@ export const BOOKING_URL = 'https://cal.eu/suveren/30min';
 export const GATEWAY_RELEASES_URL = 'https://github.com/suverenai/suveren-gateway/releases/latest';
 
 /** The page that explains what the Gateway is, for the people who run it. Absolute: /register is served by the AS app. */
+/** The public setup page for a company's IT (the GitHub organisation page). */
+export const IT_SETUP_URL = 'https://github.com/suverenai';
+
 export function itPageUrl(lang: Lang): string {
   return `https://www.suveren.ai${lang === 'de' ? '/de/it' : '/it'}`;
 }
@@ -256,6 +259,7 @@ export function RegisterSplit({ lang, allowRegistration, door: doorProp, setDoor
                     <div className="reg-dim">
                       <b>{t('reg.install_h', lang)}</b>
                       <p>{t('reg.install_b', lang)}</p>
+                      <p>{t('reg.it_setup_pre', lang)}<a href={IT_SETUP_URL}>{t('reg.it_setup_link', lang)}</a>{t('reg.it_setup_post', lang)}</p>
                     </div>
                     <a className="reg-more" href={itPageUrl(lang)}>{t('reg.install_more', lang)}</a>
                     <InstallPlatforms lang={lang} locked />
