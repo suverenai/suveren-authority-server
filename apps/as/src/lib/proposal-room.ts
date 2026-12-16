@@ -21,8 +21,9 @@ import type { AuthorizationRecord } from '@/lib/authz-store';
  * gateway's own local check and the ticket's; they do not change with time, so
  * they never turn an approved proposal dead.
  *
- * Consumption is read the way the ticket reads it: per (group, profile,
- * actionType), over every ticket of the group — not per mandate. The limit is
+ * Consumption is read the way the ticket reads it: per (group, profile),
+ * over the action types each bound governs (`appliesTo`, else all) and every
+ * ticket of the group — not per mandate. The limit is
  * the stricter of the mandate's bound and the group's ceiling, exactly as at
  * ticket time. This is a read, not a reservation: the ticket still enforces
  * under its lock, and a limit that fills up AFTER the proposal exists is still
@@ -100,7 +101,7 @@ export interface CumulativeUsageEntry {
 
 /**
  * Today's consumption against every cumulative bound of a mandate, per
- * (group, profile, actionType), over every window the profile declares —
+ * (group, profile) over the action types each bound governs, over every window the profile declares —
  * read exactly as the ticket reads it (getWindowedConsumption), so a card can
  * say "5 of 5" without a second source of truth.
  */

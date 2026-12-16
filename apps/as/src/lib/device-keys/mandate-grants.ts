@@ -35,7 +35,7 @@
  *   mandate carries above-cap approvers (the record keeps the first version's mode and deferred domains):
  *   each names a NEW `authorization_id` and `replaces` = the previous one. Issuing it creates that
  *   authorization, and every older authorization of the mandate ends in the same moment. Cumulative
- *   counters are per (group, profile, action type), so a new authorization does not reset them. A new
+ *   counters are per (group, profile), over the action types each bound governs, so a new authorization does not reset them. A new
  *   authorization is allowed whether or not the content differs; the same one is allowed only when the
  *   content is unchanged. A change that only moves the approvers, the expiry or the disclosed fields
  *   keeps the authorization.

@@ -1,8 +1,9 @@
 /**
  * Which bounds govern the action being attempted?
  *
- * Cumulative consumption is tracked per action type, so a ticket for a "write"
- * must be checked against the write limit and not the delete limit. Getting this
+ * A cumulative bound counts the action types it governs (its `appliesTo`, else
+ * every action type of the profile), so a ticket for a "write" must be checked
+ * against the write limit and not the delete limit. Getting this
  * wrong is silent in both directions: apply too many bounds and unrelated
  * actions block each other; apply too few and a limit the user configured is
  * never enforced and nothing says so.
