@@ -48,7 +48,7 @@ import {
   type TicketPayload,
 } from '@humanagencyp/hap-core';
 import { mandateVersionExercised, GRANT_AGAIN_MESSAGE, isV08 } from '@/lib/hap-version';
-import { selectBound } from '@/lib/bound-selection';
+import { selectBound, boundActionTypeScope } from '@/lib/bound-selection';
 import { checkBound, type BoundFailure } from '@/lib/bound-check';
 import { computeToolArgsContentHash } from '@/lib/proposal-content';
 import { resolvePinnedProfile } from '@/lib/profile-pin';
@@ -1292,9 +1292,11 @@ export async function POST(request: NextRequest) {
 
     // ── C1/C2 (docs/conformance-detail.md): the consumption read, the bound
     // checks, the idempotency claim, and the receipt insert all happen in ONE
-    // transaction, serialized per (groupId, profileId, actionType) by
+    // transaction, serialized per (groupId, profileId) by
     // `lockBudget`'s advisory lock — see receipts-store.ts's header for why
-    // that partition, not the authorizationId, is what must serialize. Ten
+    // that partition, not the authorizationId, is what must serialize: a
+    // cumulative bound counts every action type it governs, so tickets of
+    // different action types share it. Ten
     // parallel tickets against a cap of nine now leave exactly one refused;
     // signing is pure local Ed25519 (no I/O) so doing it inside the
     // transaction does not extend how long the lock is held.
@@ -1316,8 +1318,28 @@ export async function POST(request: NextRequest) {
     const absentSumFields = v08 ? missingSumFields(execCtx as Record<string, unknown>, profile, actionType) : [];
 
     const settled = await withTransaction(async (trx) => {
-      await lockBudget(trx, groupId, profileId, actionType);
-      const windowed = await getWindowedConsumption(groupId, profileId, actionType, Math.floor(Date.now() / 1000), trx);
+      await lockBudget(trx, groupId, profileId);
+      const consumptionNowSec = Math.floor(Date.now() / 1000);
+      // This ticket's own (profile, actionType) bucket: what the ticket's
+      // `cumulativeState` reports (protocol.md, Cumulative State).
+      const windowed = await getWindowedConsumption(groupId, profileId, actionType, consumptionNowSec, trx);
+      // What a cumulative BOUND is checked against: the receipts of every
+      // action type that bound governs (its `appliesTo`, or all action types
+      // of the profile when it declares none; protocol.md, Cumulative
+      // Tracking rule 4). Read once per distinct scope, inside the lock.
+      const boundWindows = new Map<string, Awaited<ReturnType<typeof getWindowedConsumption>>>();
+      const windowedFor = async (fieldDef: ProfileBoundsField) => {
+        const kind = fieldDef.boundType?.kind;
+        if (kind !== 'cumulative_sum' && kind !== 'cumulative_count') return windowed;
+        const scope = boundActionTypeScope(fieldDef);
+        const key = scope === null ? '*' : JSON.stringify([...scope].sort());
+        let w = boundWindows.get(key);
+        if (!w) {
+          w = await getWindowedConsumption(groupId, profileId, scope, consumptionNowSec, trx);
+          boundWindows.set(key, w);
+        }
+        return w;
+      };
 
       // Enforce each bound declared by the profile, walking the profile's
       // field definitions rather than the stored bound values so that any
@@ -1375,7 +1397,7 @@ export async function POST(request: NextRequest) {
             // .ts) and is refused at mandate-signing time, never promoted
             // into above_cap_caps.
             const capFailure = checkBound(fieldName, (fieldDef as ProfileBoundsField).boundType, cap, {
-              windowed,
+              windowed: await windowedFor(fieldDef as ProfileBoundsField),
               execCtx,
               actionType,
               v08,
@@ -1416,7 +1438,7 @@ export async function POST(request: NextRequest) {
         }
 
         const result = checkBound(fieldName, (fieldDef as ProfileBoundsField).boundType, effectiveLimit, {
-          windowed,
+          windowed: await windowedFor(fieldDef as ProfileBoundsField),
           execCtx,
           actionType,
           v08,

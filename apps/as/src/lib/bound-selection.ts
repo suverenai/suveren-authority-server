@@ -48,3 +48,13 @@ export function selectBound(
   if (!isKnown(actionType)) return { applies: true };
   return { applies: fieldDef.appliesTo.includes(actionType) };
 }
+
+/**
+ * The action types whose receipts a cumulative bound counts: the list its
+ * `appliesTo` names, or `null` — every action type of the profile — when it
+ * declares none (protocol.md, Cumulative Tracking rule 4). Pass the result to
+ * `getWindowedConsumption`. The bound's name is never read.
+ */
+export function boundActionTypeScope(fieldDef: BoundSelectionField): string[] | null {
+  return fieldDef.appliesTo ? [...fieldDef.appliesTo] : null;
+}
