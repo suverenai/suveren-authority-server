@@ -29,6 +29,6 @@ permissions:
 
 jobs:
   kit-gateway:
-    uses: suverenai/suveren-e2e/.github/workflows/kit-gateway.yml@fix/kit-gateway-called
+    uses: suverenai/suveren-e2e/.github/workflows/kit-gateway.yml@main
     with:
       as_ref: ${{ github.sha }}
