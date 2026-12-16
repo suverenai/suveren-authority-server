@@ -1,6 +1,6 @@
 import type { ProfileBoundsField } from '@humanagencyp/hap-core';
 import { checkBound, type BoundFailure } from '@/lib/bound-check';
-import { selectBound } from '@/lib/bound-selection';
+import { selectBound, boundActionTypeScope } from '@/lib/bound-selection';
 import { getProfileLimits } from '@/lib/limits-store';
 import { resolveProfile } from '@/lib/profiles-store';
 import { getWindowedConsumption } from '@/lib/receipts-store';
@@ -52,7 +52,8 @@ export async function findNoRoomRefusal(input: {
     record.bounds && Object.keys(record.bounds).length > 0 && !('_hash' in record.bounds);
   const authBounds = (hasCleartextBounds ? record.bounds : {}) as Record<string, string | number>;
   const groupCeilings = (await getProfileLimits(record.groupId, profileId)) ?? {};
-  const windowed = await getWindowedConsumption(record.groupId, profileId, actionType);
+  // Per bound: the receipts of every action type that bound governs, as the ticket reads them.
+  const windows = new Map<string, Awaited<ReturnType<typeof getWindowedConsumption>>>();
 
   for (const [fieldName, fieldDef] of Object.entries(boundsFields)) {
     if (fieldName === 'profile' || fieldName === 'path') continue;
@@ -65,8 +66,13 @@ export async function findNoRoomRefusal(input: {
     const limits = [authValue, groupCeiling].filter((v): v is number => typeof v === 'number');
     if (limits.length === 0) continue;
 
+    const scope = boundActionTypeScope(fieldDef as ProfileBoundsField);
+    const scopeKey = scope === null ? '*' : JSON.stringify([...scope].sort());
+    if (!windows.has(scopeKey)) {
+      windows.set(scopeKey, await getWindowedConsumption(record.groupId, profileId, scope));
+    }
     const failure = checkBound(fieldName, (fieldDef as ProfileBoundsField).boundType, Math.min(...limits), {
-      windowed,
+      windowed: windows.get(scopeKey)!,
       execCtx: executionContext,
       actionType,
       v08,
@@ -80,7 +86,7 @@ export async function findNoRoomRefusal(input: {
 export interface CumulativeUsageEntry {
   /** The profile bound, e.g. "send_daily_max". */
   field: string;
-  /** The action type whose count it is — consumption is per (group, profile, actionType). */
+  /** The action type this row is listed under. `used` counts every action type the bound governs. */
   action_type: string;
   kind: 'cumulative_count' | 'cumulative_sum';
   window: 'daily' | 'weekly' | 'monthly';
@@ -120,10 +126,13 @@ export async function cumulativeUsageFor(record: AuthorizationRecord): Promise<C
       : Array.isArray(registry) ? (registry as string[]) : [];
     for (const actionType of candidates) {
       if (!selectBound(def, actionType).applies) continue;
-      if (!windows.has(actionType)) {
-        windows.set(actionType, await getWindowedConsumption(record.groupId, record.profileId, actionType));
+      // `used` is what the bound is checked against: every action type it governs, not just this one.
+      const scope = boundActionTypeScope(def);
+      const scopeKey = scope === null ? '*' : JSON.stringify([...scope].sort());
+      if (!windows.has(scopeKey)) {
+        windows.set(scopeKey, await getWindowedConsumption(record.groupId, record.profileId, scope));
       }
-      const w = windows.get(actionType)![bt.window];
+      const w = windows.get(scopeKey)![bt.window];
       const limits = [authBounds[fieldName], groupCeilings[fieldName]].filter((v): v is number => typeof v === 'number');
       out.push({
         field: fieldName,
