@@ -137,6 +137,12 @@ GOT="$(dc exec -T as printenv SUVEREN_ISSUER_NAME)"
 [ "$GOT" = "$ISSUER" ] || fail "SUVEREN_ISSUER_NAME in the container is '$GOT', expected '$ISSUER'"
 ok "'$GOT'"
 
+step "the kit's compose.yaml sets API-key retirement on and signed team changes off by default, and API_KEY_RETIRE reaches the container"
+[ "$(dc exec -T as printenv SUVEREN_API_KEY_RETIRE)" = on ] || fail "SUVEREN_API_KEY_RETIRE is not 'on' in the running server by default"
+[ "$(dc exec -T as printenv SUVEREN_TEAM_CONFIG_SIGNED)" = off ] || fail "SUVEREN_TEAM_CONFIG_SIGNED is not 'off' in the running server by default"
+[ "$(API_KEY_RETIRE=off dc config | sed -n 's/^ *SUVEREN_API_KEY_RETIRE: //p' | tr -d "'\"")" = off ] || fail "API_KEY_RETIRE=off does not reach the server's settings"
+ok "retire on, team signing off; API_KEY_RETIRE=off is passed through"
+
 step "one administrator, key file mode 0400, .env mode 600"
 USERS="$(dc exec -T db psql -U suveren -d suveren_as -tAc 'select count(*) from users' | tr -d '[:space:]')"
 [ "$USERS" = 1 ] || fail "expected 1 account, found $USERS"

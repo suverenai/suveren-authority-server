@@ -370,6 +370,24 @@ describe('API key retirement: session origin and config', () => {
     expect(() => validateConfig()).not.toThrow();
     _resetValidatedForTests();
   });
+
+  it('SUVEREN_TEAM_CONFIG_SIGNED: only unset, empty, "on" and "off" start; anything else stops the server', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('SP_PRIVATE_KEY', 'aa'.repeat(32));
+    vi.stubEnv('SUVEREN_PROFILE_SOURCE', 'bundled');
+    for (const bad of ['true', '1', 'yes', 'ON', 'Off', ' on']) {
+      vi.stubEnv('SUVEREN_TEAM_CONFIG_SIGNED', bad);
+      _resetValidatedForTests();
+      expect(() => validateConfig(), bad).toThrow(/SUVEREN_TEAM_CONFIG_SIGNED must be "on" or "off"/);
+    }
+    for (const good of ['', 'on', 'off']) {
+      vi.stubEnv('SUVEREN_TEAM_CONFIG_SIGNED', good);
+      _resetValidatedForTests();
+      expect(() => validateConfig(), good).not.toThrow();
+    }
+    vi.unstubAllEnvs();
+    _resetValidatedForTests();
+  });
 });
 
 describe('API key retirement: backfill script', () => {

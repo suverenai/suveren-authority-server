@@ -204,6 +204,13 @@ from what Caddy adds, to count login and approval attempts per caller.
      with the same number twice; `docker compose ps` must show `as` healthy; sign in.
   A restore into a scratch database (`createdb restore_check`, same `pg_restore` with
   `-d restore_check`, then `dropdb restore_check`) tests a dump without touching the server. Do it once.
+- **API_KEY_RETIRE** (in `.env`, default `on`): a person's API key stops working once they approve
+  their first dashboard passkey on a device; after that only devices and passkeys sign in. A second
+  gateway, a Docker gateway or a script that still signs in with that account's API key stops working
+  once the person approves a dashboard passkey. The administrator passkey of step 7 does not count.
+  `off` keeps API keys working.
+- **TEAM_CONFIG_SIGNED** (in `.env`, default `off`): keep it off. The gateway can't yet confirm team
+  changes; turning it on blocks all team setting changes.
 - **New or lost administrator key.** The key is shown once and cannot be shown again. Make
   a new one on the server:
   `docker compose exec as suveren-as rotate-admin-key --email <administrator's address>`.

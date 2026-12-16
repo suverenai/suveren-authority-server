@@ -224,6 +224,12 @@ export function productionConfigProblems(opts: { database: boolean }): string[] 
   if (rawRetire !== undefined && rawRetire !== '' && rawRetire !== 'on' && rawRetire !== 'off') {
     problems.push(`SUVEREN_API_KEY_RETIRE must be "on" or "off" (got "${rawRetire}").`);
   }
+  // Same rule for the team-change switch. flag.ts treats only the exact text "on" as on and everything else as off,
+  // so a value like "true" or "ON" silently stayed off; it is now refused at start (production only).
+  const rawTeamSigned = process.env.SUVEREN_TEAM_CONFIG_SIGNED;
+  if (rawTeamSigned !== undefined && rawTeamSigned !== '' && rawTeamSigned !== 'on' && rawTeamSigned !== 'off') {
+    problems.push(`SUVEREN_TEAM_CONFIG_SIGNED must be "on" or "off" (got "${rawTeamSigned}").`);
+  }
 
   // No override: in production the server never signs with a throwaway key
   // (keys.ts refuses the same way, on first use).

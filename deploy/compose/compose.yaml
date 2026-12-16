@@ -37,6 +37,8 @@ services:
       SUVEREN_APP_ORIGIN: https://${APP_HOST:?set APP_HOST in .env}${PUBLIC_PORT_SUFFIX:-}
       SUVEREN_DASHBOARD_ORIGIN: https://${AS_HOST}${PUBLIC_PORT_SUFFIX:-}
       SUVEREN_DEVICE_KEYS: "on"
+      SUVEREN_API_KEY_RETIRE: ${API_KEY_RETIRE:-on}
+      SUVEREN_TEAM_CONFIG_SIGNED: ${TEAM_CONFIG_SIGNED:-off}
       SUVEREN_ISSUER_NAME: ${ISSUER_NAME:?set ISSUER_NAME in .env}
       # Exactly one reverse proxy (the Caddy in this kit) sits in front of the server. See .env.example.
       SUVEREN_TRUSTED_PROXY: "1"
