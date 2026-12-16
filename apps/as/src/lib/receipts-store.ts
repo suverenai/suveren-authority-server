@@ -167,13 +167,22 @@ function todayStr(): string {
 // ─── Budget lock (C1) ─────────────────────────────────────────────────────────
 
 /**
- * Serialize concurrent tickets for one (groupId, profileId, actionType)
- * cumulative-bounds partition. MUST be called inside the same transaction
- * that then reads consumption and inserts the receipt — `pg_advisory_xact_lock`
- * auto-releases at commit/rollback, never held past the transaction.
+ * Serialize concurrent tickets for one (groupId, profileId) cumulative-bounds
+ * partition. MUST be called inside the same transaction that then reads
+ * consumption and inserts the receipt — `pg_advisory_xact_lock` auto-releases
+ * at commit/rollback, never held past the transaction.
+ *
+ * The key is (team, profile), NOT (team, profile, actionType): a cumulative
+ * bound counts every action type it governs (protocol.md, Cumulative Tracking
+ * rule 4), so two tickets of different action types can read and spend the
+ * same bound. Serializing per action type would let both read the same prior
+ * total. One lock per (team, profile) covers every bound of the profile; the
+ * critical section is a few indexed queries and a local signature, so tickets
+ * of one team and profile queue for milliseconds, and other teams and
+ * profiles are not affected.
  */
-export async function lockBudget(trx: Executor, groupId: string, profileId: string, actionType: string): Promise<void> {
-  const key = `${groupId}::${profileId}::${actionType}`;
+export async function lockBudget(trx: Executor, groupId: string, profileId: string): Promise<void> {
+  const key = `${groupId}::${profileId}`;
   await sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`.execute(trx);
 }
 
@@ -264,18 +273,29 @@ function aggregate(receipts: ExecutionReceipt[], sinceSec: number): WindowAgg {
 }
 
 /**
- * All receipts for (groupId, profileId, actionType) with timestamp >= sinceSec.
+ * The action types a consumption read covers: one action type, a list of
+ * them, or `null` for every action type of the profile (a bound without
+ * `appliesTo`).
+ */
+export type ActionTypeScope = string | readonly string[] | null;
+
+/**
+ * All receipts for (groupId, profileId) of the given action types with
+ * timestamp >= sinceSec.
  */
 export async function getReceiptsSince(
   groupId: string,
   profileId: string,
-  actionType: string,
+  actionTypes: ActionTypeScope,
   sinceSec: number,
   trx: Executor = getDb(),
 ): Promise<ExecutionReceipt[]> {
+  const list = actionTypes === null ? null : typeof actionTypes === 'string' ? [actionTypes] : actionTypes;
+  if (list !== null && list.length === 0) return [];
+  const typeFilter = list === null ? sql`` : sql`and action_type in (${sql.join(list.map((t) => sql`${t}`))})`;
   const { rows } = await sql<ReceiptRow>`
     select * from receipts
-    where group_id = ${groupId} and profile_id = ${profileId} and action_type = ${actionType} and "timestamp" >= ${sinceSec}
+    where group_id = ${groupId} and profile_id = ${profileId} ${typeFilter} and "timestamp" >= ${sinceSec}
   `.execute(trx);
   return rows.map(fromRow);
 }
@@ -283,12 +303,14 @@ export async function getReceiptsSince(
 /**
  * Windowed cumulative consumption of PRIOR receipts (this call is not yet
  * stored, so the caller adds the current call's contribution before comparing
- * to a bound).
+ * to a bound). `actionType` is one action type (the ticket's own bucket), a
+ * list, or `null` for all action types of the profile — see
+ * `boundActionTypeScope` for what a bound governs.
  */
 export async function getWindowedConsumption(
   groupId: string,
   profileId: string,
-  actionType: string,
+  actionType: ActionTypeScope,
   nowSec: number = Math.floor(Date.now() / 1000),
   trx: Executor = getDb(),
 ): Promise<WindowedConsumption> {

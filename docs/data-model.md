@@ -47,12 +47,16 @@ accordingly.
 ## Concurrency fixes (docs/conformance-detail.md C1–C4)
 
 - **C1 (cumulative bounds)**: `receipts-store.ts`'s `lockBudget(trx, groupId,
-  profileId, actionType)` takes `pg_advisory_xact_lock(hashtextextended(key,
-  0))` — an advisory lock keyed by the cumulative-bounds partition, not a
-  `SELECT … FOR UPDATE` on a pre-existing row, because consumption is derived
-  from receipt history and there is no row to lock. The receipt route runs
-  the lock, the windowed-consumption read, the bound checks, and the receipt
-  insert inside one `withTransaction`.
+  profileId)` takes `pg_advisory_xact_lock(hashtextextended(key, 0))` — an
+  advisory lock keyed by (team, profile), not a `SELECT … FOR UPDATE` on a
+  pre-existing row, because consumption is derived from receipt history and
+  there is no row to lock. A cumulative bound counts every action type it
+  governs (its `appliesTo`, or all action types of the profile when it has
+  none), so tickets of different action types share it and the lock is not
+  per action type. The ticket route reads each bound's consumption over
+  those action types; the ticket's own `cumulativeState` stays the bucket of
+  its own action type. The receipt route runs the lock, the windowed-consumption
+  reads, the bound checks, and the receipt insert inside one `withTransaction`.
 - **C2 (idempotency)**: `receipt_idempotency`'s composite primary key is the
   atomic claim — `claimIdempotencyKeyTx` does `INSERT … ON CONFLICT DO
   NOTHING` in the SAME transaction as the receipt insert.
