@@ -91,6 +91,9 @@ export const SHARED_T: Record<string, BiLingual> = {
   /* Install panel (2026-10-07): Windows installer first, Mac coming soon, npm/Docker as other ways */
   'reg.install_h': { en: 'Install the Gateway', de: 'Gateway installieren' },
   'reg.install_b': { en: 'One installer puts the Gateway on the computer where your AI works.', de: 'Ein Installer richtet das Gateway auf dem Rechner ein, auf dem Ihre KI arbeitet.' },
+  'reg.it_setup_pre': { en: 'Setting it up for a company? Your IT starts with the ', de: 'Für ein Unternehmen? Ihre IT beginnt mit der ' },
+  'reg.it_setup_link': { en: 'setup for IT on GitHub', de: 'Einrichtung für die IT auf GitHub' },
+  'reg.it_setup_post': { en: '.', de: '.' },
   'reg.install_more': { en: 'What the Gateway is and what it does →', de: 'Was das Gateway ist und was es tut →' },
   'reg.win_sub': { en: 'Installer (.msi). Your IT signs it before rollout.', de: 'Installer (.msi). Ihre IT signiert ihn vor dem Ausrollen.' },
   'reg.mac_soon': { en: 'The Mac installer is coming soon.', de: 'Der Mac-Installer kommt in Kürze.' },
