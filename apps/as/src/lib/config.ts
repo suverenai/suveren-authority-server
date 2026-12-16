@@ -225,10 +225,13 @@ export function productionConfigProblems(opts: { database: boolean }): string[] 
     problems.push(`SUVEREN_API_KEY_RETIRE must be "on" or "off" (got "${rawRetire}").`);
   }
   // Same rule for the team-change switch. flag.ts treats only the exact text "on" as on and everything else as off,
-  // so a value like "true" or "ON" silently stayed off; it is now refused at start (production only).
+  // so a value like "true" or "ON" silently stays off. Self-hosted (kit, image): refused at start. Hosted (VERCEL_ENV
+  // is set): only a warning in the log, so a value already set there can never stop the hosted server.
   const rawTeamSigned = process.env.SUVEREN_TEAM_CONFIG_SIGNED;
   if (rawTeamSigned !== undefined && rawTeamSigned !== '' && rawTeamSigned !== 'on' && rawTeamSigned !== 'off') {
-    problems.push(`SUVEREN_TEAM_CONFIG_SIGNED must be "on" or "off" (got "${rawTeamSigned}").`);
+    const msg = `SUVEREN_TEAM_CONFIG_SIGNED must be "on" or "off" (got "${rawTeamSigned}").`;
+    if (process.env.VERCEL_ENV) console.warn(`[AS] ${msg} It counts as off. Fix the setting.`);
+    else problems.push(msg);
   }
 
   // No override: in production the server never signs with a throwaway key

@@ -388,6 +388,28 @@ describe('API key retirement: session origin and config', () => {
     vi.unstubAllEnvs();
     _resetValidatedForTests();
   });
+
+  it('SUVEREN_TEAM_CONFIG_SIGNED on the hosted server (VERCEL_ENV set): a bad value only warns, the server starts', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('SP_PRIVATE_KEY', 'aa'.repeat(32));
+    vi.stubEnv('SUVEREN_PROFILE_SOURCE', 'bundled');
+    vi.stubEnv('VERCEL_ENV', 'production');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      vi.stubEnv('SUVEREN_TEAM_CONFIG_SIGNED', 'true');
+      _resetValidatedForTests();
+      expect(() => validateConfig()).not.toThrow();
+      expect(warn.mock.calls.flat().join(' ')).toMatch(/SUVEREN_TEAM_CONFIG_SIGNED must be "on" or "off" \(got "true"\)/);
+    } finally {
+      warn.mockRestore();
+    }
+    // Without VERCEL_ENV the same value stops the server (the test above).
+    vi.stubEnv('VERCEL_ENV', '');
+    _resetValidatedForTests();
+    expect(() => validateConfig()).toThrow(/SUVEREN_TEAM_CONFIG_SIGNED must be/);
+    vi.unstubAllEnvs();
+    _resetValidatedForTests();
+  });
 });
 
 describe('API key retirement: backfill script', () => {

@@ -219,12 +219,7 @@ from what Caddy adds, to count login and approval attempts per caller.
   the old key cannot open that data any more; a computer connected with Connect is not affected.
   If install.sh stopped half way, run it again: it finishes the job (it keeps the answer of
   `create-admin` in `secrets/.admin-create.out` until the key file is saved).
-- **Lost administrator passkey.** Another administrator signs in with their passkey, opens
-  the Users page and presses "Remove passkeys" on your account. If no administrator can sign in
-  with a passkey any more, run on the server
-  `docker compose exec as suveren-as reset-admin-passkey --email <your address>`
-  (it needs access to the server itself). Both end your passkey sign-ins and are logged. Then sign
-  in once with your API key and register a new passkey (step 7 of the install).
+- **Lost administrator passkey.** Another administrator removes your passkeys on the Users page. If no administrator can sign in, run `docker compose exec as suveren-as create-admin --email <new address>` and sign in as that new administrator. Your own API key no longer works once you approved a dashboard passkey on a device. To avoid this, register a second administrator (`create-admin`) before you rely on the first.
 - **Update:** make a backup, set the new `AS_IMAGE` in `.env`, run `docker compose up -d`.
   Go back only by restoring the backup taken before and starting the previous image.
 - **Postgres major version.** The bundled database is `postgres:16.x`, pinned by digest in
