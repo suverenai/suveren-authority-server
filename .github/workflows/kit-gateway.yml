@@ -1,0 +1,34 @@
+name: Kit with a gateway
+
+# The install kit (deploy/compose) together with a REAL gateway, installed the way a customer installs them: the kit with
+# install.sh, Caddy, a company CA and two names; then the gateway as npm ships it, with IT's policy file; then a person
+# connects, gives a mandate, and the AI reads, writes, is refused over the limit, and fails closed when this server is stopped.
+# The job and its scripts live in suveren-e2e (workflow kit-gateway.yml): the gateway side needs that repository's browser
+# and MCP harness. This file only calls it with THIS commit's kit and Dockerfile.
+#
+# It runs on pull requests that touch the kit or the Dockerfile, and when they land on main. The nightly run is in
+# suveren-e2e (it takes this repository's main and the gateway's main).
+#
+# The called workflow is read from suveren-e2e's main: a change there is seen here on the next run.
+
+on:
+  pull_request:
+    paths:
+      - 'deploy/compose/**'
+      - 'Dockerfile'
+      - '.github/workflows/kit-gateway.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'deploy/compose/**'
+      - 'Dockerfile'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kit-gateway:
+    uses: suverenai/suveren-e2e/.github/workflows/kit-gateway.yml@main
+    with:
+      as_ref: ${{ github.sha }}
