@@ -1,6 +1,7 @@
 import Link from 'next/link';
-import { getGroupReceiptPage, getCumulativeState, type ExecutionReceipt } from '@/lib/receipts-store';
+import { getGroupReceiptPage, getCumulativeState, getCumulativeStateByBound, type CumulativeState, type ExecutionReceipt } from '@/lib/receipts-store';
 import { getGroupLimits, type ProfileLimits } from '@/lib/limits-store';
+import { resolveProfile } from '@/lib/profiles-store';
 import { UsageSummaryCards } from './UsageSummary';
 
 export async function ActivityTab({ groupId }: { groupId: string }) {
@@ -12,22 +13,29 @@ export async function ActivityTab({ groupId }: { groupId: string }) {
   // Get the first profile for summary cards
   const profileIds = Object.keys(limits);
   let summaryLimits: ProfileLimits = {};
-  let cumulativeState = { daily_amount: 0, daily_count: 0, weekly_amount: 0, weekly_count: 0, monthly_amount: 0, monthly_count: 0, daily_reset: '', monthly_reset: '' };
+  let cumulativeState: CumulativeState = { daily_amount: 0, daily_count: 0, weekly_amount: 0, weekly_count: 0, monthly_amount: 0, monthly_count: 0, daily_reset: '', monthly_reset: '' };
+  let byBound: Record<string, CumulativeState> = {};
 
   if (profileIds.length > 0) {
     const firstProfile = profileIds[0];
     summaryLimits = limits[firstProfile] ?? {};
-    // Use first receipt's path/action for cumulative lookup
-    const firstReceipt = receipts.find(r => r.profileId === firstProfile);
-    if (firstReceipt) {
-      cumulativeState = await getCumulativeState(groupId, firstProfile, firstReceipt.path, firstReceipt.action);
+    // Every action type of the profile (null): the receipt's `action` is a tool
+    // name, not an action type, and which receipts a limit counts is that
+    // bound's own business, below.
+    cumulativeState = await getCumulativeState(groupId, firstProfile, '', null);
+    // Each cumulative limit shows what the ticket route checks it against: the
+    // receipts of every action type that bound governs. Without the profile a
+    // limit falls back to the profile-wide figure above.
+    const profile = await resolveProfile(firstProfile);
+    if (profile?.boundsSchema?.fields) {
+      byBound = await getCumulativeStateByBound(groupId, firstProfile, profile.boundsSchema.fields);
     }
   }
 
   return (
     <>
       {profileIds.length > 0 && (
-        <UsageSummaryCards cumulative={cumulativeState} limits={summaryLimits} />
+        <UsageSummaryCards cumulative={cumulativeState} byBound={byBound} limits={summaryLimits} />
       )}
 
       <div className="card">

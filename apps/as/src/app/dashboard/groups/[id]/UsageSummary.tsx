@@ -27,9 +27,13 @@ function UsageBar({ value, max, label, unit }: { value: number; max: number; lab
 
 export function UsageSummaryCards({
   cumulative,
+  byBound,
   limits,
 }: {
+  /** Profile-wide figures (every action type): the fallback for a limit with no entry in `byBound`. */
   cumulative: CumulativeState;
+  /** Per cumulative bound, over the action types that bound governs (`getCumulativeStateByBound`). */
+  byBound?: Record<string, CumulativeState>;
   limits: ProfileLimits;
 }) {
   // Build bars from the limits fields using naming conventions
@@ -38,13 +42,14 @@ export function UsageSummaryCards({
   for (const [key, max] of Object.entries(limits)) {
     if (typeof max !== 'number' || max <= 0) continue;
 
+    const c = byBound?.[key] ?? cumulative;
     const isAmount = key.startsWith('amount') || key.startsWith('spend');
     const unit = isAmount ? '$' : undefined;
 
     if (key.endsWith('_daily_max')) {
       const label = key.replace(/_daily_max$/, '').replace(/_/g, ' ');
       bars.push({
-        value: isAmount ? cumulative.daily_amount : cumulative.daily_count,
+        value: isAmount ? c.daily_amount : c.daily_count,
         max,
         label: `${label} (today)`,
         unit,
@@ -52,7 +57,7 @@ export function UsageSummaryCards({
     } else if (key.endsWith('_weekly_max')) {
       const label = key.replace(/_weekly_max$/, '').replace(/_/g, ' ');
       bars.push({
-        value: isAmount ? cumulative.weekly_amount : cumulative.weekly_count,
+        value: isAmount ? c.weekly_amount : c.weekly_count,
         max,
         label: `${label} (this week)`,
         unit,
@@ -60,7 +65,7 @@ export function UsageSummaryCards({
     } else if (key.endsWith('_monthly_max')) {
       const label = key.replace(/_monthly_max$/, '').replace(/_/g, ' ');
       bars.push({
-        value: isAmount ? cumulative.monthly_amount : cumulative.monthly_count,
+        value: isAmount ? c.monthly_amount : c.monthly_count,
         max,
         label: `${label} (this month)`,
         unit,

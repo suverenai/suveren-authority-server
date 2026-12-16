@@ -2,12 +2,14 @@
  * Execution Receipts Store — signed proof of tool execution with cumulative
  * tracking. Postgres (`receipts`, `receipt_idempotency`). See docs/data-model.md.
  *
- * C1 fix (docs/conformance-detail.md): cumulative bounds are partitioned by
- * (groupId, profileId, actionType) — NOT by authorization — so N parallel
- * tickets against a shared budget must serialize across that whole
- * partition, even when they come from different authorizationIds in the same
- * group. `lockBudget` takes a Postgres advisory transaction lock keyed by
- * that partition; the receipt route acquires it, re-reads windowed
+ * C1 fix (docs/conformance-detail.md): cumulative bounds are shared per
+ * (groupId, profileId) — NOT by authorization — and a bound counts every
+ * action type it governs (its `appliesTo`, or all of the profile's when it
+ * declares none), so N parallel tickets against a shared budget must
+ * serialize across that whole partition, even when they come from different
+ * authorizationIds or action types in the same group. `lockBudget` takes a
+ * Postgres advisory transaction lock keyed by (groupId, profileId); the
+ * receipt route acquires it, re-reads windowed
  * consumption, checks bounds, and inserts the receipt — all inside one
  * transaction — before releasing it (lock auto-releases at commit/rollback).
  * There is no pre-existing "budget row" to `SELECT … FOR UPDATE` (consumption
@@ -27,7 +29,8 @@ import { randomUUID } from 'crypto';
 import { sql } from 'kysely';
 import { getDb, type Executor } from './db';
 import type { ProfileLimits } from './limits-store';
-import type { AgentBoundsParams } from '@humanagencyp/hap-core';
+import type { AgentBoundsParams, ProfileBoundsField } from '@humanagencyp/hap-core';
+import { boundActionTypeScope } from './bound-selection';
 
 export interface ExecutionReceipt {
   id: string;
@@ -327,22 +330,59 @@ export async function getWindowedConsumption(
   };
 }
 
-/**
- * Legacy flat shape for the dashboard display (UsageSummary).
- */
-export async function getCumulativeState(groupId: string, profileId: string, _path: string, actionType: string): Promise<CumulativeState> {
-  const nowSec = Math.floor(Date.now() / 1000);
-  const w = await getWindowedConsumption(groupId, profileId, actionType, nowSec);
+function toCumulativeState(w: WindowedConsumption, sumOf: string, nowSec: number): CumulativeState {
   return {
-    daily_amount: w.daily.sums['amount'] ?? 0,
+    daily_amount: w.daily.sums[sumOf] ?? 0,
     daily_count: w.daily.count,
-    weekly_amount: w.weekly.sums['amount'] ?? 0,
+    weekly_amount: w.weekly.sums[sumOf] ?? 0,
     weekly_count: w.weekly.count,
-    monthly_amount: w.monthly.sums['amount'] ?? 0,
+    monthly_amount: w.monthly.sums[sumOf] ?? 0,
     monthly_count: w.monthly.count,
     daily_reset: todayStr(),
     monthly_reset: new Date(nowSec * 1000).toISOString().slice(0, 7),
   };
+}
+
+/**
+ * Legacy flat shape for the dashboard display (UsageSummary). `actionType` is
+ * one action type, a list, or `null` for every action type of the profile —
+ * never a tool name: receipts are stored under their action type, so a tool
+ * name matches nothing. Amounts are the summed `amount` field.
+ */
+export async function getCumulativeState(groupId: string, profileId: string, _path: string, actionType: ActionTypeScope): Promise<CumulativeState> {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const w = await getWindowedConsumption(groupId, profileId, actionType, nowSec);
+  return toCumulativeState(w, 'amount', nowSec);
+}
+
+/**
+ * The dashboard's running figures per cumulative bound, counted the way the
+ * ticket route counts them: the receipts of every action type the bound
+ * governs (`boundActionTypeScope`: its `appliesTo`, else all of the profile's).
+ * Keyed by bound field name. A sum bound's amount is its declared `of` field.
+ * Bounds that are not cumulative have no entry. One read per distinct scope.
+ */
+export async function getCumulativeStateByBound(
+  groupId: string,
+  profileId: string,
+  boundsFields: Record<string, ProfileBoundsField>,
+  nowSec: number = Math.floor(Date.now() / 1000),
+): Promise<Record<string, CumulativeState>> {
+  const reads = new Map<string, WindowedConsumption>();
+  const out: Record<string, CumulativeState> = {};
+  for (const [field, def] of Object.entries(boundsFields)) {
+    const bt = def.boundType;
+    if (bt?.kind !== 'cumulative_sum' && bt?.kind !== 'cumulative_count') continue;
+    const scope = boundActionTypeScope(def);
+    const key = scope === null ? '*' : JSON.stringify([...scope].sort());
+    let w = reads.get(key);
+    if (!w) {
+      w = await getWindowedConsumption(groupId, profileId, scope, nowSec);
+      reads.set(key, w);
+    }
+    out[field] = toCumulativeState(w, bt.kind === 'cumulative_sum' ? bt.of : 'amount', nowSec);
+  }
+  return out;
 }
 
 export async function storeReceipt(receipt: ExecutionReceipt, trx: Executor = getDb()): Promise<void> {
