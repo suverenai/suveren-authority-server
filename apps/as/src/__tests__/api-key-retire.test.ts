@@ -370,6 +370,46 @@ describe('API key retirement: session origin and config', () => {
     expect(() => validateConfig()).not.toThrow();
     _resetValidatedForTests();
   });
+
+  it('SUVEREN_TEAM_CONFIG_SIGNED: only unset, empty, "on" and "off" start; anything else stops the server', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('SP_PRIVATE_KEY', 'aa'.repeat(32));
+    vi.stubEnv('SUVEREN_PROFILE_SOURCE', 'bundled');
+    for (const bad of ['true', '1', 'yes', 'ON', 'Off', ' on']) {
+      vi.stubEnv('SUVEREN_TEAM_CONFIG_SIGNED', bad);
+      _resetValidatedForTests();
+      expect(() => validateConfig(), bad).toThrow(/SUVEREN_TEAM_CONFIG_SIGNED must be "on" or "off"/);
+    }
+    for (const good of ['', 'on', 'off']) {
+      vi.stubEnv('SUVEREN_TEAM_CONFIG_SIGNED', good);
+      _resetValidatedForTests();
+      expect(() => validateConfig(), good).not.toThrow();
+    }
+    vi.unstubAllEnvs();
+    _resetValidatedForTests();
+  });
+
+  it('SUVEREN_TEAM_CONFIG_SIGNED on the hosted server (VERCEL_ENV set): a bad value only warns, the server starts', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('SP_PRIVATE_KEY', 'aa'.repeat(32));
+    vi.stubEnv('SUVEREN_PROFILE_SOURCE', 'bundled');
+    vi.stubEnv('VERCEL_ENV', 'production');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      vi.stubEnv('SUVEREN_TEAM_CONFIG_SIGNED', 'true');
+      _resetValidatedForTests();
+      expect(() => validateConfig()).not.toThrow();
+      expect(warn.mock.calls.flat().join(' ')).toMatch(/SUVEREN_TEAM_CONFIG_SIGNED must be "on" or "off" \(got "true"\)/);
+    } finally {
+      warn.mockRestore();
+    }
+    // Without VERCEL_ENV the same value stops the server (the test above).
+    vi.stubEnv('VERCEL_ENV', '');
+    _resetValidatedForTests();
+    expect(() => validateConfig()).toThrow(/SUVEREN_TEAM_CONFIG_SIGNED must be/);
+    vi.unstubAllEnvs();
+    _resetValidatedForTests();
+  });
 });
 
 describe('API key retirement: backfill script', () => {
