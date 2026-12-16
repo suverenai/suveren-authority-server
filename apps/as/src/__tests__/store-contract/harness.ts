@@ -18,8 +18,8 @@
  *
  * Network: profile resolution normally fetches the public profile index from
  * GitHub. HAP_PROFILE_SOURCES is pointed at an unparseable source so nothing is
- * fetched and profiles resolve from the community-profile store instead — which
- * is itself one of the stores under contract.
+ * fetched and profiles resolve from the test profile source instead
+ * (src/test/profile-fixtures.ts).
  */
 
 import './env';
@@ -29,7 +29,7 @@ import type { AgentProfile } from '@humanagencyp/hap-core';
 
 import { registerUser, generateApiKey, type User } from '../../lib/users';
 import { createPersonalWorkspace, type Group } from '../../lib/groups-store';
-import { createCommunityProfile } from '../../lib/profiles-store';
+import { addFixtureProfile } from '../../test/profile-fixtures';
 import { mintAuthorizationId } from '../../lib/authz-store';
 import { computeProfileHash } from '@humanagencyp/hap-core';
 import { POST as mandatePOST } from '../../app/api/as/mandate/route';
@@ -87,8 +87,8 @@ export type BoundDef =
   | { kind: 'per_transaction'; of: string; appliesTo?: string[] };
 
 /**
- * A community profile owned by `ownerId`, stored through the real profiles
- * store and resolved by the receipt route through `resolveProfile`.
+ * A fixture profile named after `ownerId`, served from the test profile source
+ * (src/test/profile-fixtures.ts) and resolved by the routes through `resolveProfile`.
  */
 export async function newProfile(
   ownerId: string,
@@ -125,7 +125,7 @@ export async function newProfile(
     executionContextSchema: { fields: {} },
     ttl: { default: 3600, max: 86400 },
   } as unknown as AgentProfile;
-  return createCommunityProfile(profile, ownerId);
+  return addFixtureProfile(profile);
 }
 
 // ─── Route calls ──────────────────────────────────────────────────────────────

@@ -28,7 +28,7 @@ profile loading at no source (no network) and allows the ephemeral key.
 | `ticket-cumulative-bounds.test.ts` | 3 | **N parallel tickets vs cap N−1 → exactly one refused, consumption = cap** (`cumulative_count` and `cumulative_sum`, also across two grants of one group); refusals consume nothing; partition by group and actionType; rolling daily/weekly and calendar-monthly windows, exact boundaries |
 | `ticket-idempotency.test.ts` | 4 | Same key + same body → same ticket, counted once (also after revocation / cap exhaustion); same key + different body → `IDEMPOTENCY_MISMATCH`; keys scoped per grant and per caller; key required in automatic mode |
 | `sessions.test.ts` | 5 | 24 h browser / 30 d gateway TTL; `revokeGatewaySessions`; suspension, deletion and key change end sessions and authentication |
-| `stores-roundtrip.test.ts` | 6 | Users, groups, community profiles, group limits, path domains, profile config, registration (pending, waitlist, invites, login tokens, cooldown), pubkeys, rate limit: round-trip + not-found / duplicate / refused transitions |
+| `stores-roundtrip.test.ts` | 6 | Users, groups, profile resolution, group limits, path domains, profile config, registration (pending, waitlist, invites, login tokens, cooldown), pubkeys, rate limit: round-trip + not-found / duplicate / refused transitions |
 | `listings.test.ts` | 7 | Lists callers rely on are complete and do not leak: a user's grants, fingerprint twins, pending multi-owner grants, tickets per grant / group / user / day / page, tickets by content hash (newest first), proposal lists, group members; a stored ticket's signature still verifies after read-back |
 
 `harness.ts` creates real users, workspaces, profiles and grants through the

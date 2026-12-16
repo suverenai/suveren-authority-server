@@ -152,24 +152,15 @@ const API_GROUPS: EndpointGroup[] = [
   },
   {
     name: 'Profiles',
-    description: 'Agent execution profiles (protocol and community)',
+    description: 'Agent execution profiles, from the configured sources',
     endpoints: [
       {
         method: 'GET',
         path: '/api/profiles',
         auth: 'Public',
         description: 'List and search profiles',
-        query: '?type=protocol|community  &author={userId}  &q={search}',
+        query: '?q={search}',
         response: '{ "profiles": [{ "id", "version", "description", "paths" }] }',
-      },
-      {
-        method: 'POST',
-        path: '/api/profiles',
-        auth: 'API key or session',
-        description: 'Create a community profile',
-        body: '{ "profile": { ...AgentProfile JSON } }',
-        response: '{ "profile_id": "community/{userId}/{name}@{version}", "created_at": ... }',
-        notes: 'Profile ID is auto-namespaced. Immutable once published. TTL max 24h.',
       },
       {
         method: 'GET',

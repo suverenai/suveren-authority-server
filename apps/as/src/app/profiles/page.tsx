@@ -16,7 +16,7 @@ import { latestVersionPerProfile } from '@/lib/profile-versions';
 import { VersionFilter } from '@/components/VersionFilter';
 
 /** `/profiles` with the given filters; empty ones dropped so the default stays the bare path. */
-function profilesHref(params: { type?: string; q?: string; versions?: string }): string {
+function profilesHref(params: { q?: string; versions?: string }): string {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v) qs.set(k, v);
   const s = qs.toString();
@@ -28,12 +28,11 @@ export const dynamic = 'force-dynamic';
 export default async function ProfilesPage({
   searchParams,
 }: {
-  searchParams: { type?: string; q?: string; versions?: string };
+  searchParams: { q?: string; versions?: string };
 }) {
   await ensureInit();
 
   const allProfiles = await listAllProfiles({
-    type: searchParams.type as 'protocol' | 'community' | undefined,
     q: searchParams.q,
   });
   // Default: only the newest version of each profile. `?versions=all` shows every version.
@@ -50,33 +49,12 @@ export default async function ProfilesPage({
           <p>A profile is a reusable authorization template. It defines what an agent is allowed to do — which actions, through which execution paths, under which domain authority — before any attestation is issued. Profiles turn authorization policy into structured, machine-verifiable configuration.</p>
         </div>
 
-        <div className="flex gap-2 mb-2">
-          <Link
-            href={profilesHref({ q: searchParams.q, versions })}
-            className={`btn btn-sm ${!searchParams.type ? 'btn-primary' : 'btn-secondary'}`}
-          >
-            All
-          </Link>
-          <Link
-            href={profilesHref({ type: 'protocol', q: searchParams.q, versions })}
-            className={`btn btn-sm ${searchParams.type === 'protocol' ? 'btn-primary' : 'btn-secondary'}`}
-          >
-            Protocol
-          </Link>
-          <Link
-            href={profilesHref({ type: 'community', q: searchParams.q, versions })}
-            className={`btn btn-sm ${searchParams.type === 'community' ? 'btn-primary' : 'btn-secondary'}`}
-          >
-            Community
-          </Link>
-        </div>
-
         <VersionFilter
           showAll={showAll}
           total={allProfiles.length}
           hrefs={{
-            latest: profilesHref({ type: searchParams.type, q: searchParams.q }),
-            all: profilesHref({ type: searchParams.type, q: searchParams.q, versions: 'all' }),
+            latest: profilesHref({ q: searchParams.q }),
+            all: profilesHref({ q: searchParams.q, versions: 'all' }),
           }}
         />
 

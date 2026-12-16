@@ -1,13 +1,12 @@
 /**
  * SEAM 6 — the smaller stores: round-trip + their main refusals.
  *
- * Breadth over depth: users, groups, community profiles, (deprecated) group
+ * Breadth over depth: users, groups, profile resolution, (deprecated) group
  * limits, path domains, profile config, registration (pending / waitlist /
  * invites / login tokens / resend cooldown), E2EE public keys, rate limit.
  * Each store is exercised only through its exports.
  */
 import { describe, it, expect } from 'vitest';
-import type { AgentProfile } from '@humanagencyp/hap-core';
 import { newActor, newProfile, uid } from './harness';
 import {
   registerUser,
@@ -40,7 +39,7 @@ import {
   getUserGroups,
   getAllGroups,
 } from '../../lib/groups-store';
-import { createCommunityProfile, getCommunityProfile, listAllProfiles, resolveProfile } from '../../lib/profiles-store';
+import { resolveProfile } from '../../lib/profiles-store';
 import { getGroupLimits, setGroupLimits, deleteGroupLimits, getProfileLimits } from '../../lib/limits-store';
 import {
   getGroupPathDomains,
@@ -275,53 +274,13 @@ describe('groups', () => {
   });
 });
 
-// ─── community profiles ───────────────────────────────────────────────────────
+// ─── profiles (read from the configured sources; nothing is stored) ──────────
 
-describe('community profiles', () => {
-  it('create → get → resolveProfile returns the same profile', async () => {
+describe('profiles from the configured sources', () => {
+  it('a profile a source serves resolves to the same profile', async () => {
     const a = await newActor();
     const p = await newProfile(a.user.id, { x_daily_max: { kind: 'cumulative_count', window: 'daily', appliesTo: ['charge'] } });
-    expect(await getCommunityProfile(p.id)).toEqual(p);
     expect(await resolveProfile(p.id)).toEqual(p);
-  });
-
-  it('REFUSES a duplicate id', async () => {
-    const a = await newActor();
-    const p = await newProfile(a.user.id, { x_daily_max: { kind: 'cumulative_count', window: 'daily', appliesTo: ['charge'] } });
-    await expect(createCommunityProfile({ ...p }, a.user.id)).rejects.toThrow(/already exists/);
-  });
-
-  it('REFUSES an invalid profile (ttl.max above 24 h) and stores nothing', async () => {
-    const a = await newActor();
-    const id = `community/${a.user.id}/${uid('bad')}`;
-    const bad = {
-      id, version: '0.4', description: 'x', requiredGates: ['intent'],
-      boundsSchema: { fields: {}, keyOrder: [] }, executionContextSchema: { fields: {} },
-      ttl: { default: 60, max: 999_999 },
-    } as unknown as AgentProfile;
-    await expect(createCommunityProfile(bad, a.user.id)).rejects.toThrow(/Invalid profile/);
-    expect(await getCommunityProfile(id)).toBeNull();
-  });
-
-  it('REFUSES a profile in another user\'s namespace', async () => {
-    const a = await newActor();
-    const b = await newActor();
-    const p = {
-      id: `community/${b.user.id}/${uid('p')}`, version: '0.4', description: 'x', requiredGates: ['intent'],
-      boundsSchema: { fields: {}, keyOrder: [] }, executionContextSchema: { fields: {} },
-      ttl: { default: 60, max: 600 },
-    } as unknown as AgentProfile;
-    await expect(createCommunityProfile(p, a.user.id)).rejects.toThrow(/must start with/);
-  });
-
-  it('listing by author returns only that author\'s profiles', async () => {
-    const a = await newActor();
-    const b = await newActor();
-    const pa = await newProfile(a.user.id, { x_daily_max: { kind: 'cumulative_count', window: 'daily', appliesTo: ['charge'] } });
-    const pb = await newProfile(b.user.id, { x_daily_max: { kind: 'cumulative_count', window: 'daily', appliesTo: ['charge'] } });
-    const ids = (await listAllProfiles({ type: 'community', author: a.user.id })).map(p => p.id);
-    expect(ids).toEqual([pa.id]);
-    expect((await listAllProfiles({ type: 'community' })).map(p => p.id)).toEqual(expect.arrayContaining([pa.id, pb.id]));
   });
 
   it('unknown profile resolves to undefined', async () => {

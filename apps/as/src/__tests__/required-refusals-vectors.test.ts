@@ -46,7 +46,7 @@ import {
   revokeAuthorization,
 } from '../lib/authz-store';
 import { setProfileConfig } from '../lib/profile-config-store';
-import { deleteAllCommunityProfiles } from '../lib/profiles-store';
+import { clearFixtureProfiles } from '../test/profile-fixtures';
 import { getDb } from '../lib/db';
 import { sql } from 'kysely';
 import { createGroup } from '../lib/groups-store';
@@ -333,7 +333,7 @@ describe.skipIf(!haveVectors)('conformance vectors — required-refusals (AS-dec
       // "profile-id-differs", asserted below.)
       const { actor, profile } = await setup();
       const authorizationId = await grant(actor, profile, { bounds: { amount_max: 100 } });
-      await deleteAllCommunityProfiles();
+      clearFixtureProfiles();
       await sql`delete from profile_snapshots`.execute(getDb());
       // The publisher's history is not read from the network here: bundled mode holds no history, so "no revision" is a
       // complete answer (an unreadable history is a different refusal, 503 PROFILE_UNAVAILABLE, tested in profile-history.test.ts).
