@@ -54,6 +54,8 @@ import { computeToolArgsContentHash } from '@/lib/proposal-content';
 import { resolvePinnedProfile } from '@/lib/profile-pin';
 import { isUngovernedActionType, findInvalidAmount } from '@/lib/ticket-governance';
 import { resolveProfileConfig } from '@/lib/profile-config-inherit';
+import { getProfileConfigsForGroup, profileArea } from '@/lib/profile-config-store';
+import { resolveProfile } from '@/lib/profiles-store';
 import { getGroup, getGroupMember, memberStatus } from '@/lib/groups-store';
 import { getUserByDid, getUserById } from '@/lib/users';
 import { awaitingReconfirmation, eligibleApproverIds } from '@/lib/device-keys/approver-confirmation';
@@ -815,6 +817,20 @@ export async function POST(request: NextRequest) {
       if (ticketGroup && !ticketGroup.isPersonal) {
         const teamConfig = await resolveProfileConfig(record.groupId, record.profileId);
         if (!teamConfig.config) {
+          // Settings exist for another version of this area but the profile source could not be read, so a carry-over
+          // could not be worked out: retryable (503), not "switched off". Nothing is refused for good, nothing dropped.
+          const area = profileArea(record.profileId);
+          const family = Object.keys(await getProfileConfigsForGroup(record.groupId)).filter((id) => id !== record.profileId && profileArea(id) === area);
+          if (family.length > 0) {
+            const loaded = await Promise.all([record.profileId, ...family].map((id) => resolveProfile(id)));
+            if (loaded.some((p) => !p)) {
+              return errorResponse(503, {
+                code: 'PROFILE_UNAVAILABLE',
+                message: 'The rules of this mandate could not be checked just now. Try again in a few minutes. Nothing ran.',
+                field: 'profileId',
+              });
+            }
+          }
           return errorResponse(403, {
             code: 'PROFILE_NOT_ENABLED_FOR_GROUP',
             message:

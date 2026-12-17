@@ -96,7 +96,7 @@ function mockTeam(userId: string, members: string[] = ['alice', 'bob', 'carol', 
   vi.spyOn(groupsModule, 'memberStatus').mockReturnValue('active');
   vi.spyOn(pathDomainsModule, 'getProfileDomains').mockResolvedValue(null);
   vi.spyOn(pathDomainsModule, 'getGroupPathDomains').mockResolvedValue({});
-  vi.spyOn(profilesModule, 'resolveProfile').mockImplementation(async () => liveProfile);
+  vi.spyOn(profilesModule, 'resolveProfile').mockImplementation(async (id: string) => (id === 'bk@0.0' ? undefined : liveProfile));
 }
 
 /** A grant stored as the mandate route would: record + attested domain + a really signed blob. */
@@ -432,6 +432,16 @@ describe('area switched off for the team', () => {
     const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(id)));
     expect(res.status).toBe(403);
     expect(await errCode(res)).toBe('PROFILE_NOT_ENABLED_FOR_GROUP');
+  });
+
+  it('settings only on another version and its profile cannot be read: retryable 503 PROFILE_UNAVAILABLE, not "switched off"', async () => {
+    mockTeam('alice');
+    const id = await seed();
+    await deleteProfileConfig(GROUP_ID, PROFILE_ID);
+    await setProfileConfig(GROUP_ID, 'bk@0.0', { approvers: [], grantors: 'all', approvals: 1 });   // bk@0.0 is in no profile source
+    const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(id)));
+    expect(res.status).toBe(503);
+    expect(await errCode(res)).toBe('PROFILE_UNAVAILABLE');
   });
 
   it('switching an area off ends its mandates in every version and removes every version\'s settings; other areas stay', async () => {
