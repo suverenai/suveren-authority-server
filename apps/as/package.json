@@ -1,6 +1,6 @@
 {
   "name": "@suveren/as",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "license": "Apache-2.0",
   "description": "Suveren Authority Server — signing authority, coordination, and management UI",
@@ -16,7 +16,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@humanagencyp/hap-core": "0.17.0",
+    "@humanagencyp/hap-core": "0.18.0",
     "@noble/ed25519": "^3.0.1",
     "kysely": "0.29.6",
     "next": "^14.2.0",
