@@ -4,7 +4,7 @@ import { requireAuth, AuthError, forbiddenResponse, authErrorOr401 } from '@/lib
 import { getGroup, getGroupMember } from '@/lib/groups-store';
 import {
   setProfileConfig,
-  deleteProfileConfig,
+  deleteProfileConfigsForArea,
   normalizeProfileConfig,
   toClientProfileConfig,
   type ProfileConfigInput,
@@ -43,6 +43,7 @@ import { DeviceRouteError, deviceErrorResponse } from '@/lib/device-keys/errors'
 import { eligibleApproverIds } from '@/lib/device-keys/approver-confirmation';
 import { getDb } from '@/lib/db';
 import { sql } from 'kysely';
+import { applyAreaSwitchOff } from '@/lib/member-side-effects';
 
 /**
  * GET /api/groups/:id/profile-config/:profileId
@@ -292,7 +293,8 @@ export async function DELETE(
       const reqId = request.headers.get('x-change-request-id') ?? ((await request.json().catch(() => ({}))) as { change_request_id?: unknown }).change_request_id;
       await consumeTeamConfigConfirmation({ adminUserId: auth.userId, requestId: reqId, teamId: groupId, profileId, change: null });
     }
-    await deleteProfileConfig(groupId, profileId);
+    await applyAreaSwitchOff(groupId, profileId, auth.userId);
+    await deleteProfileConfigsForArea(groupId, profileId);
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof AuthError) return authErrorOr401(error);

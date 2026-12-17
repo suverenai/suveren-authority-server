@@ -275,6 +275,16 @@ export async function deleteProfileConfig(groupId: string, profileId: string): P
   await sql`delete from group_profile_configs where group_id = ${groupId} and profile_id = ${profileId}`.execute(getDb());
 }
 
+/** The area of a profile id: the id without its version ("records@0.6" -> "records"). */
+export function profileArea(profileId: string): string {
+  return profileId.split('@')[0];
+}
+
+/** Switch an area off: delete the group's settings for EVERY version of it. */
+export async function deleteProfileConfigsForArea(groupId: string, profileId: string): Promise<void> {
+  await sql`delete from group_profile_configs where group_id = ${groupId} and split_part(profile_id, '@', 1) = ${profileArea(profileId)}`.execute(getDb());
+}
+
 export async function deleteAllProfileConfigsForGroup(groupId: string): Promise<void> {
   await sql`delete from group_profile_configs where group_id = ${groupId}`.execute(getDb());
 }

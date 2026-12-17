@@ -31,7 +31,10 @@ import {
   getAuthzRevocation,
   revokeAuthorization,
 } from './authz-store';
-import { getProposalsByDomain, updateProposal } from './proposal-store';
+import { getProposalsByDomain, getProposalsByAuthorization, updateProposal } from './proposal-store';
+import { getDb } from './db';
+import { profileArea } from './profile-config-store';
+import { sql } from 'kysely';
 
 export interface SideEffectCounts {
   mandatesRevoked: number;
@@ -122,4 +125,40 @@ async function rejectGroupProposals(groupId: string, userId: string): Promise<nu
     }
   }
   return count;
+}
+
+/**
+ * A team admin switched an area off: end for good every live mandate of that area (all versions) in the group, whoever
+ * created it, and reject its pending proposals. Same permanence as a disabled member: switching on again needs new mandates.
+ * Revoke first; the caller deletes the settings afterwards, so a failure here leaves the area on and the admin can repeat.
+ */
+export async function applyAreaSwitchOff(
+  groupId: string,
+  profileId: string,
+  adminUserId: string,
+): Promise<SideEffectCounts> {
+  const { rows } = await sql<{ authorization_id: string }>`
+    select authorization_id from authorizations
+    where group_id = ${groupId} and split_part(profile_id, '@', 1) = ${profileArea(profileId)}
+  `.execute(getDb());
+  const reason = `Area ${profileArea(profileId)} switched off for group ${groupId}`;
+  let mandatesRevoked = 0;
+  let proposalsRejected = 0;
+  for (const { authorization_id: id } of rows) {
+    if (!(await getAuthzRevocation(id))) {
+      await revokeAuthorization(id, adminUserId, reason);
+      mandatesRevoked++;
+    }
+    const record = await getAuthorization(id);
+    for (const proposal of await getProposalsByAuthorization(id)) {
+      if (proposal.status !== 'pending') continue;
+      await updateProposal({
+        ...proposal,
+        status: 'rejected',
+        rejectedBy: { domain: record?.requiredDomains[0] ?? 'owner', userId: adminUserId, at: Math.floor(Date.now() / 1000) },
+      });
+      proposalsRejected++;
+    }
+  }
+  return { mandatesRevoked, proposalsRejected };
 }

@@ -807,6 +807,25 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // Apply the team's area configuration at ticket time (after the revocation check, so an ended mandate answers
+    // MANDATE_REVOKED, which every released gateway already drops): an area the team has not enabled, or has switched off,
+    // gets no ticket. Fail closed: an error reading the configuration refuses the ticket.
+    if (record.groupId) {
+      const ticketGroup = await getGroup(record.groupId);
+      if (ticketGroup && !ticketGroup.isPersonal) {
+        const teamConfig = await resolveProfileConfig(record.groupId, record.profileId);
+        if (!teamConfig.config) {
+          return errorResponse(403, {
+            code: 'PROFILE_NOT_ENABLED_FOR_GROUP',
+            message:
+              `Profile "${record.profileId}" is not enabled for group "${ticketGroup.id}", ` +
+              `so no ticket is issued under it. Ask an admin of "${ticketGroup.name}" to enable it.`,
+            field: 'profile_id',
+          });
+        }
+      }
+    }
+
     // ── Load + verify the signed mandate, then check expiry ───────────────
     // Read RETAINED blobs (expired included): a lapsed mandate must stay
     // readable and verifiable, and "expired" must be a statement about the
