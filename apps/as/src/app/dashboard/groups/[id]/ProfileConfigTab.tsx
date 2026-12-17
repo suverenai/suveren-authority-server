@@ -464,7 +464,7 @@ function ProfileCard({
 
   /** The one way an area is switched off here: ask first, then DELETE (the server removes every version's settings and ends the area's mandates in one step). */
   async function switchOff(): Promise<void> {
-    if (!confirm(SWITCH_OFF_CONFIRM_DRAFT)) return;
+    if (!confirm(switchOffConfirmText(shortName(profile.id)))) return;
     setRemoving(true);
     try {
       const res = await fetch(
@@ -912,15 +912,14 @@ function ProfileCard({
 
 // ─── ProfileConfigTab ─────────────────────────────────────────────────────────
 
-/**
- * DRAFT WORDING, NOT FINAL (owner decides). The single place for the text shown before an area is switched off, from "Remove"
- * and from saving a version with everything cleared. It must say: all versions, every existing mandate in the area ends for
- * good, open requests are refused, switching on again needs new mandates.
- */
-const SWITCH_OFF_CONFIRM_DRAFT =
-  'Switch this area off for the whole team? ' +
-  'This removes the settings of every version of it. Every mandate your team members hold in this area ends for good, ' +
-  'and their open requests are refused. To use the area again, each person has to grant a new mandate.';
+/** The text shown before an area is switched off, from "Remove" and from saving a version with everything cleared. */
+function switchOffConfirmText(area: string): string {
+  return (
+    `Nobody on the team will be able to use ${area} any more. ` +
+    'All existing mandates in it end for good, in every version, and open requests are refused. ' +
+    'You can switch it on again later, but everyone must grant a new mandate.'
+  );
+}
 
 export function ProfileConfigTab({
   groupId,
