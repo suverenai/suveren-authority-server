@@ -4,7 +4,7 @@ import { requireAuth, AuthError, forbiddenResponse, authErrorOr401 } from '@/lib
 import { getGroup, getGroupMember } from '@/lib/groups-store';
 import {
   setProfileConfig,
-  deleteProfileConfig,
+  areaIsOn,
   normalizeProfileConfig,
   toClientProfileConfig,
   type ProfileConfigInput,
@@ -43,6 +43,7 @@ import { DeviceRouteError, deviceErrorResponse } from '@/lib/device-keys/errors'
 import { eligibleApproverIds } from '@/lib/device-keys/approver-confirmation';
 import { getDb } from '@/lib/db';
 import { sql } from 'kysely';
+import { switchOffArea } from '@/lib/member-side-effects';
 
 /**
  * GET /api/groups/:id/profile-config/:profileId
@@ -210,6 +211,14 @@ export async function PUT(
       }
     }
 
+    // Settings that name no grantor are the same as no settings (the mandate and ticket routes agree), so saving them would
+    // switch the area off without anyone asking for it. Refused: DELETE is the only way to switch an area off.
+    if (!areaIsOn({ approvers: approvers as string[], ...(grantors !== undefined ? { grantors: grantors as 'all' | string[] } : {}) })) {
+      return NextResponse.json(
+        { code: 'NO_GRANTOR', error: 'Name at least one grantor ("all" or a list), or switch the area off with DELETE.' },
+        { status: 400 },
+      );
+    }
     // v0.8 (Commitment Modes rule 7): a cap on a cumulative bound is a hard
     // group cap. "Needs approval" works per single action only, so refuse it
     // here instead of storing a setting the signing step cannot honour.
@@ -269,7 +278,8 @@ export async function PUT(
 /**
  * DELETE /api/groups/:id/profile-config/:profileId
  *
- * Admin-only. Remove the profile config, making the profile unconstrained.
+ * Admin-only. Switch the AREA off for the team (every version): its settings are removed and every mandate of the area ends
+ * for good, in one transaction. `ended` counts what ended.
  */
 export async function DELETE(
   request: NextRequest,
@@ -287,13 +297,16 @@ export async function DELETE(
     if (group.createdBy !== auth.userId) {
       return forbiddenResponse('Only the group admin can delete profile config.');
     }
+    if (group.isPersonal) {
+      return NextResponse.json({ error: 'A personal workspace has no team settings to switch off.' }, { status: 400 });
+    }
 
     if (teamConfigSignedEnabled()) {
       const reqId = request.headers.get('x-change-request-id') ?? ((await request.json().catch(() => ({}))) as { change_request_id?: unknown }).change_request_id;
       await consumeTeamConfigConfirmation({ adminUserId: auth.userId, requestId: reqId, teamId: groupId, profileId, change: null });
     }
-    await deleteProfileConfig(groupId, profileId);
-    return NextResponse.json({ ok: true });
+    const ended = await switchOffArea(groupId, profileId, auth.userId);
+    return NextResponse.json({ ok: true, ended: { mandates: ended.mandatesRevoked, proposals: ended.proposalsRejected } });
   } catch (error) {
     if (error instanceof AuthError) return authErrorOr401(error);
     if (error instanceof DeviceRouteError) return deviceErrorResponse(error);

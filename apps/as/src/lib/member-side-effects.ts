@@ -32,6 +32,10 @@ import {
   revokeAuthorization,
 } from './authz-store';
 import { getProposalsByDomain, updateProposal } from './proposal-store';
+import { withTransaction } from './db';
+import { profileKeyOf } from './profile-versions';
+import { deleteEndedContent } from './device-keys/proposal-retention';
+import { sql } from 'kysely';
 
 export interface SideEffectCounts {
   mandatesRevoked: number;
@@ -122,4 +126,51 @@ async function rejectGroupProposals(groupId: string, userId: string): Promise<nu
     }
   }
   return count;
+}
+
+export const AREA_SWITCHED_OFF_REASON = 'Revoked because the team switched this area off.';
+
+/** One lock per (group, area): the switch-off and the re-check a new grant makes after it is stored (mandate route) never interleave. */
+export async function withAreaLock<T>(groupId: string, profileId: string, fn: (trx: Parameters<Parameters<typeof withTransaction>[0]>[0]) => Promise<T>): Promise<T> {
+  return withTransaction(async (trx) => {
+    await sql`select pg_advisory_xact_lock(hashtextextended(${`area:${groupId}:${profileKeyOf(profileId)}`}, 0))`.execute(trx);
+    return fn(trx);
+  });
+}
+
+/**
+ * A team admin switched an area off. In ONE transaction, all or nothing (like deleteGroup): delete the group's settings for
+ * every version of the area, end for good every mandate of the area in the group (any creator, any version, expired ones
+ * included), and refuse its open proposals (pending, or approved and not yet run). Nothing is left half done on a failure.
+ * Set-based, so a team with many old mandates is a few statements, not a loop.
+ */
+export async function switchOffArea(groupId: string, profileId: string, adminUserId: string): Promise<SideEffectCounts> {
+  const area = profileKeyOf(profileId);
+  return withAreaLock(groupId, profileId, async (trx) => {
+    const now = Math.floor(Date.now() / 1000);
+    const inArea = sql`select a.authorization_id from authorizations a where a.group_id = ${groupId} and regexp_replace(a.profile_id, '@[^@]*$', '') = ${area}`;
+    await sql`delete from group_profile_configs where group_id = ${groupId} and regexp_replace(profile_id, '@[^@]*$', '') = ${area}`.execute(trx);
+    // Sealed bodies first (same order as revokeAuthorization), then the tombstones.
+    await sql`
+      delete from mandate_bodies where mandate_id in (
+        select g.mandate_id from mandate_grants g where g.authorization_id in (${inArea})
+        union select i.mandate_id from mandate_issuances i where i.authorization_id in (${inArea})
+      )
+    `.execute(trx);
+    const revoked = await sql<{ authorization_id: string }>`
+      insert into authorization_revocations (authorization_id, revoked_by, revoked_at, reason)
+      select a.authorization_id, ${adminUserId}, ${now}, ${AREA_SWITCHED_OFF_REASON} from authorizations a
+      where a.group_id = ${groupId} and regexp_replace(a.profile_id, '@[^@]*$', '') = ${area}
+      on conflict (authorization_id) do nothing
+      returning authorization_id
+    `.execute(trx);
+    const refusal = JSON.stringify({ code: 'MANDATE_REVOKED', message: 'The team switched this area off, so this request can no longer run.', at: now });
+    const ended = await sql<{ id: string }>`
+      update proposals set status = 'refused', refusal = ${refusal}::jsonb
+      where status in ('pending', 'committed') and authorization_id in (${inArea})
+      returning id
+    `.execute(trx);
+    await deleteEndedContent(ended.rows.map((r) => r.id), trx);
+    return { mandatesRevoked: revoked.rows.length, proposalsRejected: ended.rows.length };
+  });
 }

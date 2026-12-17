@@ -404,35 +404,9 @@ function ProfileCard({
       // empty record.
       const isEmpty = !editGrantorsAll && editGrantors.length === 0 && editApprovers.length === 0 && Object.keys(capsObj).length === 0;
       if (isEmpty) {
-        if (inheritedFrom) {
-          const res = await fetch(
-            `/api/groups/${groupId}/profile-config/${encodeURIComponent(profile.id)}`,
-            {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ approvers: [], grantors: [] }),
-            },
-          );
-          if (res.ok) {
-            const data = await res.json();
-            onSaved(profile.id, data.config, null);
-            setCopied(null);
-            setEditing(false);
-          } else {
-            setSaveError('Could not save. Nothing was changed — try again.');
-          }
-        } else if (config !== null) {
-          const res = await fetch(
-            `/api/groups/${groupId}/profile-config/${encodeURIComponent(profile.id)}`,
-            { method: 'DELETE' },
-          );
-          if (res.ok) {
-            const effective = await refetchEffectiveConfig();
-            onSaved(profile.id, effective.config, effective.inheritedFrom);
-            setCopied(null);
-            setEditing(false);
-          }
-        } else {
+        // Emptying a version's settings is switching the area off: the same confirm and the same server path as "Remove".
+        if (inheritedFrom || config !== null) await switchOff();
+        else {
           setCopied(null);
           setEditing(false);
         }
@@ -488,8 +462,9 @@ function ProfileCard({
     (config.approvers?.length ?? 0) === 0 &&
     (!config.caps || Object.keys(config.caps).length === 0);
 
-  async function remove() {
-    if (!confirm('Remove this configuration? The profile will no longer be available to the team — nobody can grant under it until grantors are named again (unless an older version still carries settings over).')) return;
+  /** The one way an area is switched off here: ask first, then DELETE (the server removes every version's settings and ends the area's mandates in one step). */
+  async function switchOff(): Promise<void> {
+    if (!confirm(switchOffConfirmText(shortName(profile.id)))) return;
     setRemoving(true);
     try {
       const res = await fetch(
@@ -499,12 +474,16 @@ function ProfileCard({
       if (res.ok) {
         const effective = await refetchEffectiveConfig();
         onSaved(profile.id, effective.config, effective.inheritedFrom);
+        setCopied(null);
         setEditing(false);
+      } else {
+        setSaveError('Could not switch this off. Nothing was changed — try again.');
       }
     } finally {
       setRemoving(false);
     }
   }
+  const remove = switchOff;
 
   const name = shortName(profile.id);
   const hasCaps = config?.caps && Object.keys(config.caps).length > 0;
@@ -932,6 +911,15 @@ function ProfileCard({
 }
 
 // ─── ProfileConfigTab ─────────────────────────────────────────────────────────
+
+/** The text shown before an area is switched off, from "Remove" and from saving a version with everything cleared. */
+function switchOffConfirmText(area: string): string {
+  return (
+    `Nobody on the team will be able to use ${area} any more. ` +
+    'All existing mandates in it end for good, in every version, and open requests are refused. ' +
+    'You can switch it on again later, but everyone must grant a new mandate.'
+  );
+}
 
 export function ProfileConfigTab({
   groupId,

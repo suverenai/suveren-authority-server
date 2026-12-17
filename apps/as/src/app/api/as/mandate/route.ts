@@ -46,7 +46,7 @@ import { pinProfileSnapshot } from '@/lib/profile-pin';
 import { getProfileDomains, getGroupPathDomains, setGroupPathDomains } from '@/lib/path-domains-store';
 import {
   isGrantor,
-  effectiveGrantors,
+  areaIsOn,
   checkCaps,
   findOmittedHardCapField,
   effectiveApprovals,
@@ -54,7 +54,8 @@ import {
   type ProfileConfig,
   type CapFieldShape,
 } from '@/lib/profile-config-store';
-import { resolveProfileConfig, type ProfileConfigGap } from '@/lib/profile-config-inherit';
+import { resolveProfileConfig, carryOverUnreadable, type ProfileConfigGap } from '@/lib/profile-config-inherit';
+import { withAreaLock, AREA_SWITCHED_OFF_REASON } from '@/lib/member-side-effects';
 import { versionOf } from '@/lib/profile-versions';
 import { findBoundAboveMaximum } from '@/lib/bound-maximum';
 import { replacesRefusal } from '@/lib/replaces-check';
@@ -63,6 +64,7 @@ import {
   isValidAuthorizationId,
   contentMatches,
   createAuthorization,
+  revokeAuthorization,
   getAuthorization,
   bumpAuthorizationVersion,
   addAttestedDomain,
@@ -542,9 +544,7 @@ export async function POST(request: NextRequest) {
       // grantors with NO above-cap approvers at all (every cap is then
       // hard — review.md rule 5 — which is a valid, if simple, team
       // configuration, not an unconfigured one).
-      const grantors = resolved.config ? effectiveGrantors(resolved.config) : [];
-      const grantorsEmpty = grantors !== 'all' && grantors.length === 0;
-      if (!resolved.config || grantorsEmpty) {
+      if (!resolved.config || !areaIsOn(resolved.config)) {
         const gap = resolved.config === null ? resolved.gap : undefined;
         return errorResponse(403, profileNotEnabledError(group, profile_id, profile.name, gap));
       }
@@ -1118,6 +1118,26 @@ export async function POST(request: NextRequest) {
     // A revoke may have been stored since the grant was checked: end the authorization at once, before anything is published.
     if (chainMandate && (await endIfRevokedMeanwhile({ mandateId: chainMandate.id, authorizationId: authorization_id, userId: auth.userId }))) {
       return errorResponse(403, { code: 'MANDATE_REVOKED', message: 'This mandate was revoked on a device while it was being issued.' });
+    }
+
+    // The team may have switched the area off between the check above and the store. Take the area lock as a barrier only
+    // (a switch-off in progress holds it until it commits), then look again. Only the authorization THIS request just created
+    // can end here; one that existed before (a renewal) was ended by the switch-off itself if it was to end. An unreadable
+    // profile source is not "off": 503, nothing revoked.
+    if (!group.isPersonal && createResult === 'created') {
+      await withAreaLock(group_id, profile_id, async () => undefined);
+      const again = await resolveProfileConfig(group_id, profile_id);
+      if (!areaIsOn(again.config)) {
+        if (again.config === null && (await carryOverUnreadable(group_id, profile_id))) {
+          return errorResponse(503, {
+            code: 'PROFILE_UNAVAILABLE',
+            message: 'The rules of this area could not be checked just now. Try again in a few minutes.',
+            field: 'profile_id',
+          });
+        }
+        await revokeAuthorization(authorization_id, auth.userId, AREA_SWITCHED_OFF_REASON);
+        return errorResponse(403, profileNotEnabledError(group, profile_id, profile.name, undefined));
+      }
     }
 
     // ── Build the v0.7 mandate payload ──────────────────────────────────────

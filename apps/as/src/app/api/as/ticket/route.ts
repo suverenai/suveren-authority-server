@@ -53,7 +53,8 @@ import { checkBound, type BoundFailure } from '@/lib/bound-check';
 import { computeToolArgsContentHash } from '@/lib/proposal-content';
 import { resolvePinnedProfile } from '@/lib/profile-pin';
 import { isUngovernedActionType, findInvalidAmount } from '@/lib/ticket-governance';
-import { resolveProfileConfig } from '@/lib/profile-config-inherit';
+import { resolveProfileConfig, carryOverUnreadable } from '@/lib/profile-config-inherit';
+import { areaIsOn } from '@/lib/profile-config-store';
 import { getGroup, getGroupMember, memberStatus } from '@/lib/groups-store';
 import { getUserByDid, getUserById } from '@/lib/users';
 import { awaitingReconfirmation, eligibleApproverIds } from '@/lib/device-keys/approver-confirmation';
@@ -805,6 +806,34 @@ export async function POST(request: NextRequest) {
         code: 'MANDATE_REVOKED',
         message: 'This authorization has been revoked',
       });
+    }
+
+    // Apply the team's area configuration at ticket time (after the revocation check, so an ended mandate answers
+    // MANDATE_REVOKED, which every released gateway already drops): an area the team has not enabled, or has switched off,
+    // gets no ticket. Fail closed: an error reading the configuration refuses the ticket.
+    if (record.groupId) {
+      const ticketGroup = await getGroup(record.groupId);
+      if (ticketGroup && !ticketGroup.isPersonal) {
+        const teamConfig = await resolveProfileConfig(record.groupId, record.profileId);
+        if (!areaIsOn(teamConfig.config)) {
+          // Settings exist for another version of this area but the profile source could not be read, so a carry-over
+          // could not be worked out: retryable (503), not "switched off". Nothing is refused for good, nothing dropped.
+          if (teamConfig.config === null && (await carryOverUnreadable(record.groupId, record.profileId))) {
+            return errorResponse(503, {
+              code: 'PROFILE_UNAVAILABLE',
+              message: 'The rules of this mandate could not be checked just now. Try again in a few minutes. Nothing ran.',
+              field: 'profileId',
+            });
+          }
+          return errorResponse(403, {
+            code: 'PROFILE_NOT_ENABLED_FOR_GROUP',
+            message:
+              `Profile "${record.profileId}" is not enabled for group "${ticketGroup.id}", ` +
+              `so no ticket is issued under it. Ask an admin of "${ticketGroup.name}" to enable it.`,
+            field: 'profile_id',
+          });
+        }
+      }
     }
 
     // ── Load + verify the signed mandate, then check expiry ───────────────
