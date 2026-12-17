@@ -4,7 +4,7 @@ import { requireAuth, AuthError, forbiddenResponse, authErrorOr401 } from '@/lib
 import { getGroup, getGroupMember } from '@/lib/groups-store';
 import {
   setProfileConfig,
-  deleteProfileConfigsForArea,
+  areaIsOn,
   normalizeProfileConfig,
   toClientProfileConfig,
   type ProfileConfigInput,
@@ -43,7 +43,7 @@ import { DeviceRouteError, deviceErrorResponse } from '@/lib/device-keys/errors'
 import { eligibleApproverIds } from '@/lib/device-keys/approver-confirmation';
 import { getDb } from '@/lib/db';
 import { sql } from 'kysely';
-import { applyAreaSwitchOff } from '@/lib/member-side-effects';
+import { switchOffArea } from '@/lib/member-side-effects';
 
 /**
  * GET /api/groups/:id/profile-config/:profileId
@@ -255,6 +255,13 @@ export async function PUT(
     if (teamConfigSignedEnabled()) {
       await consumeTeamConfigConfirmation({ adminUserId: auth.userId, requestId: (body as { change_request_id?: unknown }).change_request_id, teamId: groupId, profileId, change: Object.fromEntries(Object.entries({ approvers, grantors, approvals, caps }).filter(([, v]) => v !== undefined)) });
     }
+    // Settings without a grantor are the same as no settings (the mandate and ticket routes agree): that is a switch-off, and it
+    // takes the one switch-off path, so a PUT with empty lists ends the area's mandates exactly like DELETE does.
+    if (!areaIsOn(normalizeProfileConfig(config))) {
+      if (group.isPersonal) return NextResponse.json({ error: 'A personal workspace has no team settings to switch off.' }, { status: 400 });
+      const ended = await switchOffArea(groupId, profileId, auth.userId);
+      return NextResponse.json({ profileId, config: null, ended: { mandates: ended.mandatesRevoked, proposals: ended.proposalsRejected } });
+    }
     await setProfileConfig(groupId, profileId, config);
     // Same wire shape as GET — see toClientProfileConfig's doc comment.
     // Echoing the raw request body back (pre-fix behaviour) leaked #86's
@@ -270,7 +277,8 @@ export async function PUT(
 /**
  * DELETE /api/groups/:id/profile-config/:profileId
  *
- * Admin-only. Remove the profile config, making the profile unconstrained.
+ * Admin-only. Switch the AREA off for the team (every version): its settings are removed and every mandate of the area ends
+ * for good, in one transaction. `ended` counts what ended.
  */
 export async function DELETE(
   request: NextRequest,
@@ -288,14 +296,16 @@ export async function DELETE(
     if (group.createdBy !== auth.userId) {
       return forbiddenResponse('Only the group admin can delete profile config.');
     }
+    if (group.isPersonal) {
+      return NextResponse.json({ error: 'A personal workspace has no team settings to switch off.' }, { status: 400 });
+    }
 
     if (teamConfigSignedEnabled()) {
       const reqId = request.headers.get('x-change-request-id') ?? ((await request.json().catch(() => ({}))) as { change_request_id?: unknown }).change_request_id;
       await consumeTeamConfigConfirmation({ adminUserId: auth.userId, requestId: reqId, teamId: groupId, profileId, change: null });
     }
-    await applyAreaSwitchOff(groupId, profileId, auth.userId);
-    await deleteProfileConfigsForArea(groupId, profileId);
-    return NextResponse.json({ ok: true });
+    const ended = await switchOffArea(groupId, profileId, auth.userId);
+    return NextResponse.json({ ok: true, ended: { mandates: ended.mandatesRevoked, proposals: ended.proposalsRejected } });
   } catch (error) {
     if (error instanceof AuthError) return authErrorOr401(error);
     if (error instanceof DeviceRouteError) return deviceErrorResponse(error);

@@ -54,7 +54,8 @@ import { computeToolArgsContentHash } from '@/lib/proposal-content';
 import { resolvePinnedProfile } from '@/lib/profile-pin';
 import { isUngovernedActionType, findInvalidAmount } from '@/lib/ticket-governance';
 import { resolveProfileConfig } from '@/lib/profile-config-inherit';
-import { getProfileConfigsForGroup, profileArea } from '@/lib/profile-config-store';
+import { getProfileConfigsForGroup, areaIsOn } from '@/lib/profile-config-store';
+import { profileKeyOf } from '@/lib/profile-versions';
 import { resolveProfile } from '@/lib/profiles-store';
 import { getGroup, getGroupMember, memberStatus } from '@/lib/groups-store';
 import { getUserByDid, getUserById } from '@/lib/users';
@@ -816,12 +817,12 @@ export async function POST(request: NextRequest) {
       const ticketGroup = await getGroup(record.groupId);
       if (ticketGroup && !ticketGroup.isPersonal) {
         const teamConfig = await resolveProfileConfig(record.groupId, record.profileId);
-        if (!teamConfig.config) {
+        if (!areaIsOn(teamConfig.config)) {
           // Settings exist for another version of this area but the profile source could not be read, so a carry-over
           // could not be worked out: retryable (503), not "switched off". Nothing is refused for good, nothing dropped.
-          const area = profileArea(record.profileId);
-          const family = Object.keys(await getProfileConfigsForGroup(record.groupId)).filter((id) => id !== record.profileId && profileArea(id) === area);
-          if (family.length > 0) {
+          const area = profileKeyOf(record.profileId);
+          const family = Object.keys(await getProfileConfigsForGroup(record.groupId)).filter((id) => id !== record.profileId && profileKeyOf(id) === area);
+          if (teamConfig.config === null && family.length > 0) {
             const loaded = await Promise.all([record.profileId, ...family].map((id) => resolveProfile(id)));
             if (loaded.some((p) => !p)) {
               return errorResponse(503, {

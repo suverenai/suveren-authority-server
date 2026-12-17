@@ -24,8 +24,8 @@ import {
 } from '../lib/authz-store';
 import { resetReceiptsStore } from '../lib/receipts-store';
 import { createProposal, casCommitDomain, casApprove, getProposal, getProposalsByDomainForMember } from '../lib/proposal-store';
-import { setProfileConfig, deleteProfileConfig, deleteProfileConfigsForArea, getProfileConfigsForGroup } from '../lib/profile-config-store';
-import { applyAreaSwitchOff } from '../lib/member-side-effects';
+import { setProfileConfig, deleteProfileConfig, getProfileConfigsForGroup } from '../lib/profile-config-store';
+import { switchOffArea } from '../lib/member-side-effects';
 import { findInvalidAmount } from '../lib/ticket-governance';
 import { POST as approvePOST } from '../app/api/proposals/[id]/approve/route';
 import { PUT as limitsPUT } from '../app/api/groups/[id]/limits/route';
@@ -444,14 +444,22 @@ describe('area switched off for the team', () => {
     expect(await errCode(res)).toBe('PROFILE_UNAVAILABLE');
   });
 
+  it('settings that name no grantor are the same as no settings: no ticket', async () => {
+    mockTeam('alice');
+    const id = await seed();
+    await setProfileConfig(GROUP_ID, PROFILE_ID, { approvers: [], grantors: [], approvals: 1 });
+    const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(id)));
+    expect(res.status).toBe(403);
+    expect(await errCode(res)).toBe('PROFILE_NOT_ENABLED_FOR_GROUP');
+  });
+
   it('switching an area off ends its mandates in every version and removes every version\'s settings; other areas stay', async () => {
     mockTeam('alice');
     const mine = await seed();
     const other = await seed({ profile: { ...BASE_PROFILE, id: 'other@0.1' } as AgentProfile });
     await setProfileConfig(GROUP_ID, 'bk@0.0', { approvers: [], grantors: 'all', approvals: 1 });
     await setProfileConfig(GROUP_ID, 'other@0.1', { approvers: [], grantors: 'all', approvals: 1 });
-    const counts = await applyAreaSwitchOff(GROUP_ID, 'bk@0.0', 'alice');
-    await deleteProfileConfigsForArea(GROUP_ID, 'bk@0.0');
+    const counts = await switchOffArea(GROUP_ID, 'bk@0.0', 'alice');
     expect(counts.mandatesRevoked).toBe(1);
     expect(await getAuthzRevocation(mine)).not.toBeNull();
     expect(await getAuthzRevocation(other)).toBeNull();

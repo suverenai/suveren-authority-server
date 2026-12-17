@@ -91,6 +91,14 @@ export function effectiveGrantors(config: Pick<ProfileConfig, 'grantors' | 'appr
   return config.grantors ?? config.approvers;
 }
 
+/** Is the area on for the team? Settings exist AND name at least one grantor ("all" counts). One answer for the mandate route,
+ *  the ticket route and the dashboard's switch-off: settings without grantors are the same as no settings. */
+export function areaIsOn(config: Pick<ProfileConfig, 'grantors' | 'approvers'> | null | undefined): boolean {
+  if (!config) return false;
+  const grantors = effectiveGrantors(config);
+  return grantors === 'all' || grantors.length > 0;
+}
+
 /** `config.approvals`, defaulted. Every reader of the approvals count goes
  *  through this (never `config.approvals` directly). */
 export function effectiveApprovals(config: Pick<ProfileConfig, 'approvals'>): number {
@@ -275,15 +283,11 @@ export async function deleteProfileConfig(groupId: string, profileId: string): P
   await sql`delete from group_profile_configs where group_id = ${groupId} and profile_id = ${profileId}`.execute(getDb());
 }
 
-/** The area of a profile id: the id without its version ("records@0.6" -> "records"). */
-export function profileArea(profileId: string): string {
-  return profileId.split('@')[0];
-}
-
-/** Switch an area off: delete the group's settings for EVERY version of it. */
-export async function deleteProfileConfigsForArea(groupId: string, profileId: string): Promise<void> {
-  await sql`delete from group_profile_configs where group_id = ${groupId} and split_part(profile_id, '@', 1) = ${profileArea(profileId)}`.execute(getDb());
-}
+/**
+ * The area of a profile id is `profileKeyOf` (profile-versions.ts): the id up to the LAST `@`, the same split the carry-over
+ * between versions uses. SQL twin of it, for set-based statements: the id without a trailing `@<version>`.
+ */
+export const AREA_SQL_OF = (column: string): string => `regexp_replace(${column}, '@[^@]*$', '')`;
 
 export async function deleteAllProfileConfigsForGroup(groupId: string): Promise<void> {
   await sql`delete from group_profile_configs where group_id = ${groupId}`.execute(getDb());
