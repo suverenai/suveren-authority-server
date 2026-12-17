@@ -133,7 +133,7 @@ export const AREA_SWITCHED_OFF_REASON = 'Revoked because the team switched this 
 /** One lock per (group, area): the switch-off and the re-check a new grant makes after it is stored (mandate route) never interleave. */
 export async function withAreaLock<T>(groupId: string, profileId: string, fn: (trx: Parameters<Parameters<typeof withTransaction>[0]>[0]) => Promise<T>): Promise<T> {
   return withTransaction(async (trx) => {
-    await sql`select pg_advisory_xact_lock(hashtext(${`area:${groupId}:${profileKeyOf(profileId)}`}))`.execute(trx);
+    await sql`select pg_advisory_xact_lock(hashtextextended(${`area:${groupId}:${profileKeyOf(profileId)}`}, 0))`.execute(trx);
     return fn(trx);
   });
 }

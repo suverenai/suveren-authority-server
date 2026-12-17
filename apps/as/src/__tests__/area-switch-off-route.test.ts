@@ -51,17 +51,25 @@ describe('area switch-off through the routes', () => {
     expect(Object.keys(await getProfileConfigsForGroup(groupId))).toEqual(['sales@0.1']);
   });
 
-  it('a PUT that names no grantor is the same switch-off (the dashboard\'s "empty it" path)', async () => {
+  it('a PUT that names no grantor is refused (400 NO_GRANTOR) and changes nothing: DELETE is the only way off', async () => {
     const { admin, other, groupId } = await team();
     await setProfileConfig(groupId, 'records@0.5', on);
-    const m = await mandate(groupId, other.user.id, 'records@0.6');   // carried over from 0.5
-    const res = await PUT(req(admin.apiKey, 'PUT', { approvers: [], grantors: [] }), { params: { id: groupId, profileId: 'records@0.6' } });
+    const m = await mandate(groupId, other.user.id, 'records@0.5');
+    for (const body of [{ approvers: [], grantors: [] }, { approvers: [], caps: { amount_max: 50 } }]) {
+      const res = await PUT(req(admin.apiKey, 'PUT', body), { params: { id: groupId, profileId: 'records@0.5' } });
+      expect(res.status).toBe(400);
+      expect((await res.json()).code).toBe('NO_GRANTOR');
+    }
+    expect(await getAuthzRevocation(m)).toBeNull();
+    expect(Object.keys(await getProfileConfigsForGroup(groupId))).toEqual(['records@0.5']);
+  });
+
+  it('a PUT that names a grantor is stored as before, with the same answer shape', async () => {
+    const { admin, groupId } = await team();
+    const res = await PUT(req(admin.apiKey, 'PUT', { approvers: [], grantors: 'all', approvals: 1 }), { params: { id: groupId, profileId: 'records@0.5' } });
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.config).toBeNull();
-    expect(body.ended.mandates).toBe(1);
-    expect(await getAuthzRevocation(m)).not.toBeNull();
-    expect(await getProfileConfigsForGroup(groupId)).toEqual({});
+    expect(Object.keys(await res.json()).sort()).toEqual(['config', 'profileId']);
+    expect(Object.keys(await getProfileConfigsForGroup(groupId))).toEqual(['records@0.5']);
   });
 
   it('only the team admin may switch off; a member is refused and nothing ends', async () => {

@@ -40,6 +40,7 @@ import { getProfileConfig, getProfileConfigsForGroup, type ProfileConfig } from 
 import { pickCopySource, planCopy, type FieldShape } from './profile-config-copy';
 import { resolveProfile } from './profiles-store';
 import { getGroupMembers } from './groups-store';
+import { profileKeyOf } from './profile-versions';
 
 export interface ProfileConfigGap {
   /**
@@ -142,4 +143,17 @@ export async function resolveProfileConfig(
     ...(Object.keys(plan.caps).length > 0 ? { caps: plan.caps } : {}),
   };
   return { config, inheritedFrom: sourceId };
+}
+
+/**
+ * No settings resolved for this profile, but the group has settings for ANOTHER version of the same area, and a profile that
+ * the carry-over needs could not be loaded (the profile source is unreachable). Then "no settings" is not a verdict: callers
+ * answer a retryable 503 and refuse nothing for good. Only meaningful after `resolveProfileConfig` returned no config.
+ */
+export async function carryOverUnreadable(groupId: string, profileId: string): Promise<boolean> {
+  const area = profileKeyOf(profileId);
+  const family = Object.keys(await getProfileConfigsForGroup(groupId)).filter((id) => id !== profileId && profileKeyOf(id) === area);
+  if (family.length === 0) return false;
+  const loaded = await Promise.all([profileId, ...family].map((id) => resolveProfile(id)));
+  return loaded.some((p) => !p);
 }

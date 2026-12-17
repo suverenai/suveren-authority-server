@@ -54,7 +54,7 @@ import {
   type ProfileConfig,
   type CapFieldShape,
 } from '@/lib/profile-config-store';
-import { resolveProfileConfig, type ProfileConfigGap } from '@/lib/profile-config-inherit';
+import { resolveProfileConfig, carryOverUnreadable, type ProfileConfigGap } from '@/lib/profile-config-inherit';
 import { withAreaLock, AREA_SWITCHED_OFF_REASON } from '@/lib/member-side-effects';
 import { versionOf } from '@/lib/profile-versions';
 import { findBoundAboveMaximum } from '@/lib/bound-maximum';
@@ -1120,11 +1120,21 @@ export async function POST(request: NextRequest) {
       return errorResponse(403, { code: 'MANDATE_REVOKED', message: 'This mandate was revoked on a device while it was being issued.' });
     }
 
-    // The team may have switched the area off between the check above and the store. Under the area lock (the switch-off holds
-    // it until it commits) look again: an area that is off now ends this authorization before anything is published.
-    if (!group.isPersonal) {
-      const stillOn = await withAreaLock(group_id, profile_id, async () => areaIsOn((await resolveProfileConfig(group_id, profile_id)).config));
-      if (!stillOn) {
+    // The team may have switched the area off between the check above and the store. Take the area lock as a barrier only
+    // (a switch-off in progress holds it until it commits), then look again. Only the authorization THIS request just created
+    // can end here; one that existed before (a renewal) was ended by the switch-off itself if it was to end. An unreadable
+    // profile source is not "off": 503, nothing revoked.
+    if (!group.isPersonal && createResult === 'created') {
+      await withAreaLock(group_id, profile_id, async () => undefined);
+      const again = await resolveProfileConfig(group_id, profile_id);
+      if (!areaIsOn(again.config)) {
+        if (again.config === null && (await carryOverUnreadable(group_id, profile_id))) {
+          return errorResponse(503, {
+            code: 'PROFILE_UNAVAILABLE',
+            message: 'The rules of this area could not be checked just now. Try again in a few minutes.',
+            field: 'profile_id',
+          });
+        }
         await revokeAuthorization(authorization_id, auth.userId, AREA_SWITCHED_OFF_REASON);
         return errorResponse(403, profileNotEnabledError(group, profile_id, profile.name, undefined));
       }

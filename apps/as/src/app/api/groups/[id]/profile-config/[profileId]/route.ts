@@ -211,6 +211,14 @@ export async function PUT(
       }
     }
 
+    // Settings that name no grantor are the same as no settings (the mandate and ticket routes agree), so saving them would
+    // switch the area off without anyone asking for it. Refused: DELETE is the only way to switch an area off.
+    if (!areaIsOn({ approvers: approvers as string[], ...(grantors !== undefined ? { grantors: grantors as 'all' | string[] } : {}) })) {
+      return NextResponse.json(
+        { code: 'NO_GRANTOR', error: 'Name at least one grantor ("all" or a list), or switch the area off with DELETE.' },
+        { status: 400 },
+      );
+    }
     // v0.8 (Commitment Modes rule 7): a cap on a cumulative bound is a hard
     // group cap. "Needs approval" works per single action only, so refuse it
     // here instead of storing a setting the signing step cannot honour.
@@ -254,13 +262,6 @@ export async function PUT(
     // refusal for a malformed body comes first and nothing is consumed for a request that would not apply).
     if (teamConfigSignedEnabled()) {
       await consumeTeamConfigConfirmation({ adminUserId: auth.userId, requestId: (body as { change_request_id?: unknown }).change_request_id, teamId: groupId, profileId, change: Object.fromEntries(Object.entries({ approvers, grantors, approvals, caps }).filter(([, v]) => v !== undefined)) });
-    }
-    // Settings without a grantor are the same as no settings (the mandate and ticket routes agree): that is a switch-off, and it
-    // takes the one switch-off path, so a PUT with empty lists ends the area's mandates exactly like DELETE does.
-    if (!areaIsOn(normalizeProfileConfig(config))) {
-      if (group.isPersonal) return NextResponse.json({ error: 'A personal workspace has no team settings to switch off.' }, { status: 400 });
-      const ended = await switchOffArea(groupId, profileId, auth.userId);
-      return NextResponse.json({ profileId, config: null, ended: { mandates: ended.mandatesRevoked, proposals: ended.proposalsRejected } });
     }
     await setProfileConfig(groupId, profileId, config);
     // Same wire shape as GET — see toClientProfileConfig's doc comment.

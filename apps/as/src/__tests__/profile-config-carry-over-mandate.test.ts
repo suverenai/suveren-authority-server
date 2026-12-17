@@ -17,7 +17,9 @@ import { NextRequest } from 'next/server';
 import { POST as mandatePOST } from '../app/api/as/mandate/route';
 import { computeProfileHash, type AgentProfile } from '@humanagencyp/hap-core';
 import { resetStore } from '../lib/store';
-import { mintAuthorizationId, resetAuthzStore } from '../lib/authz-store';
+import * as authzModule from '../lib/authz-store';
+import { mintAuthorizationId, resetAuthzStore, getAuthzRevocation } from '../lib/authz-store';
+import { switchOffArea } from '../lib/member-side-effects';
 import { resetProfileConfigStore, setProfileConfig } from '../lib/profile-config-store';
 
 import * as authModule from '../lib/auth';
@@ -187,5 +189,43 @@ describe('POST /api/as/mandate — profile config carry-over (Build C+B)', () =>
 
     expect(res.status).toBe(403);
     expect((await res.json()).errors[0].code).toBe('OWNER_NOT_APPROVER');
+  });
+
+  describe('the area is looked at again after the grant is stored', () => {
+    it('a switch-off that lands between the first check and the store ends the new authorization (403, revoked)', async () => {
+      const PROFILE_9 = profile('customers@0.9');
+      await setProfileConfig(TEAM_ID, 'customers@0.9', { approvers: ['alice'] });
+      mockInfra('alice', { 'customers@0.9': PROFILE_9 }, ['alice']);
+      const real = authzModule.createAuthorization;
+      let stored = '';
+      vi.spyOn(authzModule, 'createAuthorization').mockImplementation(async (record) => {
+        await switchOffArea(TEAM_ID, 'customers@0.9', 'admin');   // the admin switches the area off now: nothing of this request exists yet
+        stored = record.authorizationId;
+        return real(record);
+      });
+      const res = await attestAs('alice', 'customers@0.9', PROFILE_9);
+      expect(res.status).toBe(403);
+      expect((await res.json()).errors[0].code).toBe('PROFILE_NOT_ENABLED_FOR_GROUP');
+      expect(await getAuthzRevocation(stored)).not.toBeNull();
+    });
+
+    it('a profile source that cannot be read at that moment is 503 and revokes nothing', async () => {
+      const PROFILE_9 = profile('customers@0.9');
+      const PROFILE_10 = profile('customers@0.10');
+      await setProfileConfig(TEAM_ID, 'customers@0.9', { approvers: ['alice'] });
+      const profiles: Record<string, AgentProfile> = { 'customers@0.9': PROFILE_9, 'customers@0.10': PROFILE_10 };
+      mockInfra('alice', profiles, ['alice']);
+      const real = authzModule.createAuthorization;
+      let stored = '';
+      vi.spyOn(authzModule, 'createAuthorization').mockImplementation(async (record) => {
+        delete profiles['customers@0.9'];                         // the source fails: the carry-over cannot be worked out
+        stored = record.authorizationId;
+        return real(record);
+      });
+      const res = await attestAs('alice', 'customers@0.10', PROFILE_10);
+      expect(res.status).toBe(503);
+      expect((await res.json()).errors[0].code).toBe('PROFILE_UNAVAILABLE');
+      expect(await getAuthzRevocation(stored)).toBeNull();
+    });
   });
 });
