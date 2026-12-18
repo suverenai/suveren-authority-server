@@ -20,7 +20,7 @@ export const GATEWAY_RELEASES_URL = 'https://github.com/suverenai/suveren-gatewa
 
 /** The page that explains what the Gateway is, for the people who run it. Absolute: /register is served by the AS app. */
 /** The public setup page for a company's IT (the GitHub organisation page). */
-export const IT_SETUP_URL = 'https://github.com/suverenai';
+export const IT_SETUP_URL = 'https://suverenai.github.io';
 
 export function itPageUrl(lang: Lang): string {
   return `https://www.suveren.ai${lang === 'de' ? '/de/it' : '/it'}`;
