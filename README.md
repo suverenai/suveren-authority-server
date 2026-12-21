@@ -16,7 +16,7 @@ This is Suveren's Authority Server. It signs the mandates people give and a tick
 
 Suveren checks what the AI does through the gateway. It cannot see or stop anything the AI does another way. The main cases follow; the list is not complete.
 
-- **Other access the AI has:** connectors, API keys, browser sessions, a terminal or screen control that the AI app has besides the gateway. Your IT removes them or confines the AI: [suveren.ai/security](https://www.suveren.ai/security).
+- **Other access the AI has:** connectors, API keys, browser sessions, a terminal or screen control that the AI app has besides the gateway. Your IT removes them or confines the AI: [the setup guide](https://suverenai.github.io).
 - **An AI or program that controls the computer** where the gateway runs: its screen, keyboard or command line. It can act as the person. Give such an AI its own computer, virtual machine or container.
 - **What the AI does within the limits.** The AI can be wrong, and text it reads can steer it. Where a person set actions to run on their own, they run within the limits without asking anyone.
 - **Where data goes after the AI reads it.** What the AI reads through the gateway goes to the AI and its provider. The limits set what it may read, not where it goes afterwards.
