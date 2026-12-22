@@ -256,9 +256,11 @@ async function refuseTicket(
 /**
  * How many DISTINCT approvals an above-cap proposal under (groupId,
  * profileId) needs, right now, and whether this is TEAM-governed at all.
- * Read fresh (not from the signed mandate — `above_cap_approvals` is not
- * yet a hap-core field; see mandate/route.ts's module header on why this
- * phase reuses the existing signed fields only).
+ * Read fresh from the team's settings. This is the count for a 0.7 mandate
+ * only: under a v0.8 mandate the count is the signed `above_cap_approvals`
+ * (the callers below prefer it, as `casApprove` does), and the team's
+ * setting of the day is used only as the fallback for a mandate without one.
+ * `governed` is read from here for both versions.
  *
  * `governed: false` (no `group_profile_configs` row for this group+profile
  * — e.g. a personal workspace, or a team that never configured this
@@ -1151,7 +1153,11 @@ export async function POST(request: NextRequest) {
         // approver, no team config) keeps working: the published v0.7
         // conformance vector (required-refusals.json, "above-cap") pins it.
         const { approvals, governed } = await approvalsRequiredForTeam(groupId, profileId);
-        const approvalsNeeded = governed ? approvals : 1;
+        // v0.8: the count is the SIGNED `above_cap_approvals`, the one casApprove committed the proposal on; the team's setting
+        // of the day (raised or lowered since the owner gave the mandate) must not undo or pre-empt an approval that was
+        // counted on the signed number. 0.7 reads the team's setting.
+        const signedApprovals = verified.mandate.payload.above_cap_approvals;
+        const approvalsNeeded = v08 && typeof signedApprovals === 'number' ? signedApprovals : governed ? approvals : 1;
         // The account that filed the proposal never counts as one of its approvers in a team (the filer may be a
         // teammate, not the mandate owner). Outside a team the owner is the filer and may approve their own.
         const filer = (await getGroup(groupId))?.isPersonal === false ? await getProposalSubmitter(reviewProposal.id) : null;
