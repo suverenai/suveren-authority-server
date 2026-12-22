@@ -673,8 +673,8 @@ hap-core):
 
 | Route | Purpose |
 |---|---|
-| `POST`/`GET /api/teams/:id/anchor` | a member's or requester's signed "I trust this admin for this team" |
-| `GET /api/teams/:id/anchors/:userId` | the admin reads one person's latest anchor |
+| `POST`/`GET /api/teams/:id/anchor` | a member's or requester's signed "I trust this admin for this team"; the GET also carries `admitted_in_version` (null until the anchor admitted its person once; a person removed and added again signs a new anchor) |
+| `GET /api/teams/:id/anchors/:userId` | the admin reads one person's latest anchor (with `admitted_in_version`) |
 | `GET /api/teams/:id/trust?from=<version>` | the member lists and signed leaves, for verification |
 | `GET /api/teams/:id/offers` | what the admin's gateway may sign next (removals, replacements, re-sign) |
 | `GET /api/teams/:id/unlisted` | the admin only: active members the member list does not name yet (an existing team moving onto the list) |

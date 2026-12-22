@@ -32,7 +32,7 @@ import {
   revokeAuthorization,
 } from './authz-store';
 import { getProposalsByDomain, updateProposal } from './proposal-store';
-import { withTransaction } from './db';
+import { getDb, withTransaction } from './db';
 import { profileKeyOf } from './profile-versions';
 import { deleteEndedContent } from './device-keys/proposal-retention';
 import { sql } from 'kysely';
@@ -40,6 +40,8 @@ import { sql } from 'kysely';
 export interface SideEffectCounts {
   mandatesRevoked: number;
   proposalsRejected: number;
+  /** Pending above-cap proposals of this group that lost this person's approval (it no longer counts). */
+  approvalsWithdrawn?: number;
 }
 
 const DEFAULT_REASON = (groupId: string) => `Member left or was disabled from group ${groupId}`;
@@ -60,11 +62,12 @@ export async function applyMemberSideEffects(
   userId: string,
   reason: string = DEFAULT_REASON(groupId),
 ): Promise<SideEffectCounts> {
-  const [mandatesRevoked, proposalsRejected] = await Promise.all([
+  const [mandatesRevoked, proposalsRejected, approvalsWithdrawn] = await Promise.all([
     revokeGroupAuthorities(groupId, userId, reason),
     rejectGroupProposals(groupId, userId),
+    withdrawPendingApprovals(groupId, userId),
   ]);
-  return { mandatesRevoked, proposalsRejected };
+  return { mandatesRevoked, proposalsRejected, approvalsWithdrawn };
 }
 
 /**
@@ -126,6 +129,24 @@ async function rejectGroupProposals(groupId: string, userId: string): Promise<nu
     }
   }
   return count;
+}
+
+/**
+ * A person who left or was removed no longer decides: an approval they already gave to a proposal that is still PENDING
+ * (two approvers needed, one had signed) stops counting, so the next approver does not complete the count with it.
+ * Only the group's own proposals (by the mandate's group) and only pending ones: a proposal that already reached its
+ * count is judged again at the ticket (it counts the approvers who are still members).
+ * Returns the number of proposals changed.
+ */
+async function withdrawPendingApprovals(groupId: string, userId: string): Promise<number> {
+  const { rows } = await sql<{ id: string }>`
+    update proposals p set approved_by = p.approved_by - ${userId}::text
+    from authorizations a
+    where a.authorization_id = p.authorization_id and a.group_id = ${groupId}
+      and p.status = 'pending' and p.approved_by ? ${userId}::text
+    returning p.id
+  `.execute(getDb());
+  return rows.length;
 }
 
 export const AREA_SWITCHED_OFF_REASON = 'Revoked because the team switched this area off.';

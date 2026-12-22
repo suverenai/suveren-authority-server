@@ -43,7 +43,7 @@ export async function GET(request: NextRequest, ctx: Ctx) {
     if (!group || group.isPersonal) refuse(404, 'NOT_FOUND', 'no such team');
     await requireMemberOrRequester(group, caller.userId);
     const a = await anchorHead(caller.userId, id);
-    return NextResponse.json({ anchor: a ? { anchor: a.anchor, sig: a.sig, check: a.check, version: a.version, hash: a.hash, stored_at: a.storedAt } : null });
+    return NextResponse.json({ anchor: a ? { anchor: a.anchor, sig: a.sig, check: a.check, version: a.version, hash: a.hash, stored_at: a.storedAt, admitted_in_version: a.admittedInVersion } : null });
   } catch (e) {
     return deviceErrorResponse(e);
   }

@@ -47,7 +47,7 @@ import {
   type ProfileBoundsField,
   type TicketPayload,
 } from '@humanagencyp/hap-core';
-import { mandateVersionExercised, GRANT_AGAIN_MESSAGE, isV08 } from '@/lib/hap-version';
+import { mandateVersionExercised, GRANT_AGAIN_MESSAGE, isV08, deciderLeftGroup } from '@/lib/hap-version';
 import { selectBound, boundActionTypeScope } from '@/lib/bound-selection';
 import { checkBound, type BoundFailure } from '@/lib/bound-check';
 import { computeToolArgsContentHash } from '@/lib/proposal-content';
@@ -1155,9 +1155,13 @@ export async function POST(request: NextRequest) {
         // The account that filed the proposal never counts as one of its approvers in a team (the filer may be a
         // teammate, not the mandate owner). Outside a team the owner is the filer and may approve their own.
         const filer = (await getGroup(groupId))?.isPersonal === false ? await getProposalSubmitter(reviewProposal.id) : null;
-        const distinctApprovers = Object.keys(reviewProposal.approvedBy ?? {}).filter(
-          (uid) => (!governed || uid !== record.createdBy) && uid !== filer,
-        );
+        // A decision of someone who has left the team, or was removed from it, since they gave it no longer counts.
+        const distinctApprovers: string[] = [];
+        for (const uid of Object.keys(reviewProposal.approvedBy ?? {})) {
+          if ((governed && uid === record.createdBy) || uid === filer) continue;
+          if (await deciderLeftGroup(groupId, uid)) continue;
+          distinctApprovers.push(uid);
+        }
         aboveCapAlreadyCleared = distinctApprovers.length >= approvalsNeeded;
       }
     }

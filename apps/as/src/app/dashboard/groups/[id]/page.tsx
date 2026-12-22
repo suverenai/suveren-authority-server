@@ -12,6 +12,8 @@ import { DeleteGroupForm } from './DeleteGroupForm';
 import { JoinRequests } from './JoinRequests';
 import { LeaveGroupForm } from './LeaveGroupForm';
 import { isOneCompany } from '@/lib/config';
+import { deviceKeysEnabled } from '@/lib/device-keys/flag';
+import { memberIsListed } from '@/lib/device-keys/team-trust';
 
 // Self-hosted: the tab keeps only the admin hand-over (approved 2026-12-10).
 const TEAM_ONLY_ADMIN_TAB = 'Hand over admin';
@@ -166,6 +168,8 @@ async function MembersTab({
         email: isOrphan ? '' : memberUser.email,
         effectiveStatus: memberStatus(m),
         isOrphan,
+        // The team's signed member list names this person: only a new signed list (the admin's gateway) removes them.
+        listed: !isOrphan && !group.isPersonal && deviceKeysEnabled() && (await memberIsListed(groupId, m.userId)),
       };
     }),
   );
@@ -238,6 +242,7 @@ async function MembersTab({
                         memberStatus={m.effectiveStatus}
                         isSelf={m.userId === currentUserId}
                         isOrphan={m.isOrphan}
+                        listed={m.listed}
                       />
                     </td>
                   )}
