@@ -8,8 +8,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { sql } from 'kysely';
-import { createGroup, joinGroup, disableMember, resetGroupStore, getGroupMember, memberStatus } from '../lib/groups-store';
-import { eligibleApproverIds } from '../lib/device-keys/approver-confirmation';
+import { createGroup, joinGroup, disableMember, removeMember, resetGroupStore, getGroupMember, memberStatus } from '../lib/groups-store';
+import { eligibleApproverIds, approversWithoutActiveMembership } from '../lib/device-keys/approver-confirmation';
 import * as authModule from '../lib/auth';
 import { getDb } from '../lib/db';
 
@@ -61,5 +61,28 @@ describe('eligible approvers are active members', () => {
     for (const u of ['bob', 'cora', 'dan']) await joinGroup(inviteCode, u);
     await disableMember(group.id, 'bob', 'alice');
     expect(await eligibleApproverIds(group.id, ['bob', 'cora', 'alice'])).toEqual(['cora', 'alice']);
+  });
+});
+
+describe('a team with a signed list: only active members can be approvers', () => {
+  beforeEach(async () => { await resetGroupStore(); await sql`delete from team_member_lists`.execute(getDb()); });
+
+  it('a hard-removed person (no row) is no approver and cannot be named; without a list the old rule stays', async () => {
+    const { group, inviteCode } = await createGroup('Acme', 'alice');
+    for (const u of ['bob', 'dan']) await joinGroup(inviteCode, u);
+    await removeMember(group.id, 'dan');
+    expect(await eligibleApproverIds(group.id, ['bob', 'dan']), 'no list: unchanged').toEqual(['bob', 'dan']);
+    expect(await approversWithoutActiveMembership(group.id, ['bob', 'dan'])).toEqual([]);
+    await storeListRow(group.id);
+    expect(await eligibleApproverIds(group.id, ['bob', 'dan'])).toEqual(['bob']);
+    expect(await approversWithoutActiveMembership(group.id, ['bob', 'dan'])).toEqual(['dan']);
+  });
+
+  it('the create-admin repair of an account without a workspace is refused once the company team has a list', async () => {
+    const { repairRefusal } = await import('../lib/company-team');
+    const { group } = await createGroup('Company', 'alice');
+    expect(await repairRefusal(), 'no list yet').toBeNull();
+    await storeListRow(group.id);
+    expect(await repairRefusal()).toMatch(/signed member list/);
   });
 });

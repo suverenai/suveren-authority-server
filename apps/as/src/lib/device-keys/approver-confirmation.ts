@@ -17,6 +17,22 @@ import { getDb } from '../db';
 import { getGroup } from '../groups-store';
 import { refuse } from './errors';
 
+/** Does this team have a signed member list (a row in `team_member_lists`)? */
+async function teamListed(groupId: string): Promise<boolean> {
+  const { rows } = await sql<{ n: number }>`select 1 as n from team_member_lists where team_id = ${groupId} limit 1`.execute(getDb());
+  return rows.length > 0;
+}
+
+/** Of `userIds`, those that are NOT active members of a team that has a signed list (empty elsewhere). For the team settings: such a person cannot be named as an approver. */
+export async function approversWithoutActiveMembership(groupId: string, userIds: readonly string[]): Promise<string[]> {
+  if (userIds.length === 0 || !(await teamListed(groupId))) return [];
+  const { rows } = await sql<{ user_id: string }>`
+    select user_id from group_members where group_id = ${groupId} and user_id = any(${[...userIds]}) and coalesce(status, 'active') = 'active'
+  `.execute(getDb());
+  const active = new Set(rows.map((r) => r.user_id));
+  return userIds.filter((id) => !active.has(id));
+}
+
 /** The subset of `userIds` that may sit in an approver list of `groupId`: members who have not left, been removed or disabled, none awaiting a re-confirmation (a person whose membership row is gone, or whose account is deleted, is dropped by the callers that read the account). Order is kept. */
 export async function eligibleApproverIds(groupId: string, userIds: readonly string[]): Promise<string[]> {
   if (userIds.length === 0) return [];
@@ -30,6 +46,15 @@ export async function eligibleApproverIds(groupId: string, userIds: readonly str
       )
   `.execute(getDb());
   const blocked = new Set(rows.map((r) => r.user_id));
+  // A team that has a signed member list: only an ACTIVE member can decide, so an id without a membership row (a hard remove, a deleted
+  // account) is no approver either. Teams without a list, and Personal workspaces, keep the old rule (many name approvers without a row).
+  if (await teamListed(groupId)) {
+    const { rows: act } = await sql<{ user_id: string }>`
+      select user_id from group_members where group_id = ${groupId} and user_id = any(${[...userIds]}) and coalesce(status, 'active') = 'active'
+    `.execute(getDb());
+    const active = new Set(act.map((r) => r.user_id));
+    return userIds.filter((id) => active.has(id) && !blocked.has(id));
+  }
   return userIds.filter((id) => !blocked.has(id));
 }
 

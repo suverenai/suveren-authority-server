@@ -1170,7 +1170,8 @@ export async function POST(request: NextRequest) {
         // later approver: the owner's gateway runs a proposal id only with the decisions it first saw (a changed set is refused there),
         // so a reopened proposal could collect approvals that never run.
         if (!aboveCapAlreadyCleared && departed.length > 0 && reviewProposal.status === 'committed') {
-          const message = 'An approval on this action came from someone who is no longer in the team, so it no longer counts. This action is closed and nothing ran. The AI asks again, and the people who are in the team now decide the new request.';
+          // DRAFT: the fact only. The one next step is the gateway's to give (options in the pull request).
+          const message = 'An approval on this action came from someone who is no longer in the team, so it no longer counts. Nothing ran.';
           await refuseProposalAtomic(reviewProposal.id, { code: 'APPROVAL_REQUIRED', message, field: 'approvers' });
           return errorResponse(409, { code: 'APPROVAL_REQUIRED', message, field: 'approvers' });
         }
