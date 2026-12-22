@@ -150,6 +150,20 @@ export async function memberIsListed(teamId: string, userId: string): Promise<bo
   return head.list.members.some((m) => dids.has(m.did));
 }
 
+/**
+ * The teams (not Personal workspaces) whose signed member list names this account. Used before an account is deleted on a server:
+ * the list keeps naming the person until the team's admin signs the removal on their gateway, and the person who deletes the account
+ * is told so.
+ */
+export async function teamsListingUser(userId: string): Promise<{ id: string; name: string }[]> {
+  const { rows } = await sql<{ id: string; name: string }>`
+    select g.id, g.name from group_members m join groups g on g.id = m.group_id where m.user_id = ${userId} and g.is_personal = false
+  `.execute(getDb());
+  const out: { id: string; name: string }[] = [];
+  for (const g of rows) if (await memberIsListed(g.id, userId)) out.push({ id: g.id, name: g.name });
+  return out;
+}
+
 /** True once the team has a signed member list: from then on the list, not the old confirm route, admits members. */
 export async function teamHasList(teamId: string): Promise<boolean> {
   return (await listHead(teamId)) !== null;
