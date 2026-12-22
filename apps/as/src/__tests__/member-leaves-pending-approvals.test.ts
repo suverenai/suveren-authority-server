@@ -54,3 +54,16 @@ describe('a member who leaves takes their pending approvals back', () => {
     expect(mine.id).toBeTruthy();
   });
 });
+
+describe('only a real loss of membership takes approvals back', () => {
+  beforeEach(async () => { await resetStore(); await resetAuthzStore(); await resetProposalStore(); });
+
+  it('a Personal workspace paused because the person joined a team (its own reason) takes nothing back', async () => {
+    await seed(AUTH, 'team-1');
+    const p = await proposal(AUTH);
+    await casApprove(p.id, 'ben', 'r1', 2);
+    const counts = await applyMemberSideEffects('team-1', 'ben', 'Personal paused: joined team "Acme"');
+    expect(counts.approvalsWithdrawn).toBe(0);
+    expect(Object.keys((await getProposal(p.id))!.approvedBy ?? {})).toEqual(['ben']);
+  });
+});

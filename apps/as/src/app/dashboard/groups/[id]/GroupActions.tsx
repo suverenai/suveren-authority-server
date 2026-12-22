@@ -9,6 +9,12 @@ import { useRouter } from 'next/navigation';
  */
 export const LIST_REQUIRED_TEXT = 'This team removes people on your Suveren Gateway, on the Team page, with your own confirmation. Nothing was changed here.';
 
+/**
+ * DRAFT (the owner chooses; options in the pull request): a removed person in a team with a signed list is not reactivated here. Reactivating
+ * would undo a signed removal without a signature. They ask to join again (the invite code) and the admin adds them with a new signed list.
+ */
+export const REJOIN_ONLY_BY_LIST_TEXT = 'This person was removed. To add them again they ask to join with the invite code, and the team admin adds them on their Suveren Gateway (Team page).';
+
 export function GroupActions({
   groupId,
   userId,
@@ -117,6 +123,7 @@ export function GroupActions({
 
   // A person the signed member list names changes with a new signed list, made on the admin's gateway. No button here that would be refused.
   if (listed) {
+    if (memberStatus === 'disabled') return <p data-testid="member-rejoin-note" className="text-sm">{REJOIN_ONLY_BY_LIST_TEXT}</p>;
     return <p data-testid="member-listed-note" className="text-sm">{LIST_REQUIRED_TEXT}</p>;
   }
 

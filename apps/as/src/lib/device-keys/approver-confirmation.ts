@@ -17,15 +17,17 @@ import { getDb } from '../db';
 import { getGroup } from '../groups-store';
 import { refuse } from './errors';
 
-/** The subset of `userIds` that may sit in an approver list of `groupId`. Order is kept. */
+/** The subset of `userIds` that may sit in an approver list of `groupId`: members who have not left, been removed or disabled, none awaiting a re-confirmation (a person whose membership row is gone, or whose account is deleted, is dropped by the callers that read the account). Order is kept. */
 export async function eligibleApproverIds(groupId: string, userIds: readonly string[]): Promise<string[]> {
   if (userIds.length === 0) return [];
   const { rows } = await sql<{ user_id: string }>`
     select m.user_id from group_members m
     left join users u on u.id = m.user_id
     where m.group_id = ${groupId} and m.user_id = any(${[...userIds]})
-      and m.reconfirm_required = true
-      and (u.root_did is null or m.confirmed_root_did is distinct from u.root_did)
+      and (
+        (m.reconfirm_required = true and (u.root_did is null or m.confirmed_root_did is distinct from u.root_did))
+        or coalesce(m.status, 'active') = 'disabled'
+      )
   `.execute(getDb());
   const blocked = new Set(rows.map((r) => r.user_id));
   return userIds.filter((id) => !blocked.has(id));

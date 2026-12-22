@@ -65,7 +65,9 @@ export async function applyMemberSideEffects(
   const [mandatesRevoked, proposalsRejected, approvalsWithdrawn] = await Promise.all([
     revokeGroupAuthorities(groupId, userId, reason),
     rejectGroupProposals(groupId, userId),
-    withdrawPendingApprovals(groupId, userId),
+    // Only a real loss of membership in THAT team (leave, removal, disable, hard remove, account deletion: the default reason). The
+    // other callers pass their own reason (a Personal workspace paused because the person joined or created a team): no approval is taken back.
+    reason === DEFAULT_REASON(groupId) ? withdrawPendingApprovals(groupId, userId) : Promise.resolve(0),
   ]);
   return { mandatesRevoked, proposalsRejected, approvalsWithdrawn };
 }
@@ -143,6 +145,7 @@ async function withdrawPendingApprovals(groupId: string, userId: string): Promis
     update proposals p set approved_by = p.approved_by - ${userId}::text
     from authorizations a
     where a.authorization_id = p.authorization_id and a.group_id = ${groupId}
+      and not exists (select 1 from groups g where g.id = ${groupId} and g.is_personal)
       and p.status = 'pending' and p.approved_by ? ${userId}::text
     returning p.id
   `.execute(getDb());

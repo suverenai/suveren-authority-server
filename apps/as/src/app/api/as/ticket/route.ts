@@ -307,7 +307,8 @@ async function refuseIfApprovalImpossible(
       message:
         `This action needs ${approvalsNeeded} approval(s) from someone other than whoever requested it, ` +
         `but only ${eligible.length} other eligible approver(s) are configured for this profile. ` +
-        `Refusing as a hard limit — ask a team admin to add another approver, or lower approvals.`,
+        // DRAFT wording (options in the pull request): a person who left the team no longer counts as an approver.
+        `Refusing as a hard limit. Someone who left the team no longer counts. The team admin names another approver in the team's settings, or lowers the number of approvals.`,
       cap: approvalsNeeded,
       requested: eligible.length,
     },
@@ -1157,12 +1158,22 @@ export async function POST(request: NextRequest) {
         const filer = (await getGroup(groupId))?.isPersonal === false ? await getProposalSubmitter(reviewProposal.id) : null;
         // A decision of someone who has left the team, or was removed from it, since they gave it no longer counts.
         const distinctApprovers: string[] = [];
+        const departed: string[] = [];
         for (const uid of Object.keys(reviewProposal.approvedBy ?? {})) {
           if ((governed && uid === record.createdBy) || uid === filer) continue;
-          if (await deciderLeftGroup(groupId, uid)) continue;
+          if (await deciderLeftGroup(groupId, uid)) { departed.push(uid); continue; }
           distinctApprovers.push(uid);
         }
         aboveCapAlreadyCleared = distinctApprovers.length >= approvalsNeeded;
+        // The count fell short only because someone who approved has left the team since: the action is closed (fail closed) with the
+        // reason, so the AI asks again and the people who are still in the team decide the new request. It is NOT reopened for a
+        // later approver: the owner's gateway runs a proposal id only with the decisions it first saw (a changed set is refused there),
+        // so a reopened proposal could collect approvals that never run.
+        if (!aboveCapAlreadyCleared && departed.length > 0 && reviewProposal.status === 'committed') {
+          const message = 'An approval on this action came from someone who is no longer in the team, so it no longer counts. This action is closed and nothing ran. The AI asks again, and the people who are in the team now decide the new request.';
+          await refuseProposalAtomic(reviewProposal.id, { code: 'APPROVAL_REQUIRED', message, field: 'approvers' });
+          return errorResponse(409, { code: 'APPROVAL_REQUIRED', message, field: 'approvers' });
+        }
       }
     }
 

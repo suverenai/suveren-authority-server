@@ -13,7 +13,7 @@ import { JoinRequests } from './JoinRequests';
 import { LeaveGroupForm } from './LeaveGroupForm';
 import { isOneCompany } from '@/lib/config';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
-import { memberIsListed } from '@/lib/device-keys/team-trust';
+import { memberIsListed, teamHasList } from '@/lib/device-keys/team-trust';
 
 // Self-hosted: the tab keeps only the admin hand-over (approved 2026-12-10).
 const TEAM_ONLY_ADMIN_TAB = 'Hand over admin';
@@ -169,7 +169,8 @@ async function MembersTab({
         effectiveStatus: memberStatus(m),
         isOrphan,
         // The team's signed member list names this person: only a new signed list (the admin's gateway) removes them.
-        listed: !isOrphan && !group.isPersonal && deviceKeysEnabled() && (await memberIsListed(groupId, m.userId)),
+        // An active person the list names, or a removed person in a team that has a list (re-added only by a list the admin signs).
+        listed: !isOrphan && !group.isPersonal && deviceKeysEnabled() && (memberStatus(m) === 'active' ? await memberIsListed(groupId, m.userId) : await teamHasList(groupId)),
       };
     }),
   );
