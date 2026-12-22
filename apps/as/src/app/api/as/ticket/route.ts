@@ -1151,7 +1151,11 @@ export async function POST(request: NextRequest) {
         // approver, no team config) keeps working: the published v0.7
         // conformance vector (required-refusals.json, "above-cap") pins it.
         const { approvals, governed } = await approvalsRequiredForTeam(groupId, profileId);
-        const approvalsNeeded = governed ? approvals : 1;
+        // v0.8: the count is the SIGNED `above_cap_approvals`, the one casApprove committed the proposal on; the team's setting
+        // of the day (raised or lowered since the owner gave the mandate) must not undo or pre-empt an approval that was
+        // counted on the signed number. 0.7 reads the team's setting.
+        const signedApprovals = verified.mandate.payload.above_cap_approvals;
+        const approvalsNeeded = v08 && typeof signedApprovals === 'number' ? signedApprovals : governed ? approvals : 1;
         // The account that filed the proposal never counts as one of its approvers in a team (the filer may be a
         // teammate, not the mandate owner). Outside a team the owner is the filer and may approve their own.
         const filer = (await getGroup(groupId))?.isPersonal === false ? await getProposalSubmitter(reviewProposal.id) : null;

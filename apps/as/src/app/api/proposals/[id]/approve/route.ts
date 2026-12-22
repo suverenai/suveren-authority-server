@@ -218,7 +218,8 @@ export async function POST(
         // How many distinct approvals this proposal needs, and how many
         // it has — NOT "every pendingApprover" (that is just the candidate
         // list; one or two of them suffices once requiredApprovals is met).
-        requiredApprovals,
+        // v0.8: the count the owner signed, which is what decided it (the line above `casApprove`), not the setting of the day.
+        requiredApprovals: v08 ? (signedApprovals ?? requiredApprovals) : requiredApprovals,
         approvedCount: Object.keys(updated.approvedBy ?? {}).length,
         remainingApprovers: updated.pendingApprovers!.filter((uid) => !(uid in (updated.approvedBy ?? {}))),
       },
