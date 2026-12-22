@@ -256,9 +256,11 @@ async function refuseTicket(
 /**
  * How many DISTINCT approvals an above-cap proposal under (groupId,
  * profileId) needs, right now, and whether this is TEAM-governed at all.
- * Read fresh (not from the signed mandate — `above_cap_approvals` is not
- * yet a hap-core field; see mandate/route.ts's module header on why this
- * phase reuses the existing signed fields only).
+ * Read fresh from the team's settings. This is the count for a 0.7 mandate
+ * only: under a v0.8 mandate the count is the signed `above_cap_approvals`
+ * (the callers below prefer it, as `casApprove` does), and the team's
+ * setting of the day is used only as the fallback for a mandate without one.
+ * `governed` is read from here for both versions.
  *
  * `governed: false` (no `group_profile_configs` row for this group+profile
  * — e.g. a personal workspace, or a team that never configured this
