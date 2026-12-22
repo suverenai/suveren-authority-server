@@ -560,7 +560,7 @@ their devices, rooted in a root DID.
 
 | Route | Who | Body → answer |
 |---|---|---|
-| `GET /api/devices/chain?did=…[&since=…]` | any signed-in caller | `{ root_did, entries, head, pending_identity_reset? }`; none `404 NO_CHAIN` |
+| `GET /api/devices/chain?did=…[&since=…]` | any signed-in caller | `{ root_did, entries, head, pending_identity_reset? }`; none `404 NO_CHAIN`. A DID that a stored team list, hand-over or anchor names is still answered after its owner took a new identity or deleted the account: the chain as it was |
 | `POST /api/devices/chain` | genesis: `{ entry, enrolment_code, passkey? }`; else a device session: `{ entry, pairing_id? }` | `201 { head }`. An entry signed by the recovery code goes through recovery, never here (`403 ROOT_ENTRY_VIA_HANDOFF`). |
 | `POST /api/enrolment-codes` | email-link dashboard session, account without a chain | `201 { code, expires_at }`, a one-time code for genesis; a chain exists `409 CHAIN_EXISTS` |
 

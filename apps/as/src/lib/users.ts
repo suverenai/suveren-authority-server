@@ -350,6 +350,10 @@ export async function deleteUser(userId: string): Promise<boolean> {
   const { deletePubkey } = await import('./pubkey-store');
   await deletePubkey(userId);
 
+  // A chain that team history names (a past admin's) stays readable by DID: copy it before the account goes.
+  const { retainChainOfDeletedUser } = await import('./device-keys/chain-store');
+  await retainChainOfDeletedUser(userId);
+
   // Device keys: a deleted account keeps no sealed mandate body, grant or receipt.
   await sql`delete from mandate_bodies where user_id = ${userId}`.execute(getDb());
   await sql`delete from mandate_receipts where user_id = ${userId}`.execute(getDb());
