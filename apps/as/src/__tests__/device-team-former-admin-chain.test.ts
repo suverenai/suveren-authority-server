@@ -33,7 +33,7 @@ const handoverListRoute = await import('../app/api/teams/[id]/handover/list/rout
 const offersRoute = await import('../app/api/teams/[id]/offers/route');
 const { getDb } = await import('../lib/db');
 const { createSession } = await import('../lib/session');
-const { createGroup, getGroup } = await import('../lib/groups-store');
+const { createGroup, getGroup, deleteGroup } = await import('../lib/groups-store');
 const { deleteUser } = await import("../lib/users");
 const { requestReset, applyDueResets, RESET_DELAY_SECONDS } = await import('../lib/device-keys/identity-reset');
 const { setIdentityResetAvailableForTests } = await import('../lib/device-keys/identity-cancel');
@@ -175,7 +175,7 @@ async function handedOver() {
   await ok(await post(handoverListRoute, t.id, b.token, { list: both.list, sigs: [both.sigs[0]] }), 200);
   await ok(await post(handoverSignRoute, t.id, t.admin.token, { sigs: [both.sigs[1]] }), 200);
   const oldChain = [...t.admin.chain];
-  return { t, b, c, oldChain, oldDid: t.admin.root.did, anchor: await anchorOf(c, t) };
+  return { t, b, c, oldChain, oldRoot: t.admin.root, oldDid: t.admin.root.did, anchor: await anchorOf(c, t) };
 }
 
 /** Colleague C's device re-verifies the whole history with chains read from the AS by DID, as the gateway does. */
@@ -263,5 +263,95 @@ describe('a past admin chain stays readable', () => {
     process.env.SUVEREN_DEVICE_KEYS = 'off';
     const off = await chainRoute.GET(req(`/api/devices/chain?did=${encodeURIComponent(x.oldDid)}`, { method: 'GET', headers: bearer(x.c.token) }));
     expect(off.status).toBe(404);
+  });
+
+  it('the retired chain is marked, a live one is not; a stranger gets 404, a member the chain', async () => {
+    const x = await handedOver();
+    const stranger = await person('Stranger');
+    const live = await fetchChain(x.oldDid, x.c.token);
+    expect(live.body.retired).toBeUndefined(); // still a live chain
+    await reidentify(x.t.admin);
+    await relogin(x.c); await relogin(stranger);
+    const member = await fetchChain(x.oldDid, x.c.token);
+    expect(member.status).toBe(200);
+    expect(member.body.retired).toBe(true);
+    expect(Object.keys(member.body).sort()).toEqual(['entries', 'head', 'retired', 'root_did']);
+    const out = await fetchChain(x.oldDid, stranger.token);
+    expect(out.status).toBe(404);
+    expect(JSON.stringify(out.body)).toContain('NO_CHAIN');
+    // a former member who left is a stranger too: the old admin's own new account is not in a team naming the old DID... but is a member
+    expect((await fetchChain(x.t.admin.root.did, x.c.token)).body.retired).toBeUndefined();
+  });
+
+  it('the same recovery code cannot start the chain again after a deletion, and the retained chain is not replaced', async () => {
+    const x = await handedOver();
+    await deleteUser(x.t.admin.actor.user.id);
+    const again = await newActor('Same person again');
+    const dev = await newDevice();
+    const g = await genesisEntry(x.oldRoot, dev);
+    const code = await (await enrolRoute.POST(req('/api/enrolment-codes', { headers: { cookie: `hap-session=${await createSession(again.user.id, 'email-link')}` } }))).json();
+    const res = await chainRoute.POST(req('/api/devices/chain', { body: { entry: g, enrolment_code: code.code } }));
+    expect(res.status).toBe(409);
+    expect(await errCode(res)).toBe('ROOT_DID_RETIRED');
+    const a = await colleagueTrust(x); // still the old chain, still verifies
+    expect(a.body.entries).toEqual(x.oldChain);
+  });
+
+  it('a reset, then deletion: the history still verifies and the old DID cannot be enrolled again', async () => {
+    const x = await handedOver();
+    await reidentify(x.t.admin, { enrolNew: false });
+    await deleteUser(x.t.admin.actor.user.id);
+    await relogin(x.c);
+    const a = await colleagueTrust(x);
+    expect(a.body.retired).toBe(true);
+    const again = await newActor('Same person again');
+    const g = await genesisEntry(x.oldRoot, await newDevice());
+    const code = await (await enrolRoute.POST(req('/api/enrolment-codes', { headers: { cookie: `hap-session=${await createSession(again.user.id, 'email-link')}` } }))).json();
+    const res = await chainRoute.POST(req('/api/devices/chain', { body: { entry: g, enrolment_code: code.code } }));
+    expect(await errCode(res)).toBe('ROOT_DID_RETIRED');
+  });
+
+  it('deleting the team removes the retained chain with the last team record naming it', async () => {
+    const x = await handedOver();
+    await deleteUser(x.t.admin.actor.user.id);
+    const count = async () => Number((await sql<{ n: string }>`select count(*)::text as n from device_chain_history where entry->>'root_did' = ${x.oldDid}`.execute(getDb())).rows[0].n);
+    expect(await count()).toBe(x.oldChain.length);
+    expect(await deleteGroup(x.t.id, x.b.actor.user.id)).toBe(true);
+    expect(await count()).toBe(0);
+    const lists = await sql`select 1 from team_member_lists where team_id = ${x.t.id}`.execute(getDb());
+    expect(lists.rows.length).toBe(0);
+    expect((await fetchChain(x.oldDid, x.c.token)).status).toBe(404);
+  });
+
+  it('a chain another team still names is kept when one team is deleted', async () => {
+    const x = await handedOver();
+    // a second team of the same old admin: version 1, the admin alone
+    const t2 = await team(x.t.admin);
+    await ok(await post(membersRoute, t2.id, x.t.admin.token, await list(t2, { version: 1, prev: null, members: [x.t.admin] })));
+    await deleteGroup(x.t.id, x.b.actor.user.id);
+    const { rows } = await sql`select 1 from device_chain_entries where user_id = ${x.t.admin.actor.user.id}`.execute(getDb());
+    expect(rows.length).toBeGreaterThan(0); // live chain untouched (nothing is retained for a live account)
+    await deleteUser(x.t.admin.actor.user.id);
+    await deleteGroup(t2.id, x.t.admin.actor.user.id);
+    const h = await sql`select 1 from device_chain_history where entry->>'root_did' = ${x.oldDid}`.execute(getDb());
+    expect(h.rows.length).toBe(0);
+  });
+
+  it('the CURRENT admin is deleted without a hand-over: the existing lists still verify; the team has no admin who can sign', async () => {
+    const { t, v1 } = await teamWithV1('Only admin');
+    const c = await person('Colleague');
+    await join(t, v1, [], c);
+    const adminDid = t.admin.root.did;
+    await deleteUser(t.admin.actor.user.id);
+    const a = await fetchChain(adminDid, c.token);
+    expect(a.status, JSON.stringify(a.body)).toBe(200);
+    expect(a.body.retired).toBe(true);
+    const trust = await verifyTeamTrust({
+      team_id: t.id, anchor: await anchorOf(c, t), anchorChain: await stateOf(c), versions: await versionsOf(t, c.token),
+      adminChains: { [adminDid]: a.state! },
+    });
+    expect(trust.admin_did).toBe(adminDid);
+    // what does NOT work any more: nobody can sign the next list (risk 1, not this PR)
+    expect((await getGroup(t.id))!.createdBy).toBe(t.admin.actor.user.id);
   });
 });

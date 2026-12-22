@@ -560,7 +560,7 @@ their devices, rooted in a root DID.
 
 | Route | Who | Body → answer |
 |---|---|---|
-| `GET /api/devices/chain?did=…[&since=…]` | any signed-in caller | `{ root_did, entries, head, pending_identity_reset? }`; none `404 NO_CHAIN`. A DID that a stored team list, hand-over or anchor names is still answered after its owner took a new identity or deleted the account: the chain as it was |
+| `GET /api/devices/chain?did=…[&since=…]` | any signed-in caller | `{ root_did, entries, head, pending_identity_reset? }`; none `404 NO_CHAIN`. A chain that its owner gave up (new identity, or the account was deleted) is answered with the same shape plus `retired: true`, only to a signed-in member (or anchor holder) of a team whose stored list, hand-over or anchor names that DID; any other caller gets `404 NO_CHAIN`. A retired chain only proves the past: a reader MUST NOT wrap content for its devices |
 | `POST /api/devices/chain` | genesis: `{ entry, enrolment_code, passkey? }`; else a device session: `{ entry, pairing_id? }` | `201 { head }`. An entry signed by the recovery code goes through recovery, never here (`403 ROOT_ENTRY_VIA_HANDOFF`). |
 | `POST /api/enrolment-codes` | email-link dashboard session, account without a chain | `201 { code, expires_at }`, a one-time code for genesis; a chain exists `409 CHAIN_EXISTS` |
 
@@ -750,3 +750,7 @@ whose links were printed in emails and pages redirect permanently (`308`) instea
 
 Also retired: `POST /api/auth/renew-key` (410), `PUT /api/groups/:id/limits` and `PUT /api/groups/:id/path-domains`
 (410, use `profile-config`).
+
+### Retained chains of past admins (device keys)
+
+What is kept: the device chain of a past team admin (or of anyone a stored team list or anchor names as admin) whose account was deleted or took a new identity, exactly as it was: public keys, device kinds and labels, timestamps and signatures. The device label is part of the signed entry, so it cannot be removed without breaking verification. Who can read it: only a signed-in member (or anchor holder) of a team whose stored list, hand-over or anchor names that DID; everyone else gets `404`. How long: while any such team record exists; deleting the last such team deletes the copy with it. The DID can never be enrolled again while the copy exists.
