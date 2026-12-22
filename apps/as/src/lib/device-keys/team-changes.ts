@@ -362,3 +362,38 @@ export async function teamOffers(teamId: string, userId: string): Promise<TeamOf
   if (adminNow === adminDid && (await signerRemoved(head, userId))) resign = { signer_key_id: head.list.key_id };
   return { ...base, remove, replace, resign };
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// who is in the team but not yet on the list
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface UnlistedMembers {
+  head: { version: number; hash: string } | null;
+  admin_did: string | null;
+  /** Active members (not the admin) whose root DID, or the DID the admin last signed for them, the head list does not name. `did` is null for an account without a device chain. */
+  members: { user_id: string; did: string | null; name: string }[];
+}
+
+/**
+ * Admin only, read only, computed from what the AS holds and never stored: the active members of an existing team that the
+ * member list does not name yet (a team made before lists, or a person added directly on a self-hosted server). The admin's
+ * gateway offers each of them the compare-and-add step (`POST members` already takes an existing member with a fresh anchor).
+ * With no list yet, every active member but the admin. The AS only points; the gateway shows, compares and signs.
+ */
+export async function teamUnlisted(teamId: string, userId: string): Promise<UnlistedMembers> {
+  const group = await teamOf(teamId);
+  if (group.createdBy !== userId) refuse(403, 'ADMIN_REQUIRED', 'only the team admin can read who is not on the member list');
+  const head = await listHead(teamId);
+  const adminNow = await rootDidOf(group.createdBy);
+  const listed = new Set((head?.list.members ?? []).map((m) => m.did));
+  const { rows } = await sql<{ user_id: string; root_did: string | null; confirmed: string | null; name: string | null }>`
+    select gm.user_id, u.root_did, gm.confirmed_root_did as confirmed, u.name
+    from group_members gm join users u on u.id = gm.user_id
+    where gm.group_id = ${teamId} and coalesce(gm.status, 'active') = 'active' and gm.user_id <> ${group.createdBy}
+    order by gm.joined_at asc, gm.user_id asc
+  `.execute(getDb());
+  const members = rows
+    .filter((r) => !((r.root_did && listed.has(r.root_did)) || (r.confirmed && listed.has(r.confirmed))))
+    .map((r) => ({ user_id: r.user_id, did: r.root_did, name: r.name ?? r.user_id }));
+  return { head: head ? { version: head.version, hash: head.hash } : null, admin_did: head ? head.list.admin_did : adminNow, members };
+}
