@@ -98,6 +98,17 @@ export async function joinCompanyTeam(userId: string, db: Executor = getDb()): P
   return getDb().transaction().execute((trx) => place(userId, trx));
 }
 
+/** An existing account without a workspace is not put back into a company team that has a signed member list. Returns the refusal text, or null (approved by the owner, 2026-12-23). */
+export async function repairRefusal(): Promise<string | null> {
+  const { deviceKeysEnabled } = await import('./device-keys/flag');
+  if (!deviceKeysEnabled()) return null;
+  const team = await getCompanyTeam();
+  if (!team) return null;
+  const { teamHasList } = await import('./device-keys/team-trust');
+  if (!(await teamHasList(team.id))) return null;
+  return "Nothing changed. People join this team only through the admin's signed list (Team page).";
+}
+
 /** Does this account belong to any group (team or Personal)? */
 export async function hasAnyWorkspace(userId: string, db: Executor = getDb()): Promise<boolean> {
   const { rows } = await sql<{ n: number }>`select count(*)::int as n from group_members where user_id = ${userId}`.execute(db);

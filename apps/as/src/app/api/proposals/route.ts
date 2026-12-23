@@ -250,7 +250,8 @@ export async function POST(request: NextRequest) {
         if (!sameSet) {
           return errorResponse(400, {
             code: 'PROPOSAL_APPROVERS_INVALID',
-            message: 'The approver list differs from the deciders the signed mandate names (above_cap_approvers). The Authority Server derives who may decide; a caller may not narrow or widen it.',
+            // approved by the owner (2026-12-23)
+            message: "The people who may approve this have changed since the mandate was given. Nothing was filed. Give the mandate again so it names the current approvers.",
             field: 'pending_approvers',
           });
         }
@@ -353,7 +354,7 @@ export async function POST(request: NextRequest) {
     if (pendingApproversToStore && pendingApproversToStore.length > 0) {
       const eligible = await eligibleApproverIds(record.groupId, pendingApproversToStore);
       if (eligible.length === 0) {
-        return errorResponse(403, { code: 'APPROVAL_IMPOSSIBLE', message: 'Every approver of this proposal awaits a team admin\'s confirmation after a new identity, so nobody can decide it yet.', field: 'pending_approvers' });
+        return errorResponse(403, { code: 'APPROVAL_IMPOSSIBLE', message: "Nobody who is still in the team can approve this. The team admin adds an approver in the team's settings.", field: 'pending_approvers' });
       }
       pendingApproversToStore = eligible;
     }

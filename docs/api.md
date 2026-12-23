@@ -519,7 +519,7 @@ group's creator (`isAdmin`). Lists are limited to the caller's active workspace.
 | `POST /api/groups/:id/requests/:userId` | admin | `{ action: "confirm" \| "decline" }` → `{ member, ended }` or `{ declined: true }` |
 | `POST /api/groups/:id/invite` | admin | `{ expiresIn? }` → a new invite code. Teams only: `400` for a personal workspace |
 | `PUT /api/groups/:id/members/:userId` | admin | `{ domains: string[] }` → `{ member }` |
-| `DELETE /api/groups/:id/members/:userId` | admin | removes the member, revokes their mandates in the group, rejects their proposals → `{ ok: true }` |
+| `DELETE /api/groups/:id/members/:userId` | admin | removes the member, revokes their mandates in the group, rejects their proposals → `{ ok: true }`; `409 LIST_REQUIRED` for a person the team's signed list names |
 | `POST /api/groups/:id/members/:userId/disable` · `/reactivate` | admin | `{ member }` |
 | `POST /api/groups/:id/leave` | member (not the last admin) | `{ member }` |
 | `POST /api/groups/:id/admin-transfer` | admin | `{ newAdminUserId }` → `{ group }` |
@@ -673,8 +673,8 @@ hap-core):
 
 | Route | Purpose |
 |---|---|
-| `POST`/`GET /api/teams/:id/anchor` | a member's or requester's signed "I trust this admin for this team" |
-| `GET /api/teams/:id/anchors/:userId` | the admin reads one person's latest anchor |
+| `POST`/`GET /api/teams/:id/anchor` | a member's or requester's signed "I trust this admin for this team"; the GET also carries `admitted_in_version` (null until the anchor admitted its person once; a person removed and added again signs a new anchor) |
+| `GET /api/teams/:id/anchors/:userId` | the admin reads one person's latest anchor (with `admitted_in_version`) |
 | `GET /api/teams/:id/trust?from=<version>` | the member lists and signed leaves, for verification |
 | `GET /api/teams/:id/offers` | what the admin's gateway may sign next (removals, replacements, re-sign) |
 | `GET /api/teams/:id/unlisted` | the admin only: active members the member list does not name yet (an existing team moving onto the list) |
@@ -689,7 +689,7 @@ Each route's header comment in `apps/as/src/app/api/teams/` gives its body, answ
 device session). Reading takes the dashboard cookie or the API key: `GET /api/admin/waitlist`, `GET /api/admin/invites`.
 Every change takes only the administrator in person (below; the API key, a key-opened or email-link session:
 `403 { error, code: 'ADMIN_SIGNIN_REQUIRED' }`; another site: `403 CROSS_SITE`; `src/lib/admin-in-person.ts`
-`adminChange`, both editions): `DELETE /api/admin/users/:userId`, `POST .../activate`, `POST .../suspend`,
+`adminChange`, both editions): `DELETE /api/admin/users/:userId` (answers `{ message, listed?: [{ id, name }] }`: the teams whose signed list still names the deleted person until their admin signs the removal), `POST .../activate`, `POST .../suspend`,
 `POST`/`DELETE .../verify`; `POST /api/admin/waitlist/:email/approve` and `/reject`, `DELETE /api/admin/waitlist/:email`;
 `POST /api/admin/invites`; `DELETE /api/admin/pending/:email`; `POST /api/admin/profiles`;
 `POST /api/admin/backfill-content-index`. Every other answer of these routes is unchanged. Two-person staff actions
