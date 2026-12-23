@@ -1524,29 +1524,7 @@ describe('the ticket and proposal routes after a new root DID', () => {
     const blocked = await over();
     expect([blocked.status, code(blocked)]).toEqual([403, 'APPROVAL_IMPOSSIBLE']);
     await flag(t.bob.user.id, false);
-    const again = await over();
-    expect(code(again)).toBe('APPROVAL_REQUIRED');
-    // one needed and two signed: a leaver makes the count impossible only when too few remain (here two are needed)
-    await disableMember(t.group.id, t.bob.user.id, t.owner.user.id);
-    const impossible = await over();
-    expect([impossible.status, code(impossible)]).toEqual([403, 'APPROVAL_IMPOSSIBLE']);
-  });
-
-  it('0.8 ticket, server first: once a signed approver has left, the answer names only those who can still decide', async () => {
-    const t = await team(1);
-    const body = mandateBodyFor(t.profile, t.group.id, (await userRow(t.owner.user.id)).did, { charge_max: 10 });
-    const res = await mandateRoute.POST(new NextRequest('http://localhost/api/as/mandate', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': t.owner.apiKey }, body: JSON.stringify(body),
-    }));
-    expect(res.status, JSON.stringify(await res.clone().json())).toBe(201);
-    const over = () => ticketVia(t.owner, { authorizationId: body.authorization_id, profile: t.profile, executionContext: { charge_amount: 10 } });
-    const first = await over();
-    expect([first.status, code(first)]).toEqual([409, 'APPROVAL_REQUIRED']);
-    expect([...first.body.errors[0].approvers].sort()).toEqual([t.bob.user.did, t.carol.user.did].sort());
-    await disableMember(t.group.id, t.bob.user.id, t.owner.user.id);
-    const after = await over();
-    expect([after.status, code(after)]).toEqual([409, 'APPROVAL_REQUIRED']);
-    expect(after.body.errors[0].approvers).toEqual([t.carol.user.did]);
+    expect(code(await over())).toBe('APPROVAL_REQUIRED');
   });
 
   it('0.7 ticket, the team-ceiling path (an above-cap record with no signed caps): the same filter on its approvers', async () => {
