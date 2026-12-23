@@ -58,6 +58,8 @@ export interface StoredChain {
   rootDid: string;
   entries: ChainEntry[];
   head: ChainHead;
+  /** True for a chain served from history (its owner took a new identity or was deleted): verifies the past, never a live device list. */
+  retired?: true;
 }
 
 type Trx = Transaction<Database>;
@@ -83,12 +85,14 @@ async function loadEntries(db: Trx | ReturnType<typeof getDb>, userId: string): 
   return { entries: rows.map((r) => r.entry), head: { seq: last.seq, hash: last.entry_hash } };
 }
 
-/** The chain of a root DID, or null. `since` returns the entries after that seq only. */
-export async function getChainByRootDid(rootDid: string, since?: number): Promise<StoredChain | null> {
+/** The chain of a root DID, or null. `since` returns the entries after that seq only. `viewerUserId`: the signed-in caller; a retired chain is served only to a member of a team that names the DID. */
+export async function getChainByRootDid(rootDid: string, since?: number, viewerUserId?: string): Promise<StoredChain | null> {
   const { rows } = await sql<{ id: string }>`select id from users where root_did = ${rootDid}`.execute(getDb());
-  if (!rows[0]) return null;
-  // A request for a new root DID whose delay ran out takes effect now; the old chain then no longer verifies.
-  if ((await applyDueResets(rows[0].id)) > 0) return null;
+  // No account holds this DID now (never had it, took a new identity, or was deleted): the chain may still be
+  // needed to verify a team's list history. Only a DID named in a stored team list or anchor is served this way.
+  if (!rows[0]) return getRetainedChain(rootDid, since, viewerUserId);
+  // A request for a new root DID whose delay ran out takes effect now; the old chain is then history.
+  if ((await applyDueResets(rows[0].id)) > 0) return getRetainedChain(rootDid, since, viewerUserId);
   const { entries, head } = await loadEntries(getDb(), rows[0].id);
   if (!head) return null;
   return {
@@ -97,6 +101,107 @@ export async function getChainByRootDid(rootDid: string, since?: number): Promis
     entries: since === undefined ? entries : entries.filter((e) => e.seq > since),
     head,
   };
+}
+
+/** The teams whose stored list (signer or old admin of a hand-over) or anchor names this DID as admin. */
+async function teamsNaming(db: Trx | ReturnType<typeof getDb>, did: string): Promise<string[]> {
+  const { rows } = await sql<{ team_id: string }>`
+    select team_id from team_member_lists where list->>'admin_did' = ${did}
+    union select team_id from team_member_lists where list->'handover'->>'admin_did' = ${did}
+    union select team_id from team_anchors where anchor->>'admin_did' = ${did}
+  `.execute(db);
+  return rows.map((r) => r.team_id);
+}
+
+/** Is this person a member of one of those teams, or the owner of an anchor in one of them? */
+async function isPartOfAny(db: Trx | ReturnType<typeof getDb>, userId: string, teamIds: string[]): Promise<boolean> {
+  if (teamIds.length === 0) return false;
+  const { rows } = await sql<{ x: number }>`
+    select 1 as x where
+      exists (select 1 from group_members where user_id = ${userId} and group_id in (${sql.join(teamIds)}))
+      or exists (select 1 from team_anchors where user_id = ${userId} and team_id in (${sql.join(teamIds)}))
+  `.execute(db);
+  return rows.length > 0;
+}
+
+/** Is a chain of this root DID kept in history (a new identity, or a deleted account that a team names)? */
+export async function isRootDidInHistory(db: Trx | ReturnType<typeof getDb>, did: string): Promise<boolean> {
+  const { rows } = await sql<{ x: number }>`select 1 as x from device_chain_history where entry->>'root_did' = ${did} limit 1`.execute(db);
+  return rows.length > 0;
+}
+
+/**
+ * The chain of a DID no account holds any more, exactly as it was when it ended (a new identity moved it to
+ * `device_chain_history`; a deleted account's chain was copied there by `retainChainOfDeletedUser`). Read-only,
+ * public keys only, marked `retired`. Served only to a signed-in member of a team whose stored list, hand-over or
+ * anchor names the DID, and only while such a team record exists (`deleteGroup` removes the copy with the last one).
+ * Everyone else, and a DID no team names, gets null (404).
+ */
+async function getRetainedChain(rootDid: string, since: number | undefined, viewerUserId: string | undefined): Promise<StoredChain | null> {
+  const db = getDb();
+  if (!viewerUserId) return null;
+  const teams = await teamsNaming(db, rootDid);
+  if (!(await isPartOfAny(db, viewerUserId, teams))) return null;
+  const { rows: ids } = await sql<{ reset_id: string; user_id: string }>`
+    select reset_id, user_id from device_chain_history
+    where entry->>'root_did' = ${rootDid} order by stored_at desc, reset_id limit 1
+  `.execute(db);
+  if (!ids[0]) return null;
+  const { rows } = await sql<{ seq: number; entry_hash: string; entry: ChainEntry }>`
+    select seq, entry_hash, entry from device_chain_history where reset_id = ${ids[0].reset_id} order by seq
+  `.execute(db);
+  if (rows.length === 0) return null;
+  const last = rows[rows.length - 1];
+  const entries = rows.map((r) => r.entry);
+  return {
+    userId: ids[0].user_id,
+    rootDid,
+    entries: since === undefined ? entries : entries.filter((e) => e.seq > since),
+    head: { seq: last.seq, hash: last.entry_hash },
+    retired: true,
+  };
+}
+
+/**
+ * Called by `deleteUser` inside the transaction that deletes the account: when a team names the chain's DID, copy the
+ * chain to `device_chain_history` (reset_id `deleted:<userId>`), so it stays readable by DID. Idempotent.
+ * The caller has applied a due new identity first (`applyDueResets`).
+ */
+export async function retainChainOfDeletedUser(trx: Trx, userId: string): Promise<boolean> {
+  const { rows } = await sql<{ root_did: string | null }>`select root_did from users where id = ${userId} for update`.execute(trx);
+  const did = rows[0]?.root_did;
+  if (!did) return false;
+  if ((await teamsNaming(trx, did)).length === 0) return false;
+  await sql`
+    insert into device_chain_history (reset_id, user_id, seq, entry_hash, entry, stored_at)
+    select ${'deleted:' + userId}, user_id, seq, entry_hash, entry, stored_at from device_chain_entries where user_id = ${userId}
+    on conflict do nothing
+  `.execute(trx);
+  return true;
+}
+
+/**
+ * After a team's records are deleted: remove the retained chains of the DIDs it named that no other team names.
+ * Returns the number of DIDs purged.
+ */
+export async function purgeRetainedChains(trx: Trx, dids: string[]): Promise<number> {
+  let n = 0;
+  for (const did of dids) {
+    if ((await teamsNaming(trx, did)).length > 0) continue;
+    await sql`delete from device_chain_history where entry->>'root_did' = ${did}`.execute(trx);
+    n += 1;
+  }
+  return n;
+}
+
+/** The admin DIDs a team's stored lists and anchors name (before the team's records are deleted). */
+export async function didsNamedByTeam(trx: Trx, teamId: string): Promise<string[]> {
+  const { rows } = await sql<{ did: string }>`
+    select list->>'admin_did' as did from team_member_lists where team_id = ${teamId}
+    union select list->'handover'->>'admin_did' from team_member_lists where team_id = ${teamId}
+    union select anchor->>'admin_did' from team_anchors where team_id = ${teamId}
+  `.execute(trx);
+  return rows.map((r) => r.did).filter((d): d is string => typeof d === 'string');
 }
 
 /** The verified chain state of an account, for sign-in. Null when the account has no chain. */
@@ -253,6 +358,9 @@ export async function appendGenesis(rawEntry: unknown, enrolmentCode: unknown, r
     // name the old identity again, with the mandates, tickets and approver entries that still carry it.
     const { rows: retired } = await sql<{ n: string }>`select count(*)::text as n from identity_resets where state = 'applied' and old_root_did = ${entry.root_did}`.execute(trx);
     if (Number(retired[0].n) > 0) refuse(409, 'ROOT_DID_RETIRED', 'this root DID was given up by a new root DID and cannot be used again');
+
+    // A DID whose chain is kept as history (a team's list history still needs it as it was) can never be enrolled again.
+    if (await isRootDidInHistory(trx, entry.root_did)) refuse(409, 'ROOT_DID_RETIRED', 'a chain of this root DID is kept as history and cannot be started again');
 
     // The mirror of ROOT_KEY_TAKEN for a rotate-root: a new identity cannot start on a key that is another account's rotated root.
     const genesisPub = rootPubOfDid(entry.root_did);

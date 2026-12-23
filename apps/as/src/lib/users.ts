@@ -350,23 +350,33 @@ export async function deleteUser(userId: string): Promise<boolean> {
   const { deletePubkey } = await import('./pubkey-store');
   await deletePubkey(userId);
 
-  // Device keys: a deleted account keeps no sealed mandate body, grant or receipt.
-  await sql`delete from mandate_bodies where user_id = ${userId}`.execute(getDb());
-  await sql`delete from mandate_receipts where user_id = ${userId}`.execute(getDb());
-  await sql`delete from mandate_grants where user_id = ${userId}`.execute(getDb());
-  await sql`delete from mandate_issuances where user_id = ${userId}`.execute(getDb());
-  // An open request for a new root DID dies with the account (no foreign key holds it).
-  await sql`delete from identity_resets where user_id = ${userId}`.execute(getDb());
-  // Passkeys (the phone's and the dashboard's) and dashboard passkeys waiting for a device's approval.
-  await sql`delete from passkeys where user_id = ${userId}`.execute(getDb());
-  await sql`delete from passkey_registrations where user_id = ${userId}`.execute(getDb());
-  // Notifications: subscriptions and the counters of the limits.
-  await sql`delete from push_subscriptions where user_id = ${userId}`.execute(getDb());
-  await sql`delete from push_sends where user_id = ${userId}`.execute(getDb());
-  await sql`delete from push_held where user_id = ${userId}`.execute(getDb());
-  // A computer's change request waiting for this account's phones dies with the account.
-  await sql`delete from change_confirmations where user_id = ${userId}`.execute(getDb());
-  await sql`delete from users where id = ${userId}`.execute(getDb());
+  // A due new identity takes effect first: its old chain is then already history.
+  const { applyDueResets } = await import('./device-keys/identity-reset');
+  await applyDueResets(userId);
+
+  // One transaction: the chain copy that team history needs (a past admin's chain stays readable by DID) and the delete.
+  const { withTransaction } = await import('./db');
+  const { retainChainOfDeletedUser } = await import('./device-keys/chain-store');
+  await withTransaction(async (trx) => {
+    await retainChainOfDeletedUser(trx, userId);
+    // Device keys: a deleted account keeps no sealed mandate body, grant or receipt.
+    await sql`delete from mandate_bodies where user_id = ${userId}`.execute(trx);
+    await sql`delete from mandate_receipts where user_id = ${userId}`.execute(trx);
+    await sql`delete from mandate_grants where user_id = ${userId}`.execute(trx);
+    await sql`delete from mandate_issuances where user_id = ${userId}`.execute(trx);
+    // An open request for a new root DID dies with the account (no foreign key holds it).
+    await sql`delete from identity_resets where user_id = ${userId}`.execute(trx);
+    // Passkeys (the phone's and the dashboard's) and dashboard passkeys waiting for a device's approval.
+    await sql`delete from passkeys where user_id = ${userId}`.execute(trx);
+    await sql`delete from passkey_registrations where user_id = ${userId}`.execute(trx);
+    // Notifications: subscriptions and the counters of the limits.
+    await sql`delete from push_subscriptions where user_id = ${userId}`.execute(trx);
+    await sql`delete from push_sends where user_id = ${userId}`.execute(trx);
+    await sql`delete from push_held where user_id = ${userId}`.execute(trx);
+    // A computer's change request waiting for this account's phones dies with the account.
+    await sql`delete from change_confirmations where user_id = ${userId}`.execute(trx);
+    await sql`delete from users where id = ${userId}`.execute(trx);
+  });
   await revokeGatewaySessions(userId);
   return true;
 }

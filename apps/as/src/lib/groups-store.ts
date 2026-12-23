@@ -463,6 +463,14 @@ export async function deleteGroup(groupId: string, revokedBy: string): Promise<b
       from authorizations a where a.group_id = ${groupId}
       on conflict (authorization_id) do nothing
     `.execute(trx);
+    // The team's signed lists, anchors and leaves go with it, and so do the retained chains of past admins that no
+    // other team names (device keys: a chain is kept only while a team record needs it).
+    const { didsNamedByTeam, purgeRetainedChains } = await import('./device-keys/chain-store');
+    const named = await didsNamedByTeam(trx, groupId);
+    await sql`delete from team_member_lists where team_id = ${groupId}`.execute(trx);
+    await sql`delete from team_anchors where team_id = ${groupId}`.execute(trx);
+    await sql`delete from team_leaves where team_id = ${groupId}`.execute(trx);
+    await purgeRetainedChains(trx, named);
     await sql`delete from group_members where group_id = ${groupId}`.execute(trx);
     await sql`delete from groups where id = ${groupId}`.execute(trx);
   });
