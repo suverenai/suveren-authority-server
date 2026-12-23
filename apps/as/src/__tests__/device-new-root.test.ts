@@ -8,6 +8,7 @@
  * `suveren-identity-cancel`, verified by the real verifier. The request route itself stays closed
  * in production (GATEWAY_RESET_ALARM_EXISTS is false); these tests open it with a test seam.
  */
+import { computeProposalContentHash } from '@humanagencyp/hap-core';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import type { BoundDef } from './store-contract/harness';
 import { NextRequest } from 'next/server';
@@ -1525,6 +1526,54 @@ describe('the ticket and proposal routes after a new root DID', () => {
     expect([blocked.status, code(blocked)]).toEqual([403, 'APPROVAL_IMPOSSIBLE']);
     await flag(t.bob.user.id, false);
     expect(code(await over())).toBe('APPROVAL_REQUIRED');
+  });
+
+  /** Files a v0.8 above-cap proposal of the team's owner under the mandate, naming the signed approvers' DIDs as readers (as a gateway does). */
+  async function fileAboveCap(t: Awaited<ReturnType<typeof team>>, authorizationId: string) {
+    const dids = [t.bob.user.did, t.carol.user.did];
+    const owner = (await userRow(t.owner.user.id)).did;
+    const hash = computeProposalContentHash({ amount: 1 });
+    const wrap = () => ({ ct: Buffer.alloc(48, 1).toString('base64url'), enc: Buffer.alloc(32, 2).toString('base64url') });
+    const res = await proposalsRoute.POST(new NextRequest('http://localhost/api/proposals', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': t.owner.apiKey },
+      body: JSON.stringify({
+        authorization_id: authorizationId, profile_id: t.profile.id, tool: 'pay__charge', action: 'pay__charge', actionType: 'charge',
+        execution_context: { charge_amount: 10 }, pending_domains: [], pending_approvers: dids, proposalContentHash: hash,
+        content: { v: 1, alg: 'HPKE-X25519-HKDF-SHA256-AES256GCM', ciphertext: Buffer.alloc(40, 3).toString('base64url'), hash,
+          keys: {}, encrypted_keys: Object.fromEntries([owner, ...dids].map((d) => [d, wrap()])), readers: [owner, ...dids], unreadable: [] },
+      }),
+    }));
+    return { status: res.status, body: await res.json() as { proposal?: { pendingApprovers?: string[] }; errors?: Array<{ code?: string; message?: string }> } };
+  }
+  async function v08Mandate(t: Awaited<ReturnType<typeof team>>) {
+    const body = mandateBodyFor(t.profile, t.group.id, (await userRow(t.owner.user.id)).did, { charge_max: 10 });
+    const res = await mandateRoute.POST(new NextRequest('http://localhost/api/as/mandate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': t.owner.apiKey }, body: JSON.stringify(body),
+    }));
+    expect(res.status, JSON.stringify(await res.clone().json())).toBe(201);
+    return body.authorization_id as string;
+  }
+
+  it('0.8 filing, "Cora can still approve": one signed approval and one approver left: filed to the one who remains; the one who left never counts', async () => {
+    const t = await team(1);
+    const authz = await v08Mandate(t);
+    await disableMember(t.group.id, t.bob.user.id, t.owner.user.id);
+    const r = await fileAboveCap(t, authz);
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body.proposal?.pendingApprovers).toEqual([t.carol.user.id]);
+  });
+
+  it('0.8 filing: fewer approvers remain than the mandate signs (two needed, one left): refused "Give the mandate again", nothing filed', async () => {
+    const t = await team(2);
+    const authz = await v08Mandate(t);
+    expect((await fileAboveCap(t, authz)).status).toBe(201);   // everybody there: filed
+    await disableMember(t.group.id, t.bob.user.id, t.owner.user.id);
+    const before = (await sql<{ n: string }>`select count(*)::text as n from proposals`.execute(getDb())).rows[0].n;
+    const r = await fileAboveCap(t, authz);
+    expect(r.status, JSON.stringify(r.body)).toBe(400);
+    expect(r.body.errors?.[0]?.code).toBe('PROPOSAL_APPROVERS_INVALID');
+    expect(r.body.errors?.[0]?.message).toContain('Give the mandate again');
+    expect((await sql<{ n: string }>`select count(*)::text as n from proposals`.execute(getDb())).rows[0].n).toBe(before);
   });
 
   it('0.7 ticket, the team-ceiling path (an above-cap record with no signed caps): the same filter on its approvers', async () => {
