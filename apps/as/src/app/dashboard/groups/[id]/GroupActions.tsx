@@ -9,11 +9,8 @@ import { useRouter } from 'next/navigation';
  */
 export const LIST_REQUIRED_TEXT = 'Open the Team page in your Suveren Gateway to remove this person. The removal needs your own confirmation there.';
 
-/**
- * DRAFT (the owner chooses; options in the pull request): a removed person in a team with a signed list is not reactivated here. Reactivating
- * would undo a signed removal without a signature. They ask to join again (the invite code) and the admin adds them with a new signed list.
- */
-export const REJOIN_ONLY_BY_LIST_TEXT = 'This person was removed. To add them again they ask to join with the invite code, and the team admin adds them on their Suveren Gateway (Team page).';
+/** A removed person in a team with a signed list is not reactivated here: reactivating would undo a signed removal without a signature (approved by the owner, 2026-12-23). */
+export const REJOIN_ONLY_BY_LIST_TEXT = "Removed people come back only through the admin's signed list: they ask to join with the invite code, and the admin adds them on the Team page of their Suveren Gateway.";
 
 export function GroupActions({
   groupId,

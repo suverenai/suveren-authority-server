@@ -250,8 +250,8 @@ export async function POST(request: NextRequest) {
         if (!sameSet) {
           return errorResponse(400, {
             code: 'PROPOSAL_APPROVERS_INVALID',
-            // DRAFT (options in the pull request): who may approve is the mandate's signed list; when the team's approvers changed since (someone left), the owner gives the mandate again.
-            message: "The approvers this mandate names are no longer the team's approvers (someone left the team or was added). Nothing was filed. The mandate's owner gives it again, naming the people who are in the team now.",
+            // approved by the owner (2026-12-23)
+            message: "The people who may approve this have changed since the mandate was given. Nothing was filed. Give the mandate again so it names the current approvers.",
             field: 'pending_approvers',
           });
         }
@@ -354,7 +354,7 @@ export async function POST(request: NextRequest) {
     if (pendingApproversToStore && pendingApproversToStore.length > 0) {
       const eligible = await eligibleApproverIds(record.groupId, pendingApproversToStore);
       if (eligible.length === 0) {
-        return errorResponse(403, { code: 'APPROVAL_IMPOSSIBLE', message: "Nobody can decide this proposal now: every approver has left the team or waits for the team admin to confirm them after a new identity. The team admin names another approver in the team's settings.", field: 'pending_approvers' });
+        return errorResponse(403, { code: 'APPROVAL_IMPOSSIBLE', message: "Nobody who is still in the team can approve this. The team admin adds an approver in the team's settings.", field: 'pending_approvers' });
       }
       pendingApproversToStore = eligible;
     }

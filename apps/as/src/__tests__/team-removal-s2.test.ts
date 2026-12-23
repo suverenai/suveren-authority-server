@@ -83,6 +83,6 @@ describe('a team with a signed list: only active members can be approvers', () =
     const { group } = await createGroup('Company', 'alice');
     expect(await repairRefusal(), 'no list yet').toBeNull();
     await storeListRow(group.id);
-    expect(await repairRefusal()).toMatch(/signed member list/);
+    expect(await repairRefusal()).toMatch(/only through the admin's signed list/);
   });
 });

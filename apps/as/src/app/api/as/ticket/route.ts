@@ -304,11 +304,7 @@ async function refuseIfApprovalImpossible(
     error: {
       code: 'APPROVAL_IMPOSSIBLE',
       field: fieldName,
-      message:
-        `This action needs ${approvalsNeeded} approval(s) from someone other than whoever requested it, ` +
-        `but only ${eligible.length} other eligible approver(s) are configured for this profile. ` +
-        // DRAFT wording (options in the pull request): a person who left the team no longer counts as an approver.
-        `Refusing as a hard limit. Someone who left the team no longer counts. The team admin names another approver in the team's settings, or lowers the number of approvals.`,
+      message: "Nobody who is still in the team can approve this. The team admin adds an approver in the team's settings.", // approved by the owner (2026-12-23)
       cap: approvalsNeeded,
       requested: eligible.length,
     },
