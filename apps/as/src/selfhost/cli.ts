@@ -145,7 +145,7 @@ async function cmdCreateUser(args: string[], io: CliIo, admin: boolean): Promise
   const team = isOneCompany ? await import('../lib/company-team') : null;
   const r = await createAdmin(name, email, {
     getUserByEmail, registerUser, generateApiKey,
-    ...(team ? { placeAccount: (id: string) => team.joinCompanyTeam(id), hasAnyWorkspace: (id: string) => team.hasAnyWorkspace(id) } : {}),
+    ...(team ? { placeAccount: (id: string) => team.joinCompanyTeam(id), hasAnyWorkspace: (id: string) => team.hasAnyWorkspace(id), repairRefusal: () => team.repairRefusal() } : {}),
   }, { admin });
   if (!r.ok) {
     io.err(r.message);

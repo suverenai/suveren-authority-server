@@ -8,6 +8,9 @@ import { useRouter } from 'next/navigation';
  * (`POST /api/groups/:id/leave`) already exists and is unchanged by this
  * work — this adds the UI trigger and the "back to Personal" wording.
  */
+/** This team has a signed member list, so a leave is signed on the person's own gateway (approved by the owner, 2026-12-23). */
+export const LEAVE_LIST_REQUIRED_TEXT = 'Leave from your own Suveren Gateway (Team page). Nothing was changed here.';
+
 export function LeaveGroupForm({ groupId, groupName }: { groupId: string; groupName: string }) {
   const [confirming, setConfirming] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -22,7 +25,7 @@ export function LeaveGroupForm({ groupId, groupName }: { groupId: string; groupN
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        setError(data.error || 'Failed to leave the team.');
+        setError(data.code === 'LIST_REQUIRED' ? LEAVE_LIST_REQUIRED_TEXT : data.error || 'Failed to leave the team.');
         return;
       }
 

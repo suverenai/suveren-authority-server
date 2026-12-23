@@ -114,7 +114,7 @@ export async function POST(
     if (!meta) {
       return NextResponse.json({ error: 'Parent attestation metadata not found' }, { status: 404 });
     }
-    if (v08 && (await deciderLeftGroup(meta.groupId, auth.userId))) {
+    if (await deciderLeftGroup(meta.groupId, auth.userId)) {
       return errorResponse(403, { code: 'DECIDER_INVALID', message: 'You are no longer an active member of this group, so you can no longer decide on its proposals.' });
     }
     // After a new root DID a team member decides nothing until the team admin confirms them again.

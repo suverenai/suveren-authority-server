@@ -6,6 +6,8 @@ import { getUserById, deleteUser } from '@/lib/users';
 import { removeWaitlistEntry } from '@/lib/registration-store';
 import { takeOutOfServiceUnlessLastAdmin } from '@/lib/server-admins';
 import { ADMIN_UI } from '@/lib/member-texts';
+import { deviceKeysEnabled } from '@/lib/device-keys/flag';
+import { teamsListingUser } from '@/lib/device-keys/team-trust';
 
 export async function DELETE(
   request: NextRequest,
@@ -37,8 +39,11 @@ export async function DELETE(
     return NextResponse.json({ error: ADMIN_UI.lastAdmin, code: 'LAST_ADMIN' }, { status: 409 });
   }
 
+  // A team's signed member list keeps naming the person until its admin signs the removal on their gateway: say which teams.
+  const listed = deviceKeysEnabled() ? await teamsListingUser(params.userId) : [];
+
   await deleteUser(params.userId);
   await removeWaitlistEntry(user.email);
 
-  return NextResponse.json({ message: 'User deleted' });
+  return NextResponse.json({ message: 'User deleted', ...(listed.length > 0 ? { listed } : {}) });
 }

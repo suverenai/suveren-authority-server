@@ -47,7 +47,7 @@ import {
   type ProfileBoundsField,
   type TicketPayload,
 } from '@humanagencyp/hap-core';
-import { mandateVersionExercised, GRANT_AGAIN_MESSAGE, isV08 } from '@/lib/hap-version';
+import { mandateVersionExercised, GRANT_AGAIN_MESSAGE, isV08, deciderLeftGroup } from '@/lib/hap-version';
 import { selectBound, boundActionTypeScope } from '@/lib/bound-selection';
 import { checkBound, type BoundFailure } from '@/lib/bound-check';
 import { computeToolArgsContentHash } from '@/lib/proposal-content';
@@ -304,10 +304,7 @@ async function refuseIfApprovalImpossible(
     error: {
       code: 'APPROVAL_IMPOSSIBLE',
       field: fieldName,
-      message:
-        `This action needs ${approvalsNeeded} approval(s) from someone other than whoever requested it, ` +
-        `but only ${eligible.length} other eligible approver(s) are configured for this profile. ` +
-        `Refusing as a hard limit — ask a team admin to add another approver, or lower approvals.`,
+      message: "Nobody who is still in the team can approve this. The team admin adds an approver in the team's settings.", // approved by the owner (2026-12-23)
       cap: approvalsNeeded,
       requested: eligible.length,
     },
@@ -1155,10 +1152,25 @@ export async function POST(request: NextRequest) {
         // The account that filed the proposal never counts as one of its approvers in a team (the filer may be a
         // teammate, not the mandate owner). Outside a team the owner is the filer and may approve their own.
         const filer = (await getGroup(groupId))?.isPersonal === false ? await getProposalSubmitter(reviewProposal.id) : null;
-        const distinctApprovers = Object.keys(reviewProposal.approvedBy ?? {}).filter(
-          (uid) => (!governed || uid !== record.createdBy) && uid !== filer,
-        );
+        // A decision of someone who has left the team, or was removed from it, since they gave it no longer counts.
+        const distinctApprovers: string[] = [];
+        const departed: string[] = [];
+        for (const uid of Object.keys(reviewProposal.approvedBy ?? {})) {
+          if ((governed && uid === record.createdBy) || uid === filer) continue;
+          if (await deciderLeftGroup(groupId, uid)) { departed.push(uid); continue; }
+          distinctApprovers.push(uid);
+        }
         aboveCapAlreadyCleared = distinctApprovers.length >= approvalsNeeded;
+        // The count fell short only because someone who approved has left the team since: the action is closed (fail closed) with the
+        // reason, so the AI asks again and the people who are still in the team decide the new request. It is NOT reopened for a
+        // later approver: the owner's gateway runs a proposal id only with the decisions it first saw (a changed set is refused there),
+        // so a reopened proposal could collect approvals that never run.
+        if (!aboveCapAlreadyCleared && departed.length > 0 && reviewProposal.status === 'committed') {
+          // approved by the owner (2026-12-23): the fact only; the one next step is the gateway's to give.
+          const message = 'An approval on this action came from someone who is no longer in the team, so it no longer counts. Nothing ran.';
+          await refuseProposalAtomic(reviewProposal.id, { code: 'APPROVAL_REQUIRED', message, field: 'approvers' });
+          return errorResponse(409, { code: 'APPROVAL_REQUIRED', message, field: 'approvers' });
+        }
       }
     }
 
