@@ -519,7 +519,7 @@ group's creator (`isAdmin`). Lists are limited to the caller's active workspace.
 | `POST /api/groups/:id/requests/:userId` | admin | `{ action: "confirm" \| "decline" }` → `{ member, ended }` or `{ declined: true }` |
 | `POST /api/groups/:id/invite` | admin | `{ expiresIn? }` → a new invite code. Teams only: `400` for a personal workspace |
 | `PUT /api/groups/:id/members/:userId` | admin | `{ domains: string[] }` → `{ member }` |
-| `DELETE /api/groups/:id/members/:userId` | admin | removes the member, revokes their mandates in the group, rejects their proposals → `{ ok: true }` |
+| `DELETE /api/groups/:id/members/:userId` | admin | removes the member, revokes their mandates in the group, rejects their proposals → `{ ok: true }`; `409 LIST_REQUIRED` for a person the team's signed list names |
 | `POST /api/groups/:id/members/:userId/disable` · `/reactivate` | admin | `{ member }` |
 | `POST /api/groups/:id/leave` | member (not the last admin) | `{ member }` |
 | `POST /api/groups/:id/admin-transfer` | admin | `{ newAdminUserId }` → `{ group }` |
@@ -560,7 +560,7 @@ their devices, rooted in a root DID.
 
 | Route | Who | Body → answer |
 |---|---|---|
-| `GET /api/devices/chain?did=…[&since=…]` | any signed-in caller | `{ root_did, entries, head, pending_identity_reset? }`; none `404 NO_CHAIN` |
+| `GET /api/devices/chain?did=…[&since=…]` | any signed-in caller | `{ root_did, entries, head, pending_identity_reset? }`; none `404 NO_CHAIN`. A chain that its owner gave up (new identity, or the account was deleted) is answered with the same shape plus `retired: true`, only to a signed-in member (or anchor holder) of a team whose stored list, hand-over or anchor names that DID; any other caller gets `404 NO_CHAIN`. A retired chain only proves the past: a reader MUST NOT wrap content for its devices |
 | `POST /api/devices/chain` | genesis: `{ entry, enrolment_code, passkey? }`; else a device session: `{ entry, pairing_id? }` | `201 { head }`. An entry signed by the recovery code goes through recovery, never here (`403 ROOT_ENTRY_VIA_HANDOFF`). |
 | `POST /api/enrolment-codes` | email-link dashboard session, account without a chain | `201 { code, expires_at }`, a one-time code for genesis; a chain exists `409 CHAIN_EXISTS` |
 
@@ -673,10 +673,11 @@ hap-core):
 
 | Route | Purpose |
 |---|---|
-| `POST`/`GET /api/teams/:id/anchor` | a member's or requester's signed "I trust this admin for this team" |
-| `GET /api/teams/:id/anchors/:userId` | the admin reads one person's latest anchor |
+| `POST`/`GET /api/teams/:id/anchor` | a member's or requester's signed "I trust this admin for this team"; the GET also carries `admitted_in_version` (null until the anchor admitted its person once; a person removed and added again signs a new anchor) |
+| `GET /api/teams/:id/anchors/:userId` | the admin reads one person's latest anchor (with `admitted_in_version`) |
 | `GET /api/teams/:id/trust?from=<version>` | the member lists and signed leaves, for verification |
 | `GET /api/teams/:id/offers` | what the admin's gateway may sign next (removals, replacements, re-sign) |
+| `GET /api/teams/:id/unlisted` | the admin only: active members the member list does not name yet (an existing team moving onto the list) |
 | `POST /api/teams/:id/members` | the admin adds people: list version head + 1 |
 | `POST /api/teams/:id/members/remove` · `/replace` · `/resign` | the admin removes people, replaces a member's old DID, or signs the same list again |
 | `POST /api/teams/:id/leave` | a member's signed exit |
@@ -688,7 +689,7 @@ Each route's header comment in `apps/as/src/app/api/teams/` gives its body, answ
 device session). Reading takes the dashboard cookie or the API key: `GET /api/admin/waitlist`, `GET /api/admin/invites`.
 Every change takes only the administrator in person (below; the API key, a key-opened or email-link session:
 `403 { error, code: 'ADMIN_SIGNIN_REQUIRED' }`; another site: `403 CROSS_SITE`; `src/lib/admin-in-person.ts`
-`adminChange`, both editions): `DELETE /api/admin/users/:userId`, `POST .../activate`, `POST .../suspend`,
+`adminChange`, both editions): `DELETE /api/admin/users/:userId` (answers `{ message, listed?: [{ id, name }] }`: the teams whose signed list still names the deleted person until their admin signs the removal), `POST .../activate`, `POST .../suspend`,
 `POST`/`DELETE .../verify`; `POST /api/admin/waitlist/:email/approve` and `/reject`, `DELETE /api/admin/waitlist/:email`;
 `POST /api/admin/invites`; `DELETE /api/admin/pending/:email`; `POST /api/admin/profiles`;
 `POST /api/admin/backfill-content-index`. Every other answer of these routes is unchanged. Two-person staff actions
@@ -750,3 +751,7 @@ whose links were printed in emails and pages redirect permanently (`308`) instea
 
 Also retired: `POST /api/auth/renew-key` (410), `PUT /api/groups/:id/limits` and `PUT /api/groups/:id/path-domains`
 (410, use `profile-config`).
+
+### Retained chains of past admins (device keys)
+
+What is kept: the device chain of a past team admin (or of anyone a stored team list or anchor names as admin) whose account was deleted or took a new identity, exactly as it was: public keys, device kinds and labels, timestamps and signatures. The device label is part of the signed entry, so it cannot be removed without breaking verification. Who can read it: only a signed-in member (or anchor holder) of a team whose stored list, hand-over or anchor names that DID; everyone else gets `404`. How long: while any such team record exists; deleting the last such team deletes the copy with it. The DID can never be enrolled again while the copy exists.

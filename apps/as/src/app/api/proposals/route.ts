@@ -18,7 +18,7 @@ import { computeToolArgsContentHash, validateProposalContent, validateNormativeP
 import { errorResponse, type StructuredError } from '@/lib/error-envelope';
 import { isV08, latestMandatePayloadFor } from '@/lib/hap-version';
 import { getUsersByIds, getUserByDid } from '@/lib/users';
-import { eligibleApproverIds, awaitingReconfirmation, RECONFIRMATION_MESSAGE } from '@/lib/device-keys/approver-confirmation';
+import { eligibleApproverIds, awaitingReconfirmation, reconfirmationMessage } from '@/lib/device-keys/approver-confirmation';
 import { withDeviceDecisions } from '@/lib/device-keys/decisions';
 import { guardMandateGrant } from '@/lib/device-keys/mandate-grants';
 import { DeviceRouteError } from '@/lib/device-keys/errors';
@@ -250,7 +250,8 @@ export async function POST(request: NextRequest) {
         if (!sameSet) {
           return errorResponse(400, {
             code: 'PROPOSAL_APPROVERS_INVALID',
-            message: 'The approver list differs from the deciders the signed mandate names (above_cap_approvers). The Authority Server derives who may decide; a caller may not narrow or widen it.',
+            // approved by the owner (2026-12-23)
+            message: "The people who may approve this have changed since the mandate was given. Nothing was filed. Give the mandate again so it names the current approvers.",
             field: 'pending_approvers',
           });
         }
@@ -353,7 +354,26 @@ export async function POST(request: NextRequest) {
     if (pendingApproversToStore && pendingApproversToStore.length > 0) {
       const eligible = await eligibleApproverIds(record.groupId, pendingApproversToStore);
       if (eligible.length === 0) {
-        return errorResponse(403, { code: 'APPROVAL_IMPOSSIBLE', message: 'Every approver of this proposal awaits a team admin\'s confirmation after a new identity, so nobody can decide it yet.', field: 'pending_approvers' });
+        return errorResponse(403, { code: 'APPROVAL_IMPOSSIBLE', message: "Nobody who is still in the team can approve this. The team admin adds an approver in the team's settings.", field: 'pending_approvers' }); // approved 2026-12-23
+      }
+      // v0.8 (owner's decision 2026-12-23, "Cora can still approve"): someone who left, was removed or is disabled never counts as a
+      // decider, but the request still goes to the people who remain while enough of them remain for the count the mandate signs
+      // (never the mandate's owner or the filer). With fewer, nobody could clear it as the mandate was given: the mandate has to be
+      // given again. (Nobody at all left is the refusal above.)
+      if (mandate && proposalGroup && !proposalGroup.isPersonal) {
+        // the count the mandate signs (v0.8), or the team's setting for a 0.7 mandate (which signs none)
+        const teamApprovals = (await resolveProfileConfig(record.groupId, record.profileId)).config?.approvals;
+        const needed = v08
+          ? (typeof mandate.above_cap_approvals === 'number' && mandate.above_cap_approvals >= 1 ? mandate.above_cap_approvals : 1)
+          : (teamApprovals ?? 1);
+        const counting = eligible.filter((id) => id !== record.createdBy && id !== auth.userId);
+        if (counting.length < needed) {
+          return errorResponse(400, {
+            code: 'PROPOSAL_APPROVERS_INVALID',
+            message: "The people who may approve this have changed since the mandate was given. Nothing was filed. Give the mandate again so it names the current approvers.", // approved 2026-12-23
+            field: 'pending_approvers',
+          });
+        }
       }
       pendingApproversToStore = eligible;
     }
@@ -439,7 +459,7 @@ export async function GET(request: NextRequest) {
     // former team member no longer sees that team's approver entries.
     if (approver === 'me') {
       if (await awaitingReconfirmation(activeWorkspace.group.id, auth.userId)) {
-        return errorResponse(403, { code: 'APPROVER_RECONFIRMATION_REQUIRED', message: RECONFIRMATION_MESSAGE });
+        return errorResponse(403, { code: 'APPROVER_RECONFIRMATION_REQUIRED', message: await reconfirmationMessage(activeWorkspace.group.id, auth.userId) });
       }
       const proposals = await getProposalsForApprover(auth.userId, activeWorkspace.group.id);
       return NextResponse.json({ proposals: await withDeviceDecisions(auth, await withMandateEnded(proposals)) });

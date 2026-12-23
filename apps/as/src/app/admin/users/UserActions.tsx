@@ -67,6 +67,10 @@ export function SuspendButton({ userId, currentStatus }: { userId: string; curre
   );
 }
 
+/** The account is gone, but the team's signed member list still names the person until the team's admin signs the removal (approved by the owner, 2026-12-23). */
+export const DELETED_BUT_LISTED_TEXT = (_teams: string[]): string =>
+  "Done. One more step: the team's admin removes this person from the signed list on their Suveren Gateway (Team page).";
+
 export function DeleteUserButton({ userId, email }: { userId: string; email: string }) {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
@@ -76,9 +80,11 @@ export function DeleteUserButton({ userId, email }: { userId: string; email: str
     setLoading(true);
     try {
       const res = await fetch(`/api/admin/users/${userId}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({})) as { error?: string; listed?: { id: string; name: string }[] };
       if (!res.ok) {
-        const data = await res.json();
         alert(data.error || 'Failed');
+      } else if (data.listed && data.listed.length > 0) {
+        alert(DELETED_BUT_LISTED_TEXT(data.listed.map((t) => t.name)));
       }
       router.refresh();
     } catch {
