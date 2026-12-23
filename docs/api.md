@@ -677,6 +677,7 @@ hap-core):
 | `GET /api/teams/:id/anchors/:userId` | the admin reads one person's latest anchor |
 | `GET /api/teams/:id/trust?from=<version>` | the member lists and signed leaves, for verification |
 | `GET /api/teams/:id/offers` | what the admin's gateway may sign next (removals, replacements, re-sign) |
+| `GET /api/teams/:id/unlisted` | the admin only: active members the member list does not name yet (an existing team moving onto the list) |
 | `POST /api/teams/:id/members` | the admin adds people: list version head + 1 |
 | `POST /api/teams/:id/members/remove` · `/replace` · `/resign` | the admin removes people, replaces a member's old DID, or signs the same list again |
 | `POST /api/teams/:id/leave` | a member's signed exit |
