@@ -1524,8 +1524,18 @@ describe('the ticket and proposal routes after a new root DID', () => {
     await flag(t.bob.user.id, true);
     const blocked = await over();
     expect([blocked.status, code(blocked)]).toEqual([403, 'APPROVAL_IMPOSSIBLE']);
+    // Carol remains but the mandate signs two approvals: the mandate has to be given again (not "nobody is left")
+    const msg = (r: { body: any }) => String(r.body?.errors?.[0]?.message ?? '');
+    expect(msg(blocked)).toContain('Give the mandate again so it names the current approvers');
+    expect(msg(blocked)).not.toContain('Nobody who is still in the team');
     await flag(t.bob.user.id, false);
     expect(code(await over())).toBe('APPROVAL_REQUIRED');
+    // none remain: the other sentence
+    await disableMember(t.group.id, t.bob.user.id, t.owner.user.id);
+    await disableMember(t.group.id, t.carol.user.id, t.owner.user.id);
+    const none = await over();
+    expect([none.status, code(none)]).toEqual([403, 'APPROVAL_IMPOSSIBLE']);
+    expect(msg(none)).toContain('Nobody who is still in the team can approve this');
   });
 
   /** Files a v0.8 above-cap proposal of the team's owner under the mandate, naming the signed approvers' DIDs as readers (as a gateway does). */

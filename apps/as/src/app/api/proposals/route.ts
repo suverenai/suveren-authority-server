@@ -354,7 +354,7 @@ export async function POST(request: NextRequest) {
     if (pendingApproversToStore && pendingApproversToStore.length > 0) {
       const eligible = await eligibleApproverIds(record.groupId, pendingApproversToStore);
       if (eligible.length === 0) {
-        return errorResponse(403, { code: 'APPROVAL_IMPOSSIBLE', message: "Nobody who is still in the team can approve this. The team admin adds an approver in the team's settings.", field: 'pending_approvers' });
+        return errorResponse(403, { code: 'APPROVAL_IMPOSSIBLE', message: "Nobody who is still in the team can approve this. The team admin adds an approver in the team's settings.", field: 'pending_approvers' }); // approved 2026-12-23
       }
       // v0.8 (owner's decision 2026-12-23, "Cora can still approve"): someone who left, was removed or is disabled never counts as a
       // decider, but the request still goes to the people who remain while enough of them remain for the count the mandate signs
@@ -366,7 +366,7 @@ export async function POST(request: NextRequest) {
         if (counting.length < needed) {
           return errorResponse(400, {
             code: 'PROPOSAL_APPROVERS_INVALID',
-            message: "The people who may approve this have changed since the mandate was given. Nothing was filed. Give the mandate again so it names the current approvers.",
+            message: "The people who may approve this have changed since the mandate was given. Nothing was filed. Give the mandate again so it names the current approvers.", // approved 2026-12-23
             field: 'pending_approvers',
           });
         }
