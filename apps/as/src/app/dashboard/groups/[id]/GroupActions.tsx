@@ -4,10 +4,10 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 /**
- * DRAFT (the owner chooses the words; options in the pull request): shown when the team changes its people with a signed member list.
- * The Authority Server refuses the click (LIST_REQUIRED) because only the admin's own gateway can sign the removal.
+ * Shown when the team changes its people with a signed member list (approved by the owner, 2026-12-23). The Authority Server refuses the
+ * click (LIST_REQUIRED) because only the admin's own gateway can sign the removal.
  */
-export const LIST_REQUIRED_TEXT = 'This team removes people on your Suveren Gateway, on the Team page, with your own confirmation. Nothing was changed here.';
+export const LIST_REQUIRED_TEXT = 'Open the Team page in your Suveren Gateway to remove this person. The removal needs your own confirmation there.';
 
 /**
  * DRAFT (the owner chooses; options in the pull request): a removed person in a team with a signed list is not reactivated here. Reactivating
