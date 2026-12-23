@@ -1459,10 +1459,14 @@ export async function POST(request: NextRequest) {
               const signedCount = verified.mandate.payload.above_cap_approvals;
               const { approvals: configApprovals, governed } = await approvalsRequiredForTeam(groupId, profileId);
               const approvalsNeeded = v08 ? (signedCount ?? 1) : configApprovals;
+              // v0.8: a signed approver who has left, was removed or is disabled can no longer decide, and the answer names only those who can
+              // (the eligible approvers). A gateway that files the proposal with them names fewer people than the mandate signs, and the
+              // Authority Server refuses to file it: "the people who may approve this have changed ... give the mandate again".
+              const notDeciding = v08 ? await departedApproverDids(groupId, approvers) : [];
+              const eligibleNow = approvers.filter((a) => !notDeciding.includes(a));
               if (governed || v08) {
                 // v0.8 (Group roles, rule 5, "Approval that became unreachable"):
                 // a signed approver who has left the group can no longer decide.
-                const notDeciding = v08 ? await departedApproverDids(groupId, approvers) : [];
                 const impossible = await refuseIfApprovalImpossible(
                   trx, reviewProposal, fieldName, approvers, approvalsNeeded,
                   [record.createdBy, verified.mandate.payload.mandate_owners[0]?.did ?? '', ...notDeciding],
@@ -1477,7 +1481,7 @@ export async function POST(request: NextRequest) {
                   message: `${fieldName} exceeds the mandate's above_cap_caps entry (${cap}).`,
                   cap,
                   requested: capFailure.error.actual,
-                  approvers,
+                  approvers: eligibleNow,
                 },
               });
             }
