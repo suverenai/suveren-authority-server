@@ -18,7 +18,7 @@ import { computeToolArgsContentHash, validateProposalContent, validateNormativeP
 import { errorResponse, type StructuredError } from '@/lib/error-envelope';
 import { isV08, latestMandatePayloadFor } from '@/lib/hap-version';
 import { getUsersByIds, getUserByDid } from '@/lib/users';
-import { eligibleApproverIds, awaitingReconfirmation, RECONFIRMATION_MESSAGE } from '@/lib/device-keys/approver-confirmation';
+import { eligibleApproverIds, awaitingReconfirmation, reconfirmationMessage } from '@/lib/device-keys/approver-confirmation';
 import { withDeviceDecisions } from '@/lib/device-keys/decisions';
 import { guardMandateGrant } from '@/lib/device-keys/mandate-grants';
 import { DeviceRouteError } from '@/lib/device-keys/errors';
@@ -440,7 +440,7 @@ export async function GET(request: NextRequest) {
     // former team member no longer sees that team's approver entries.
     if (approver === 'me') {
       if (await awaitingReconfirmation(activeWorkspace.group.id, auth.userId)) {
-        return errorResponse(403, { code: 'APPROVER_RECONFIRMATION_REQUIRED', message: RECONFIRMATION_MESSAGE });
+        return errorResponse(403, { code: 'APPROVER_RECONFIRMATION_REQUIRED', message: await reconfirmationMessage(activeWorkspace.group.id, auth.userId) });
       }
       const proposals = await getProposalsForApprover(auth.userId, activeWorkspace.group.id);
       return NextResponse.json({ proposals: await withDeviceDecisions(auth, await withMandateEnded(proposals)) });

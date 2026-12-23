@@ -5,7 +5,7 @@ import { getProposal, casCommitDomain, casRejectDomain, refusePendingProposalAto
 import { getAuthorization, getAuthzRevocation } from '@/lib/authz-store';
 import { deadMandateError, mandateEndedFor } from '@/lib/proposal-mandate-state';
 import { getGroupMember } from '@/lib/groups-store';
-import { awaitingReconfirmation, RECONFIRMATION_MESSAGE } from '@/lib/device-keys/approver-confirmation';
+import { awaitingReconfirmation, reconfirmationMessage } from '@/lib/device-keys/approver-confirmation';
 import { errorResponse } from '@/lib/error-envelope';
 import { validateOutcomeNote } from '@/lib/proposal-outcome';
 import { contentHashMismatch, validateShownHash, type NoteEncrypted } from '@/lib/proposal-content';
@@ -226,7 +226,7 @@ export async function POST(
     }
     // After a new root DID a team member decides nothing until the team admin confirms them again.
     if (await awaitingReconfirmation(meta.groupId, auth.userId)) {
-      return errorResponse(403, { code: 'APPROVER_RECONFIRMATION_REQUIRED', message: RECONFIRMATION_MESSAGE });
+      return errorResponse(403, { code: 'APPROVER_RECONFIRMATION_REQUIRED', message: await reconfirmationMessage(meta.groupId, auth.userId) });
     }
     // Personal-assignment model: a group member implicitly acts as their own
     // userId — named "domains" are legacy. Together with the pendingDomains

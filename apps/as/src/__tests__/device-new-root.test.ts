@@ -47,7 +47,7 @@ const confirmRoute = await import('../app/api/admin/identity-resets/[id]/overrid
 const { registerUser, generateApiKey, getUserByDid, getUserById } = await import('../lib/users');
 const { createSession } = await import('../lib/session');
 const { getDb } = await import('../lib/db');
-const { createGroup, addMemberDirect } = await import('../lib/groups-store');
+const { createGroup, addMemberDirect, disableMember } = await import('../lib/groups-store');
 const { setDeviceEventMailSenderForTests, resetDeviceEventMailLimitForTests } = await import('../lib/device-keys/device-event-mail');
 const mails: Array<{ to: string; subject: string; text: string }> = [];
 setDeviceEventMailSenderForTests(async (to, m) => { mails.push({ to: to.email, ...m }); });
@@ -1678,6 +1678,41 @@ describe('the ticket and proposal routes after a new root DID', () => {
     expect([proposals.status, await errCode(proposals)]).toEqual([403, 'APPROVER_RECONFIRMATION_REQUIRED']);
     await flag(t.bob.user.id, false);
     expect((await list(t.bob)).status).toBe(200);
+  });
+
+  it('a person who left the team (disabled, or no member row) is told they are no longer a member, never "You took a new identity"; a member awaiting re-confirmation still is', async () => {
+    const t = await team(1);
+    const authz = await grant(t.owner, t.profile, { bounds: { charge_max: 10 }, groupId: t.group.id });
+    const p = await proposeVia(t.owner, authz, t.profile, { pending_approvers: [t.bob.user.id, t.carol.user.id], pending_domains: [t.owner.user.id], execution_context: { charge_amount: 10 } });
+    const id = p.body.id ?? p.body.proposal?.id;
+    // a team that has a signed member list: only an active member can decide (the old rule holds elsewhere)
+    await sql`
+      insert into team_member_lists (team_id, version, list_hash, list, sigs, stored_by, stored_at)
+      values (${t.group.id}, 1, ${'sha256:' + 'ab'.repeat(32)}, ${JSON.stringify({ v: 1 })}::jsonb, '[]'::jsonb, ${t.owner.user.id}, 0)
+    `.execute(getDb());
+    try {
+      const list = (as: { apiKey: string }) => proposalByIdRoute.GET(
+        new NextRequest(`http://localhost/api/proposals/${id}`, { method: 'GET', headers: { 'X-API-Key': as.apiKey } }), { params: Promise.resolve({ id }) },
+      );
+      const messageOf = async (r: Response) => ((await r.json()) as { errors?: Array<{ message?: string }> }).errors?.[0]?.message ?? '';
+      // awaiting a re-confirmation (new identity): the old sentence
+      await flag(t.bob.user.id, true);
+      const awaiting = await list(t.bob);
+      expect([awaiting.status, await messageOf(awaiting.clone())]).toEqual([403, expect.stringContaining('You took a new identity')]);
+      await flag(t.bob.user.id, false);
+      // removed from the team: the reason is that, whatever else holds
+      await disableMember(t.group.id, t.bob.user.id, t.owner.user.id);
+      const left = await list(t.bob);
+      expect([left.status, await errCode(left.clone())]).toEqual([403, 'APPROVER_RECONFIRMATION_REQUIRED']);
+      const text = await messageOf(left);
+      expect(text).toContain('no longer an active member');
+      expect(text).not.toContain('new identity');
+      // the same, in both states at once: leaving is the reason that counts
+      await flag(t.bob.user.id, true);
+      expect(await messageOf(await list(t.bob))).toContain('no longer an active member');
+    } finally {
+      await sql`delete from team_member_lists where team_id = ${t.group.id}`.execute(getDb());
+    }
   });
 
   it('the owner of an old mandate is refused even if its revocation row were missing (OWNER_IDENTITY_CHANGED)', async () => {

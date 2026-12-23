@@ -14,7 +14,7 @@
 import { sql } from 'kysely';
 import { identityCode } from '@humanagencyp/hap-core/device-keys';
 import { getDb } from '../db';
-import { getGroup } from '../groups-store';
+import { getGroup, getGroupMember, memberStatus } from '../groups-store';
 import { refuse } from './errors';
 
 /** Does this team have a signed member list (a row in `team_member_lists`)? */
@@ -83,7 +83,7 @@ export async function confirmMemberRootDid(groupId: string, memberUserId: string
   if (group.createdBy !== adminUserId) refuse(403, 'ADMIN_REQUIRED', 'only the team admin can confirm a member');
   if (adminUserId === memberUserId) refuse(403, 'ADMIN_IS_MEMBER', 'an admin cannot confirm themselves');
   // An admin who took a new root DID and awaits a confirmation themselves confirms nobody.
-  if (await awaitingReconfirmation(groupId, adminUserId)) refuse(403, 'APPROVER_RECONFIRMATION_REQUIRED', RECONFIRMATION_MESSAGE);
+  if (await awaitingReconfirmation(groupId, adminUserId)) refuse(403, 'APPROVER_RECONFIRMATION_REQUIRED', await reconfirmationMessage(groupId, adminUserId));
   await getDb().transaction().execute(async (trx) => {
     if (identityCodeSeen !== undefined) {
       const { rows } = await sql<{ root_did: string | null }>`select root_did from users where id = ${memberUserId}`.execute(trx);
@@ -114,3 +114,20 @@ export async function awaitingReconfirmationAnywhere(userId: string): Promise<bo
 
 export const RECONFIRMATION_MESSAGE =
   'You took a new identity, and your team admin has not confirmed you again. Until then you cannot decide on proposals or be an approver.';
+
+/** What a person who is no longer a member of the team is told: the sentence already on main for a decider who left (approve and reject routes, DECIDER_INVALID). The reconfirmation text above is for someone who took a new identity. */
+export const NOT_A_MEMBER_MESSAGE =
+  'You are no longer an active member of this group, so you can no longer decide on its proposals.';
+
+/**
+ * The sentence for a person `awaitingReconfirmation` turned away: someone who left the team or was removed or disabled is told that
+ * (never "You took a new identity", which was not what happened to them); only a member awaiting a re-confirmation gets that one.
+ */
+export async function reconfirmationMessage(groupId: string, userId: string): Promise<string> {
+  const group = await getGroup(groupId);
+  if (group && !group.isPersonal) {
+    const member = await getGroupMember(groupId, userId);
+    if (!member || memberStatus(member) === 'disabled') return NOT_A_MEMBER_MESSAGE;
+  }
+  return RECONFIRMATION_MESSAGE;
+}

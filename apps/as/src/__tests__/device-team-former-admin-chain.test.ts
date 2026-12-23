@@ -33,7 +33,7 @@ const handoverListRoute = await import('../app/api/teams/[id]/handover/list/rout
 const offersRoute = await import('../app/api/teams/[id]/offers/route');
 const { getDb } = await import('../lib/db');
 const { createSession } = await import('../lib/session');
-const { createGroup, getGroup, deleteGroup } = await import('../lib/groups-store');
+const { createGroup, getGroup, deleteGroup, disableMember, reactivateMember } = await import('../lib/groups-store');
 const { deleteUser } = await import("../lib/users");
 const { requestReset, applyDueResets, RESET_DELAY_SECONDS } = await import('../lib/device-keys/identity-reset');
 const { setIdentityResetAvailableForTests } = await import('../lib/device-keys/identity-cancel');
@@ -281,6 +281,19 @@ describe('a past admin chain stays readable', () => {
     expect(JSON.stringify(out.body)).toContain('NO_CHAIN');
     // a former member who left is a stranger too: the old admin's own new account is not in a team naming the old DID... but is a member
     expect((await fetchChain(x.t.admin.root.did, x.c.token)).body.retired).toBeUndefined();
+  });
+
+  it('a member who was disabled (removed from the team) reads no retired chain; reactivated, they do again', async () => {
+    const x = await handedOver();
+    await reidentify(x.t.admin);
+    await relogin(x.c);
+    expect((await fetchChain(x.oldDid, x.c.token)).status).toBe(200);
+    await disableMember(x.t.id, x.c.actor.user.id, x.b.actor.user.id);
+    const gone = await fetchChain(x.oldDid, x.c.token);
+    expect(gone.status).toBe(404);
+    expect(JSON.stringify(gone.body)).toContain('NO_CHAIN');
+    await reactivateMember(x.t.id, x.c.actor.user.id);
+    expect((await fetchChain(x.oldDid, x.c.token)).status).toBe(200);
   });
 
   it('the same recovery code cannot start the chain again after a deletion, and the retained chain is not replaced', async () => {

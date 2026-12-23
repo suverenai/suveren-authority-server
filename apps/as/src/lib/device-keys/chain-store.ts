@@ -113,13 +113,16 @@ async function teamsNaming(db: Trx | ReturnType<typeof getDb>, did: string): Pro
   return rows.map((r) => r.team_id);
 }
 
-/** Is this person a member of one of those teams, or the owner of an anchor in one of them? */
+/**
+ * Is this person an ACTIVE member of one of those teams, or waiting to be admitted to one (an anchor that no list has admitted yet)?
+ * A member who left, was removed or is disabled reads nothing: neither their old membership row nor the anchor that was admitted long ago counts.
+ */
 async function isPartOfAny(db: Trx | ReturnType<typeof getDb>, userId: string, teamIds: string[]): Promise<boolean> {
   if (teamIds.length === 0) return false;
   const { rows } = await sql<{ x: number }>`
     select 1 as x where
-      exists (select 1 from group_members where user_id = ${userId} and group_id in (${sql.join(teamIds)}))
-      or exists (select 1 from team_anchors where user_id = ${userId} and team_id in (${sql.join(teamIds)}))
+      exists (select 1 from group_members where user_id = ${userId} and group_id in (${sql.join(teamIds)}) and coalesce(status, 'active') = 'active')
+      or exists (select 1 from team_anchors where user_id = ${userId} and team_id in (${sql.join(teamIds)}) and admitted_in_version is null)
   `.execute(db);
   return rows.length > 0;
 }

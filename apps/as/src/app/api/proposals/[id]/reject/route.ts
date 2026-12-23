@@ -36,7 +36,7 @@ import { ensureInit } from '@/lib/init';
 import { requireAuth, AuthError, unauthorizedResponse, forbiddenResponse, authErrorResponse } from '@/lib/auth';
 import { getProposal, casReject, type ProposalOutcome } from '@/lib/proposal-store';
 import { getAuthorization } from '@/lib/authz-store';
-import { awaitingReconfirmation, RECONFIRMATION_MESSAGE } from '@/lib/device-keys/approver-confirmation';
+import { awaitingReconfirmation, reconfirmationMessage } from '@/lib/device-keys/approver-confirmation';
 import { signPayload } from '@/lib/keys';
 import { randomUUID } from 'crypto';
 import { errorResponse } from '@/lib/error-envelope';
@@ -154,7 +154,7 @@ export async function POST(
     }
     // After a new root DID a team member decides nothing until the team admin confirms them again.
     if (meta.groupId && (await awaitingReconfirmation(meta.groupId, auth.userId))) {
-      return errorResponse(403, { code: 'APPROVER_RECONFIRMATION_REQUIRED', message: RECONFIRMATION_MESSAGE });
+      return errorResponse(403, { code: 'APPROVER_RECONFIRMATION_REQUIRED', message: await reconfirmationMessage(meta.groupId, auth.userId) });
     }
 
     // Device keys: a device-signed decision, verified here and stored in
