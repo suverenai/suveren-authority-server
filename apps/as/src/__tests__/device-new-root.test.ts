@@ -1505,8 +1505,17 @@ describe('the ticket and proposal routes after a new root DID', () => {
     await flag(t.bob.user.id, true);
     const blocked = await over();
     expect([blocked.status, code(blocked)]).toEqual([403, 'APPROVAL_IMPOSSIBLE']);
+    // production still issues 0.7: Carol remains but two approvals are needed: the mandate has to be given again, in the approved words
+    expect(blocked.body.errors[0].message).toBe('The people who may approve this have changed since the mandate was given. Nothing was filed. Give the mandate again so it names the current approvers.');
     await flag(t.bob.user.id, false);
     expect(code(await over())).toBe('APPROVAL_REQUIRED');
+    // none remain: the other sentence, verbatim
+    await flag(t.bob.user.id, true);
+    await flag(t.carol.user.id, true);
+    const none = await over();
+    expect(none.body.errors[0].message).toBe("Nobody who is still in the team can approve this. The team admin adds an approver in the team's settings.");
+    await flag(t.bob.user.id, false);
+    await flag(t.carol.user.id, false);
   });
 
   it('0.8 ticket: a signed approver awaiting re-confirmation does not count either', async () => {

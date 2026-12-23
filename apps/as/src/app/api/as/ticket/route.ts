@@ -297,8 +297,6 @@ async function refuseIfApprovalImpossible(
   approvers: string[],
   approvalsNeeded: number,
   proposerId: string | readonly string[],
-  /** v0.8: some approvers remain but fewer than the mandate signs: the mandate has to be given again (not "nobody is left"). */
-  v08 = false,
 ): Promise<NextResponse | null> {
   const proposerIds = new Set(typeof proposerId === 'string' ? [proposerId] : proposerId);
   const eligible = approvers.filter((a) => !proposerIds.has(a));
@@ -308,8 +306,8 @@ async function refuseIfApprovalImpossible(
     error: {
       code: 'APPROVAL_IMPOSSIBLE',
       field: fieldName,
-      // approved by the owner (2026-12-23): nobody left, or (v0.8) some left but fewer than the mandate signs
-      message: v08 && eligible.length > 0
+      // approved by the owner (2026-12-23): nobody left, or (any version) some left but fewer than the mandate needs
+      message: eligible.length > 0
         ? 'The people who may approve this have changed since the mandate was given. Nothing was filed. Give the mandate again so it names the current approvers.'
         : "Nobody who is still in the team can approve this. The team admin adds an approver in the team's settings.",
       cap: approvalsNeeded,
@@ -1471,7 +1469,6 @@ export async function POST(request: NextRequest) {
                 const impossible = await refuseIfApprovalImpossible(
                   trx, reviewProposal, fieldName, approvers, approvalsNeeded,
                   [record.createdBy, verified.mandate.payload.mandate_owners[0]?.did ?? '', ...notDeciding],
-                  v08,
                 );
                 if (impossible) return impossible;
               }

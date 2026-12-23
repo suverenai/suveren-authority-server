@@ -360,8 +360,12 @@ export async function POST(request: NextRequest) {
       // decider, but the request still goes to the people who remain while enough of them remain for the count the mandate signs
       // (never the mandate's owner or the filer). With fewer, nobody could clear it as the mandate was given: the mandate has to be
       // given again. (Nobody at all left is the refusal above.)
-      if (v08 && mandate && proposalGroup && !proposalGroup.isPersonal) {
-        const needed = typeof mandate.above_cap_approvals === 'number' && mandate.above_cap_approvals >= 1 ? mandate.above_cap_approvals : 1;
+      if (mandate && proposalGroup && !proposalGroup.isPersonal) {
+        // the count the mandate signs (v0.8), or the team's setting for a 0.7 mandate (which signs none)
+        const teamApprovals = (await resolveProfileConfig(record.groupId, record.profileId)).config?.approvals;
+        const needed = v08
+          ? (typeof mandate.above_cap_approvals === 'number' && mandate.above_cap_approvals >= 1 ? mandate.above_cap_approvals : 1)
+          : (teamApprovals ?? 1);
         const counting = eligible.filter((id) => id !== record.createdBy && id !== auth.userId);
         if (counting.length < needed) {
           return errorResponse(400, {
