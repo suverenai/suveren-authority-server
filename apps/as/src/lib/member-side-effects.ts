@@ -188,7 +188,8 @@ async function settleApprovalsOfDeparted(groupId: string, userId: string): Promi
     from authorizations a
     where a.authorization_id = p.authorization_id and a.group_id = ${groupId}
       and not exists (select 1 from groups g where g.id = ${groupId} and g.is_personal)
-      and p.status = 'pending' and jsonb_typeof(p.pending_approvers) = 'array' and p.pending_approvers ? ${userId}::text
+      and p.status = 'pending' and p.expires_at > ${Math.floor(Date.now() / 1000)}
+      and jsonb_typeof(p.pending_approvers) = 'array' and p.pending_approvers ? ${userId}::text
     returning p.id, p.authorization_id, a.profile_id, a.created_by as owner, p.submitted_by, p.pending_approvers
   `.execute(db);
   // 2. Approved proposals that carry their approval and have no ticket yet.
@@ -224,8 +225,13 @@ async function settleApprovalsOfDeparted(groupId: string, userId: string): Promi
         if (await stillDecides(uid)) counting++;
       }
       if (counting >= needed) continue;
-      const r = await refusePendingProposalAtomic(p.id, { code: 'APPROVAL_IMPOSSIBLE', message: APPROVERS_TOO_FEW_MESSAGE, field: 'pending_approvers' });
-      if (r.ok) closed++;
+      // One proposal that fails does not leave the others open: the removal is already stored and is not run again.
+      try {
+        const r = await refusePendingProposalAtomic(p.id, { code: 'APPROVAL_IMPOSSIBLE', message: APPROVERS_TOO_FEW_MESSAGE, field: 'pending_approvers' });
+        if (r.ok) closed++;
+      } catch (e) {
+        console.error(`[AS] closing proposal ${p.id} after a departure failed:`, e);
+      }
     }
   }
 
@@ -239,8 +245,12 @@ async function settleApprovalsOfDeparted(groupId: string, userId: string): Promi
       if (await stillDecides(uid)) counted++;
     }
     if (counted >= needed) continue;
-    const r = await refuseProposalAtomic(p.id, { code: 'APPROVAL_REQUIRED', message: APPROVER_LEFT_MESSAGE, field: 'approvers' });
-    if (r.ok) closed++;
+    try {
+      const r = await refuseProposalAtomic(p.id, { code: 'APPROVAL_REQUIRED', message: APPROVER_LEFT_MESSAGE, field: 'approvers' });
+      if (r.ok) closed++;
+    } catch (e) {
+      console.error(`[AS] closing proposal ${p.id} after a departure failed:`, e);
+    }
   }
   return { withdrawn: withdrawnRows.length, closed };
 }

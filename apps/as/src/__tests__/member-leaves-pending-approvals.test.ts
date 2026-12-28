@@ -121,6 +121,9 @@ describe('a removal closes what can no longer reach its count', () => {
     const after = await getProposal(p.id);
     expect(after!.status).toBe('pending');
     expect(after!.pendingApprovers, 'only Cora can decide it now').toEqual(['cora']);
+    // An approve of Ben's that read the proposal before the removal cannot land after it (the write checks the list itself).
+    expect((await casApprove(p.id, 'ben', 'late', 1)).ok).toBe(false);
+    expect((await getProposal(p.id))!.status).toBe('pending');
   });
 
   it('finding 7: a waiting request with fewer possible approvers left than it needs is closed with its reason', async () => {

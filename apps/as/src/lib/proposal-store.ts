@@ -751,6 +751,8 @@ export async function casApprove(
       end,
       shown_hashes = ${shownHashesMerge(shownHashKey('approver', userId), shownHash, userId, at)}
     where id = ${proposalId} and status = 'pending' and expires_at > ${at} and not (coalesce(approved_by, '{}'::jsonb) ? ${userId})
+      -- still one of its possible approvers: a removal that took them off between the route's read and this write wins
+      and coalesce(pending_approvers, '[]'::jsonb) ? ${userId}
     returning *
   `.execute(trx);
 
