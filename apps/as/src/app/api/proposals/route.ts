@@ -9,7 +9,7 @@ import { withMandateEnded } from '@/lib/proposal-mandate-state';
 import { resolveProfile } from '@/lib/profiles-store';
 import { resolveProfileConfig } from '@/lib/profile-config-inherit';
 import { resolvePinnedProfile } from '@/lib/profile-pin';
-import { isUngovernedActionType } from '@/lib/ticket-governance';
+import { isUngovernedActionType, findSwitchedOff } from '@/lib/ticket-governance';
 import { getGroup, getGroupMember, memberStatus } from '@/lib/groups-store';
 import { getActiveWorkspace, personalPausedError, NoActiveWorkspaceError } from '@/lib/active-workspace';
 import { isOneCompany } from '@/lib/config';
@@ -165,7 +165,7 @@ export async function POST(request: NextRequest) {
     }
     const v08 = isV08(mandate?.version);
 
-    // 4. C0: an action type no bound of the mandate's profile governs can never be ticketed; refuse it here, not
+    // 4. C0 (+ C0b): an action type no bound of the mandate's profile governs, or a switch turns off, can never be ticketed; refuse it here, not
     // after a person approved it. Needs the actionType; the profile is the one the mandate's hash names.
     {
       const askedType: unknown = body.actionType ?? body.action_type;
@@ -178,6 +178,18 @@ export async function POST(request: NextRequest) {
             code: 'BOUND_EXCEEDED',
             message: `This mandate does not allow ${askedType}. Ask for a new mandate that limits it.`,
             field: 'actionType',
+          });
+        }
+        // C0b (security review 1a): a switch of the mandate that turns this action type off ("none") refuses it here too, before a
+        // person is asked to approve what the ticket would refuse. Same refusal as the ticket route's.
+        const off = pinned.ok ? findSwitchedOff(pinned.profile, (record.bounds ?? {}) as Record<string, unknown>, askedType) : null;
+        if (off) {
+          return deadProposalResponse(403, {
+            code: 'BOUND_EXCEEDED',
+            message: `This mandate does not allow ${askedType}.`,
+            field: off.field,
+            expected: off.values.slice(0, -1),
+            actual: off.value,
           });
         }
       }

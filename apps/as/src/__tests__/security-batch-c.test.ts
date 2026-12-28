@@ -26,7 +26,7 @@ import { resetReceiptsStore } from '../lib/receipts-store';
 import { createProposal, casCommitDomain, casApprove, getProposal, getProposalsByDomainForMember } from '../lib/proposal-store';
 import { setProfileConfig, deleteProfileConfig, getProfileConfigsForGroup } from '../lib/profile-config-store';
 import { switchOffArea } from '../lib/member-side-effects';
-import { findInvalidAmount } from '../lib/ticket-governance';
+import { findInvalidAmount, findSwitchedOff } from '../lib/ticket-governance';
 import { POST as approvePOST } from '../app/api/proposals/[id]/approve/route';
 import { PUT as limitsPUT } from '../app/api/groups/[id]/limits/route';
 import { computeBoundsHash, computeProfileHash, type AgentProfile } from '@humanagencyp/hap-core';
@@ -154,12 +154,99 @@ beforeEach(async () => {
 describe('C0 — an action type that no bound or capability switch governs', () => {
   it('C0: `remove` (no bound, no switch names it) is refused; `book` and `hold` (a switch is named for it) are ticketed', async () => {
     mockTeam('alice');
-    const id = await seed();
+    // The switch is ON here: C0 asks only whether something governs `hold`. A switch set to "none" is C0b (below).
+    const id = await seed({ bounds: { ...BOUNDS, hold_access: 'allowed' } });
     const refused = await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(id, { actionType: 'remove' })));
     expect(refused.status).toBe(403);
     expect(await errCode(refused)).toBe('BOUND_EXCEEDED');
     expect((await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(id)))).status).toBe(201);
     expect((await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(id, { actionType: 'hold', executionContext: {} })))).status).toBe(201);
+  });
+});
+
+describe('C0b — a capability switch set to its most restrictive value turns the action off (security review 1a)', () => {
+  const holdTicket = (id: string, over: Record<string, unknown> = {}) => ticketBody(id, { actionType: 'hold', executionContext: {}, ...over });
+
+  it('C0b: `hold` under `hold_access: "none"` gets no ticket (BOUND_EXCEEDED naming the switch); other action types still do', async () => {
+    mockTeam('alice');
+    const id = await seed();   // BOUNDS: hold_access "none"
+    const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', holdTicket(id)));
+    expect(res.status).toBe(403);
+    const err = (await res.json()).errors?.[0];
+    expect(err).toMatchObject({ code: 'BOUND_EXCEEDED', field: 'hold_access', actual: 'none', expected: ['allowed'], message: 'This mandate does not allow hold.' });
+    const n = (await sql<{ n: number }>`select count(*)::int as n from receipts where authorization_id = ${id}`.execute(getDb())).rows[0].n;
+    expect(n, 'no ticket was issued').toBe(0);
+    expect((await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(id)))).status, '`book` is not governed by the switch').toBe(201);
+  });
+
+  it('C0b: a teammate asking on the owner\'s mandate is refused the same way', async () => {
+    mockTeam('bob');
+    const id = await seed();
+    const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', holdTicket(id)));
+    expect(res.status).toBe(403);
+    expect(await errCode(res)).toBe('BOUND_EXCEEDED');
+  });
+
+  it('C0b: a proposal for a switched-off action is refused when it is filed, nothing is stored', async () => {
+    mockTeam('alice');
+    const id = await seed({ mode: 'review', deferred: ['alice'] });
+    const filed = await proposalsPOST(makeRequest('http://localhost/api/proposals', {
+      authorization_id: id, profile_id: PROFILE_ID, tool: 'bk__hold', tool_args: {}, execution_context: {}, actionType: 'hold',
+    }));
+    expect(filed.status).toBe(403);
+    expect((await filed.json()).errors?.[0]).toMatchObject({ code: 'BOUND_EXCEEDED', field: 'hold_access', actual: 'none' });
+    const stored = (await sql<{ n: number }>`select count(*)::int as n from proposals where authorization_id = ${id}`.execute(getDb())).rows[0].n;
+    expect(stored).toBe(0);
+  });
+
+  it('C0b: a committed proposal for a switched-off action (filed by an older caller) is closed as refused at ticket time', async () => {
+    mockTeam('alice');
+    const id = await seed({ mode: 'review', deferred: ['alice'] });
+    const p = await createProposal({
+      authorizationId: id, profileId: PROFILE_ID, path: PROFILE_ID, pendingDomains: ['alice'], tool: 'bk__hold', toolArgs: {},
+      executionContext: {}, expiresAt: Math.floor(Date.now() / 1000) + 3600, createdBy: 'alice', submittedBy: 'alice',
+    });
+    expect((await casCommitDomain(p.id, 'alice', 'alice', undefined)).ok).toBe(true);
+    const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', {
+      authorizationId: id, profileId: PROFILE_ID, action: 'bk__hold', actionType: 'hold', executionContext: {},
+      proposalId: p.id, proposalContentHash: p.contentHash,
+    }));
+    expect(res.status).toBe(403);
+    const after = await getProposal(p.id);
+    expect(after?.status).toBe('refused');
+    expect(after?.refusal).toMatchObject({ code: 'BOUND_EXCEEDED', field: 'hold_access' });
+  });
+
+  it('C0b: read from the profile only: a switch declared by `appliesTo`, the LAST value as "off", a middle value is not off', async () => {
+    mockTeam('alice');
+    // A made-up switch with three values that names `book` in appliesTo; its last value turns `book` off, the middle one does not.
+    liveProfile = {
+      ...BASE_PROFILE,
+      boundsSchema: {
+        ...BASE_PROFILE.boundsSchema!,
+        fields: { ...BASE_PROFILE.boundsSchema!.fields, mode_gate: { type: 'string', required: true, boundType: { kind: 'enum', values: ['open', 'narrow', 'shut'] }, appliesTo: ['book'] } },
+        keyOrder: [...(BASE_PROFILE.boundsSchema!.keyOrder ?? []), 'mode_gate'],
+      },
+    } as unknown as AgentProfile;
+    const shut = await seed({ profile: liveProfile, bounds: { ...BOUNDS, mode_gate: 'shut' } });
+    const r1 = await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(shut)));
+    expect(r1.status).toBe(403);
+    expect((await r1.json()).errors?.[0]).toMatchObject({ code: 'BOUND_EXCEEDED', field: 'mode_gate', actual: 'shut', expected: ['open', 'narrow'] });
+    const narrow = await seed({ profile: liveProfile, bounds: { ...BOUNDS, mode_gate: 'narrow' } });
+    expect((await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(narrow)))).status).toBe(201);
+  });
+
+  it('C0b: findSwitchedOff skips a switch with one value (it has no "off") and one that governs another action type', () => {
+    const profile = {
+      ...BASE_PROFILE,
+      boundsSchema: {
+        ...BASE_PROFILE.boundsSchema!,
+        fields: { ...BASE_PROFILE.boundsSchema!.fields, hold_only: { type: 'string', required: true, boundType: { kind: 'enum', values: ['x'] } } },
+      },
+    } as unknown as AgentProfile;
+    expect(findSwitchedOff(profile, { hold_access: 'allowed', hold_only: 'x' }, 'hold')).toBeNull();
+    expect(findSwitchedOff(profile, { hold_access: 'none' }, 'book')).toBeNull();
+    expect(findSwitchedOff(profile, { hold_access: 'none' }, 'hold')).toEqual({ field: 'hold_access', value: 'none', values: ['allowed', 'none'] });
   });
 });
 
