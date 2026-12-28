@@ -494,9 +494,10 @@ describe('team trust: review fixes', () => {
     expect(left.status, JSON.stringify(await left.clone().json())).toBe(200);
     const dis = await disableRoute.POST(req('/x', { headers: bearer(t.admin.token) }), { params: { id: t.id, userId: y.actor.user.id } });
     expect(dis.status, JSON.stringify(await dis.clone().json())).toBe(200);
-    // the reactivate of an unlisted member is legacy too; a listed one is refused
+    // reactivate is NOT legacy once the team has a list (team approval S2): it would undo a removal without a signature
     const re = await reactivateRoute.POST(req('/x', { headers: bearer(t.admin.token) }), { params: { id: t.id, userId: y.actor.user.id } });
-    expect(re.status).toBe(200);
+    expect(re.status).toBe(409);
+    expect((await re.json()).code).toBe('LIST_REQUIRED');
     const no = await disableRoute.POST(req('/x', { headers: bearer(t.admin.token) }), { params: { id: t.id, userId: listed.actor.user.id } });
     expect(no.status).toBe(409);
     expect((await no.json()).code).toBe('LIST_REQUIRED');

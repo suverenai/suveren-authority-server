@@ -40,7 +40,7 @@ import { resolveProfileConfig } from '@/lib/profile-config-inherit';
 import { deviceKeysEnabled, teamConfigSignedEnabled } from '@/lib/device-keys/flag';
 import { consumeTeamConfigConfirmation } from '@/lib/device-keys/team-config-confirmation';
 import { DeviceRouteError, deviceErrorResponse } from '@/lib/device-keys/errors';
-import { eligibleApproverIds } from '@/lib/device-keys/approver-confirmation';
+import { eligibleApproverIds, approversWithoutActiveMembership } from '@/lib/device-keys/approver-confirmation';
 import { getDb } from '@/lib/db';
 import { sql } from 'kysely';
 import { switchOffArea } from '@/lib/member-side-effects';
@@ -165,6 +165,15 @@ export async function PUT(
     if (!approvers.every((a) => typeof a === 'string')) {
       return NextResponse.json(
         { error: 'approvers must be an array of strings (userIds)' },
+        { status: 400 },
+      );
+    }
+
+    // A team with a signed member list: an approver is an active member (a person who left or was removed cannot be named).
+    const notMembers = await approversWithoutActiveMembership(groupId, approvers as string[]);
+    if (notMembers.length > 0) {
+      return NextResponse.json(
+        { error: 'An approver is not an active member of this team (someone who left or was removed cannot approve).', code: 'APPROVER_NOT_MEMBER', approvers: notMembers },
         { status: 400 },
       );
     }

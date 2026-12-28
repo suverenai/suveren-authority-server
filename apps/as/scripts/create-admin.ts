@@ -52,6 +52,8 @@ export interface CreateAdminDeps {
   placeAccount?: (userId: string) => Promise<{ group: { name: string }; created: boolean }>;
   /** Self-hosted only, with `placeAccount`: does an EXISTING account already belong to a group? */
   hasAnyWorkspace?: (userId: string) => Promise<boolean>;
+  /** Self-hosted: a reason (text) why an EXISTING account without a workspace may not be put back into the team, or null. */
+  repairRefusal?: () => Promise<string | null>;
 }
 
 export interface CreateAdminResult {
@@ -97,6 +99,9 @@ export async function createAdmin(
   const normalizedEmail = email.toLowerCase().trim();
   const existing = await deps.getUserByEmail(normalizedEmail);
   if (existing && deps.placeAccount && deps.hasAnyWorkspace && !(await deps.hasAnyWorkspace(existing.id))) {
+    // With a signed member list a person is admitted only by a list the team admin signs: nothing is put back here.
+    const refusal = deps.repairRefusal ? await deps.repairRefusal() : null;
+    if (refusal) return { ok: false, message: refusal };
     // An account an older self-hosted image made without any workspace: put it into the team, make no key.
     const placed = await deps.placeAccount(existing.id);
     return {
@@ -157,7 +162,7 @@ async function cli() {
   const teamDeps = isOneCompany ? await import('../src/lib/company-team') : null;
   const result = await createAdmin(name, email, {
     getUserByEmail, registerUser, generateApiKey,
-    ...(teamDeps ? { placeAccount: (id: string) => teamDeps.joinCompanyTeam(id), hasAnyWorkspace: (id: string) => teamDeps.hasAnyWorkspace(id) } : {}),
+    ...(teamDeps ? { placeAccount: (id: string) => teamDeps.joinCompanyTeam(id), hasAnyWorkspace: (id: string) => teamDeps.hasAnyWorkspace(id), repairRefusal: () => teamDeps.repairRefusal() } : {}),
   });
 
   if (!result.ok) {

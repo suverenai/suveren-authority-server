@@ -3,7 +3,7 @@ import { ensureInit } from '@/lib/init';
 import { requireAuth, AuthError, forbiddenResponse, authErrorOr401 } from '@/lib/auth';
 import { getGroup, getGroupMember, memberStatus, reactivateMember } from '@/lib/groups-store';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
-import { memberIsListed } from '@/lib/device-keys/team-trust';
+import { teamHasList } from '@/lib/device-keys/team-trust';
 
 /**
  * POST /api/groups/:id/members/:userId/reactivate
@@ -35,9 +35,10 @@ export async function POST(
       return NextResponse.json({ error: 'Member not found in group.' }, { status: 404 });
     }
 
-    // Device keys: a member the team's signed list names changes through a list or the member's signed leave
-    // (POST /api/teams/:id/...). Unlisted members, teams without a list, and flag off keep this route unchanged.
-    if (deviceKeysEnabled() && (await memberIsListed(groupId, targetUserId))) {
+    // Device keys: in a team with a signed member list a person is (re)admitted only by a list the admin signs (POST /api/teams/:id/members,
+    // which also makes a removed member active again). Reactivating here would undo a signed removal without any signature.
+    // Teams without a list and flag off keep this route unchanged.
+    if (deviceKeysEnabled() && (await teamHasList(groupId))) {
       return NextResponse.json({ error: 'This team changes its members with a signed member list.', code: 'LIST_REQUIRED' }, { status: 409 });
     }
 

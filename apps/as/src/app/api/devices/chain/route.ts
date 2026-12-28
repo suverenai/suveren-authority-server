@@ -37,12 +37,13 @@ export async function GET(request: NextRequest) {
       if (!/^\d{1,9}$/.test(sinceRaw)) refuse(400, 'MALFORMED', 'since must be a non-negative integer');
       since = Number(sinceRaw);
     }
-    const chain = await getChainByRootDid(did, since);
+    const chain = await getChainByRootDid(did, since, signedIn.userId);
     if (!chain) refuse(404, 'NO_CHAIN', 'no device chain for this DID');
     // A device session also learns of an open request for a new root DID of its own account.
     const pending = device ? await openResetOf(device.userId) : null;
     return NextResponse.json({
       root_did: chain.rootDid, entries: chain.entries, head: chain.head,
+      ...(chain.retired ? { retired: true } : {}),
       ...(pending ? { pending_identity_reset: { id: pending.id, effective_at: pending.effective_at } } : {}),
     });
   } catch (e) {

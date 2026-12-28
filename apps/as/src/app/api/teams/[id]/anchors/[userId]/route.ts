@@ -25,7 +25,7 @@ export async function GET(request: NextRequest, ctx: Ctx) {
     return NextResponse.json({
       user_id: userId,
       member_did: r.memberDid,
-      anchor: r.anchor ? { anchor: r.anchor.anchor, sig: r.anchor.sig, check: r.anchor.check, version: r.anchor.version, hash: r.anchor.hash, stored_at: r.anchor.storedAt } : null,
+      anchor: r.anchor ? { anchor: r.anchor.anchor, sig: r.anchor.sig, check: r.anchor.check, version: r.anchor.version, hash: r.anchor.hash, stored_at: r.anchor.storedAt, admitted_in_version: r.anchor.admittedInVersion } : null,
     });
   } catch (e) {
     return deviceErrorResponse(e);

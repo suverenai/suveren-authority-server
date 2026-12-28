@@ -4,7 +4,7 @@ import { requireAuth, AuthError, authErrorResponse } from '@/lib/auth';
 import { getProposal } from '@/lib/proposal-store';
 import { getAuthorization } from '@/lib/authz-store';
 import { deviceDecisionsOf } from '@/lib/device-keys/decisions';
-import { awaitingReconfirmation, RECONFIRMATION_MESSAGE } from '@/lib/device-keys/approver-confirmation';
+import { awaitingReconfirmation, reconfirmationMessage } from '@/lib/device-keys/approver-confirmation';
 import { deviceKeysEnabled, deviceKeysOff } from '@/lib/device-keys/flag';
 import { deviceErrorResponse, refuse } from '@/lib/device-keys/errors';
 import { errorResponse } from '@/lib/error-envelope';
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const isApprover = (proposal.pendingApprovers ?? []).includes(auth.userId);
     if (!isOwner && !isCreator && !isApprover) refuse(403, 'FORBIDDEN', 'You do not have access to this proposal');
     if (isApprover && !isOwner && !isCreator && record?.groupId && (await awaitingReconfirmation(record.groupId, auth.userId))) {
-      return errorResponse(403, { code: 'APPROVER_RECONFIRMATION_REQUIRED', message: RECONFIRMATION_MESSAGE });
+      return errorResponse(403, { code: 'APPROVER_RECONFIRMATION_REQUIRED', message: await reconfirmationMessage(record.groupId, auth.userId) });
     }
     const stored = (await deviceDecisionsOf([id]))[id] ?? [];
     return NextResponse.json({

@@ -5,7 +5,7 @@ import { getGroup, getGroupMember, memberStatus, transferAdmin } from '@/lib/gro
 import { deviceErrorResponse } from '@/lib/device-keys/errors';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
 import { storeHandoverList, teamHasList } from '@/lib/device-keys/team-trust';
-import { awaitingReconfirmation, RECONFIRMATION_MESSAGE } from '@/lib/device-keys/approver-confirmation';
+import { awaitingReconfirmation, reconfirmationMessage } from '@/lib/device-keys/approver-confirmation';
 
 /**
  * POST /api/groups/:id/admin-transfer
@@ -42,7 +42,7 @@ export async function POST(
     // Device keys: an admin who took a new root DID and awaits a confirmation hands over
     // nothing. Only an account with a device chain can be in that state; with the flag off nothing changes.
     if (deviceKeysEnabled() && (await awaitingReconfirmation(groupId, auth.userId))) {
-      return NextResponse.json({ error: RECONFIRMATION_MESSAGE, code: 'APPROVER_RECONFIRMATION_REQUIRED' }, { status: 403 });
+      return NextResponse.json({ error: await reconfirmationMessage(groupId, auth.userId), code: 'APPROVER_RECONFIRMATION_REQUIRED' }, { status: 403 });
     }
 
     const body = await request.json();

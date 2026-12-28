@@ -3,6 +3,8 @@ import { ensureInit } from '@/lib/init';
 import { requireAuth, AuthError, forbiddenResponse, authErrorOr401 } from '@/lib/auth';
 import { getGroup, setMemberDomains, removeMember, getGroupMember } from '@/lib/groups-store';
 import { applyMemberSideEffects } from '@/lib/member-side-effects';
+import { deviceKeysEnabled } from '@/lib/device-keys/flag';
+import { memberIsListed } from '@/lib/device-keys/team-trust';
 
 export async function PUT(
   request: NextRequest,
@@ -64,6 +66,11 @@ export async function DELETE(
         { error: 'Admin cannot remove themselves from the group' },
         { status: 400 },
       );
+    }
+
+    // Device keys: a person the team's signed list names is removed with a new signed list (the admin's gateway), like disable and leave.
+    if (deviceKeysEnabled() && (await memberIsListed(groupId, targetUserId))) {
+      return NextResponse.json({ error: 'This team changes its members with a signed member list.', code: 'LIST_REQUIRED' }, { status: 409 });
     }
 
     await removeMember(groupId, targetUserId);

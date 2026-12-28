@@ -14,20 +14,47 @@
 import { sql } from 'kysely';
 import { identityCode } from '@humanagencyp/hap-core/device-keys';
 import { getDb } from '../db';
-import { getGroup } from '../groups-store';
+import { getGroup, getGroupMember, memberStatus } from '../groups-store';
 import { refuse } from './errors';
 
-/** The subset of `userIds` that may sit in an approver list of `groupId`. Order is kept. */
+/** Does this team have a signed member list (a row in `team_member_lists`)? */
+async function teamListed(groupId: string): Promise<boolean> {
+  const { rows } = await sql<{ n: number }>`select 1 as n from team_member_lists where team_id = ${groupId} limit 1`.execute(getDb());
+  return rows.length > 0;
+}
+
+/** Of `userIds`, those that are NOT active members of a team that has a signed list (empty elsewhere). For the team settings: such a person cannot be named as an approver. */
+export async function approversWithoutActiveMembership(groupId: string, userIds: readonly string[]): Promise<string[]> {
+  if (userIds.length === 0 || !(await teamListed(groupId))) return [];
+  const { rows } = await sql<{ user_id: string }>`
+    select user_id from group_members where group_id = ${groupId} and user_id = any(${[...userIds]}) and coalesce(status, 'active') = 'active'
+  `.execute(getDb());
+  const active = new Set(rows.map((r) => r.user_id));
+  return userIds.filter((id) => !active.has(id));
+}
+
+/** The subset of `userIds` that may sit in an approver list of `groupId`: members who have not left, been removed or disabled, none awaiting a re-confirmation (a person whose membership row is gone, or whose account is deleted, is dropped by the callers that read the account). Order is kept. */
 export async function eligibleApproverIds(groupId: string, userIds: readonly string[]): Promise<string[]> {
   if (userIds.length === 0) return [];
   const { rows } = await sql<{ user_id: string }>`
     select m.user_id from group_members m
     left join users u on u.id = m.user_id
     where m.group_id = ${groupId} and m.user_id = any(${[...userIds]})
-      and m.reconfirm_required = true
-      and (u.root_did is null or m.confirmed_root_did is distinct from u.root_did)
+      and (
+        (m.reconfirm_required = true and (u.root_did is null or m.confirmed_root_did is distinct from u.root_did))
+        or coalesce(m.status, 'active') = 'disabled'
+      )
   `.execute(getDb());
   const blocked = new Set(rows.map((r) => r.user_id));
+  // A team that has a signed member list: only an ACTIVE member can decide, so an id without a membership row (a hard remove, a deleted
+  // account) is no approver either. Teams without a list, and Personal workspaces, keep the old rule (many name approvers without a row).
+  if (await teamListed(groupId)) {
+    const { rows: act } = await sql<{ user_id: string }>`
+      select user_id from group_members where group_id = ${groupId} and user_id = any(${[...userIds]}) and coalesce(status, 'active') = 'active'
+    `.execute(getDb());
+    const active = new Set(act.map((r) => r.user_id));
+    return userIds.filter((id) => active.has(id) && !blocked.has(id));
+  }
   return userIds.filter((id) => !blocked.has(id));
 }
 
@@ -56,7 +83,7 @@ export async function confirmMemberRootDid(groupId: string, memberUserId: string
   if (group.createdBy !== adminUserId) refuse(403, 'ADMIN_REQUIRED', 'only the team admin can confirm a member');
   if (adminUserId === memberUserId) refuse(403, 'ADMIN_IS_MEMBER', 'an admin cannot confirm themselves');
   // An admin who took a new root DID and awaits a confirmation themselves confirms nobody.
-  if (await awaitingReconfirmation(groupId, adminUserId)) refuse(403, 'APPROVER_RECONFIRMATION_REQUIRED', RECONFIRMATION_MESSAGE);
+  if (await awaitingReconfirmation(groupId, adminUserId)) refuse(403, 'APPROVER_RECONFIRMATION_REQUIRED', await reconfirmationMessage(groupId, adminUserId));
   await getDb().transaction().execute(async (trx) => {
     if (identityCodeSeen !== undefined) {
       const { rows } = await sql<{ root_did: string | null }>`select root_did from users where id = ${memberUserId}`.execute(trx);
@@ -87,3 +114,20 @@ export async function awaitingReconfirmationAnywhere(userId: string): Promise<bo
 
 export const RECONFIRMATION_MESSAGE =
   'You took a new identity, and your team admin has not confirmed you again. Until then you cannot decide on proposals or be an approver.';
+
+/** What a person who is no longer a member of the team is told: the sentence already on main for a decider who left (approve and reject routes, DECIDER_INVALID). The reconfirmation text above is for someone who took a new identity. */
+export const NOT_A_MEMBER_MESSAGE =
+  'You are no longer an active member of this group, so you can no longer decide on its proposals.';
+
+/**
+ * The sentence for a person `awaitingReconfirmation` turned away: someone who left the team or was removed or disabled is told that
+ * (never "You took a new identity", which was not what happened to them); only a member awaiting a re-confirmation gets that one.
+ */
+export async function reconfirmationMessage(groupId: string, userId: string): Promise<string> {
+  const group = await getGroup(groupId);
+  if (group && !group.isPersonal) {
+    const member = await getGroupMember(groupId, userId);
+    if (!member || memberStatus(member) === 'disabled') return NOT_A_MEMBER_MESSAGE;
+  }
+  return RECONFIRMATION_MESSAGE;
+}

@@ -9,7 +9,7 @@ import {
   resolveInviteCode,
 } from '@/lib/groups-store';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
-import { checkJoinStage, labelOf } from '@/lib/device-keys/team-trust';
+import { checkJoinStage, labelOf, teamHasList } from '@/lib/device-keys/team-trust';
 import { getUserById } from '@/lib/users';
 import {
   createJoinRequest,
@@ -67,7 +67,9 @@ export async function POST(request: NextRequest) {
     // request to rejoin — they need the admin to reactivate them directly.
     if (!targetGroup.isPersonal) {
       const existingMember = await getGroupMember(targetGroupId, auth.userId);
-      if (existingMember && memberStatus(existingMember) === 'disabled') {
+      // In a team with a signed member list a removed person asks again like anyone: only a list the admin signs admits them.
+      const listAdmits = deviceKeysEnabled() && (await teamHasList(targetGroupId));
+      if (existingMember && memberStatus(existingMember) === 'disabled' && !listAdmits) {
         return NextResponse.json(
           { error: 'Contact the team admin to be reactivated.' },
           { status: 403 },

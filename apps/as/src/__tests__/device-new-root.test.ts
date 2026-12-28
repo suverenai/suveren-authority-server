@@ -8,6 +8,7 @@
  * `suveren-identity-cancel`, verified by the real verifier. The request route itself stays closed
  * in production (GATEWAY_RESET_ALARM_EXISTS is false); these tests open it with a test seam.
  */
+import { computeProposalContentHash } from '@humanagencyp/hap-core';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import type { BoundDef } from './store-contract/harness';
 import { NextRequest } from 'next/server';
@@ -47,7 +48,7 @@ const confirmRoute = await import('../app/api/admin/identity-resets/[id]/overrid
 const { registerUser, generateApiKey, getUserByDid, getUserById } = await import('../lib/users');
 const { createSession } = await import('../lib/session');
 const { getDb } = await import('../lib/db');
-const { createGroup, addMemberDirect } = await import('../lib/groups-store');
+const { createGroup, addMemberDirect, disableMember } = await import('../lib/groups-store');
 const { setDeviceEventMailSenderForTests, resetDeviceEventMailLimitForTests } = await import('../lib/device-keys/device-event-mail');
 const mails: Array<{ to: string; subject: string; text: string }> = [];
 setDeviceEventMailSenderForTests(async (to, m) => { mails.push({ to: to.email, ...m }); });
@@ -1504,8 +1505,17 @@ describe('the ticket and proposal routes after a new root DID', () => {
     await flag(t.bob.user.id, true);
     const blocked = await over();
     expect([blocked.status, code(blocked)]).toEqual([403, 'APPROVAL_IMPOSSIBLE']);
+    // production still issues 0.7: Carol remains but two approvals are needed: the mandate has to be given again, in the approved words
+    expect(blocked.body.errors[0].message).toBe('The people who may approve this have changed since the mandate was given. Nothing was filed. Give the mandate again so it names the current approvers.');
     await flag(t.bob.user.id, false);
     expect(code(await over())).toBe('APPROVAL_REQUIRED');
+    // none remain: the other sentence, verbatim
+    await flag(t.bob.user.id, true);
+    await flag(t.carol.user.id, true);
+    const none = await over();
+    expect(none.body.errors[0].message).toBe("Nobody who is still in the team can approve this. The team admin adds an approver in the team's settings.");
+    await flag(t.bob.user.id, false);
+    await flag(t.carol.user.id, false);
   });
 
   it('0.8 ticket: a signed approver awaiting re-confirmation does not count either', async () => {
@@ -1523,8 +1533,66 @@ describe('the ticket and proposal routes after a new root DID', () => {
     await flag(t.bob.user.id, true);
     const blocked = await over();
     expect([blocked.status, code(blocked)]).toEqual([403, 'APPROVAL_IMPOSSIBLE']);
+    // Carol remains but the mandate signs two approvals: the mandate has to be given again (not "nobody is left")
+    const msg = (r: { body: any }) => String(r.body?.errors?.[0]?.message ?? '');
+    expect(msg(blocked)).toContain('Give the mandate again so it names the current approvers');
+    expect(msg(blocked)).not.toContain('Nobody who is still in the team');
     await flag(t.bob.user.id, false);
     expect(code(await over())).toBe('APPROVAL_REQUIRED');
+    // none remain: the other sentence
+    await disableMember(t.group.id, t.bob.user.id, t.owner.user.id);
+    await disableMember(t.group.id, t.carol.user.id, t.owner.user.id);
+    const none = await over();
+    expect([none.status, code(none)]).toEqual([403, 'APPROVAL_IMPOSSIBLE']);
+    expect(msg(none)).toContain('Nobody who is still in the team can approve this');
+  });
+
+  /** Files a v0.8 above-cap proposal of the team's owner under the mandate, naming the signed approvers' DIDs as readers (as a gateway does). */
+  async function fileAboveCap(t: Awaited<ReturnType<typeof team>>, authorizationId: string) {
+    const dids = [t.bob.user.did, t.carol.user.did];
+    const owner = (await userRow(t.owner.user.id)).did;
+    const hash = computeProposalContentHash({ amount: 1 });
+    const wrap = () => ({ ct: Buffer.alloc(48, 1).toString('base64url'), enc: Buffer.alloc(32, 2).toString('base64url') });
+    const res = await proposalsRoute.POST(new NextRequest('http://localhost/api/proposals', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': t.owner.apiKey },
+      body: JSON.stringify({
+        authorization_id: authorizationId, profile_id: t.profile.id, tool: 'pay__charge', action: 'pay__charge', actionType: 'charge',
+        execution_context: { charge_amount: 10 }, pending_domains: [], pending_approvers: dids, proposalContentHash: hash,
+        content: { v: 1, alg: 'HPKE-X25519-HKDF-SHA256-AES256GCM', ciphertext: Buffer.alloc(40, 3).toString('base64url'), hash,
+          keys: {}, encrypted_keys: Object.fromEntries([owner, ...dids].map((d) => [d, wrap()])), readers: [owner, ...dids], unreadable: [] },
+      }),
+    }));
+    return { status: res.status, body: await res.json() as { proposal?: { pendingApprovers?: string[] }; errors?: Array<{ code?: string; message?: string }> } };
+  }
+  async function v08Mandate(t: Awaited<ReturnType<typeof team>>) {
+    const body = mandateBodyFor(t.profile, t.group.id, (await userRow(t.owner.user.id)).did, { charge_max: 10 });
+    const res = await mandateRoute.POST(new NextRequest('http://localhost/api/as/mandate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': t.owner.apiKey }, body: JSON.stringify(body),
+    }));
+    expect(res.status, JSON.stringify(await res.clone().json())).toBe(201);
+    return body.authorization_id as string;
+  }
+
+  it('0.8 filing, "Cora can still approve": one signed approval and one approver left: filed to the one who remains; the one who left never counts', async () => {
+    const t = await team(1);
+    const authz = await v08Mandate(t);
+    await disableMember(t.group.id, t.bob.user.id, t.owner.user.id);
+    const r = await fileAboveCap(t, authz);
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body.proposal?.pendingApprovers).toEqual([t.carol.user.id]);
+  });
+
+  it('0.8 filing: fewer approvers remain than the mandate signs (two needed, one left): refused "Give the mandate again", nothing filed', async () => {
+    const t = await team(2);
+    const authz = await v08Mandate(t);
+    expect((await fileAboveCap(t, authz)).status).toBe(201);   // everybody there: filed
+    await disableMember(t.group.id, t.bob.user.id, t.owner.user.id);
+    const before = (await sql<{ n: string }>`select count(*)::text as n from proposals`.execute(getDb())).rows[0].n;
+    const r = await fileAboveCap(t, authz);
+    expect(r.status, JSON.stringify(r.body)).toBe(400);
+    expect(r.body.errors?.[0]?.code).toBe('PROPOSAL_APPROVERS_INVALID');
+    expect(r.body.errors?.[0]?.message).toContain('Give the mandate again');
+    expect((await sql<{ n: string }>`select count(*)::text as n from proposals`.execute(getDb())).rows[0].n).toBe(before);
   });
 
   it('0.7 ticket, the team-ceiling path (an above-cap record with no signed caps): the same filter on its approvers', async () => {
@@ -1678,6 +1746,41 @@ describe('the ticket and proposal routes after a new root DID', () => {
     expect([proposals.status, await errCode(proposals)]).toEqual([403, 'APPROVER_RECONFIRMATION_REQUIRED']);
     await flag(t.bob.user.id, false);
     expect((await list(t.bob)).status).toBe(200);
+  });
+
+  it('a person who left the team (disabled, or no member row) is told they are no longer a member, never "You took a new identity"; a member awaiting re-confirmation still is', async () => {
+    const t = await team(1);
+    const authz = await grant(t.owner, t.profile, { bounds: { charge_max: 10 }, groupId: t.group.id });
+    const p = await proposeVia(t.owner, authz, t.profile, { pending_approvers: [t.bob.user.id, t.carol.user.id], pending_domains: [t.owner.user.id], execution_context: { charge_amount: 10 } });
+    const id = p.body.id ?? p.body.proposal?.id;
+    // a team that has a signed member list: only an active member can decide (the old rule holds elsewhere)
+    await sql`
+      insert into team_member_lists (team_id, version, list_hash, list, sigs, stored_by, stored_at)
+      values (${t.group.id}, 1, ${'sha256:' + 'ab'.repeat(32)}, ${JSON.stringify({ v: 1 })}::jsonb, '[]'::jsonb, ${t.owner.user.id}, 0)
+    `.execute(getDb());
+    try {
+      const list = (as: { apiKey: string }) => proposalByIdRoute.GET(
+        new NextRequest(`http://localhost/api/proposals/${id}`, { method: 'GET', headers: { 'X-API-Key': as.apiKey } }), { params: Promise.resolve({ id }) },
+      );
+      const messageOf = async (r: Response) => ((await r.json()) as { errors?: Array<{ message?: string }> }).errors?.[0]?.message ?? '';
+      // awaiting a re-confirmation (new identity): the old sentence
+      await flag(t.bob.user.id, true);
+      const awaiting = await list(t.bob);
+      expect([awaiting.status, await messageOf(awaiting.clone())]).toEqual([403, expect.stringContaining('You took a new identity')]);
+      await flag(t.bob.user.id, false);
+      // removed from the team: the reason is that, whatever else holds
+      await disableMember(t.group.id, t.bob.user.id, t.owner.user.id);
+      const left = await list(t.bob);
+      expect([left.status, await errCode(left.clone())]).toEqual([403, 'APPROVER_RECONFIRMATION_REQUIRED']);
+      const text = await messageOf(left);
+      expect(text).toContain('no longer an active member');
+      expect(text).not.toContain('new identity');
+      // the same, in both states at once: leaving is the reason that counts
+      await flag(t.bob.user.id, true);
+      expect(await messageOf(await list(t.bob))).toContain('no longer an active member');
+    } finally {
+      await sql`delete from team_member_lists where team_id = ${t.group.id}`.execute(getDb());
+    }
   });
 
   it('the owner of an old mandate is refused even if its revocation row were missing (OWNER_IDENTITY_CHANGED)', async () => {
