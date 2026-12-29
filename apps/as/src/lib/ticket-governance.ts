@@ -91,14 +91,22 @@ export function findSwitchedOff(profile: AgentProfile, bounds: Record<string, un
  * offending field name, or null. A value that is present but not a number, on a field a per-transaction bound
  * requires for this action type (`requiredFor`), is left to that bound's own refusal (BOUND_EXCEEDED, as before).
  */
-export function findInvalidAmount(execution: Record<string, unknown>, profile: AgentProfile, actionType?: string): string | null {
+export function findInvalidAmount(
+  execution: Record<string, unknown>,
+  profile: AgentProfile,
+  actionType?: string,
+  bounds?: Record<string, unknown>,
+): string | null {
   const fields = (profile.boundsSchema?.fields ?? {}) as Record<string, ProfileBoundsField>;
   const read = new Set<string>();
   const ownRefusal = new Set<string>();
-  for (const def of Object.values(fields)) {
+  for (const [name, def] of Object.entries(fields)) {
     const bt = def.boundType;
     if (bt && (bt.kind === 'cumulative_sum' || bt.kind === 'per_transaction')) read.add(bt.of);
-    if (bt?.kind === 'per_transaction' && actionType !== undefined && bt.requiredFor?.includes(actionType)) ownRefusal.add(bt.of);
+    // Security review A6-3: the bound's own refusal answers only when that bound actually runs, i.e. the mandate sets it
+    // (`bounds` given). Without it a blank or hex string on a requiredFor field slipped through untouched.
+    if (bt?.kind === 'per_transaction' && actionType !== undefined && bt.requiredFor?.includes(actionType)
+        && (bounds === undefined || bounds[name] !== undefined)) ownRefusal.add(bt.of);
   }
   for (const field of read) {
     const v = execution[field];

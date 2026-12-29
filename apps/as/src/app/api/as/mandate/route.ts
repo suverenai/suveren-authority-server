@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
-import { requireAuth, AuthError, unauthorizedResponse } from '@/lib/auth';
+import { requireAuth, AuthError, unauthorizedResponse, authErrorResponse } from '@/lib/auth';
 import {
   computeBoundsHash,
   computeProfileHash,
@@ -1120,6 +1120,14 @@ export async function POST(request: NextRequest) {
     const createResult = await createAuthorization(candidateRecord);
     if (createResult === 'exists') {
       const existing = (await getAuthorization(authorization_id))!;
+      // Review of A3-1: the same content re-posted by another account onto this authorization_id would overwrite the owner's
+      // stored mandate while `createdBy` (whom tickets go to) stays the owner. Only the owner re-posts or renews.
+      if (existing.createdBy !== auth.userId) {
+        return errorResponse(403, {
+          code: 'AUTHZ_MISMATCH',
+          message: 'authorization_id belongs to another account. A different decision must mint a new authorization_id.',
+        });
+      }
       if (existing.groupId !== group_id) {
         return errorResponse(403, {
           code: 'AUTHZ_MISMATCH',
@@ -1256,7 +1264,8 @@ export async function POST(request: NextRequest) {
     }, { status: 201 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return unauthorizedResponse();
+      // A cross-site cookie write (security review A6-5) answers its own 403, never a bare 401 ("signed out").
+      return error.code === 'CROSS_SITE' ? authErrorResponse(error) : unauthorizedResponse();
     }
     if (error instanceof DeviceRouteError) return deviceErrorResponse(error);
     console.error('[AS] Mandate error:', error);

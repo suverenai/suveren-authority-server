@@ -122,11 +122,15 @@ export async function requireAuth(request: NextRequest): Promise<AuthResult> {
  * SameSite=strict, which stops other sites but not a page on the same site (a sibling subdomain such as the phone-app host,
  * or script injected there), and a `text/plain` POST needs no preflight. The same test the admin and enrolment routes apply
  * (`refuseCrossSite`): a browser's `Sec-Fetch-Site` other than same-origin, or an `Origin` that is not one of ours, is refused.
- * A program sends neither (a gateway's cookie session from Node, the e2e suite), so it passes; the phone app sends no cookie
+ * A program sends neither (the e2e suite, a script), so it passes; a gateway's own session (kind 'gateway') is exempt; the phone app sends no cookie
  * (bearer token, `credentials: 'omit'`) and the API key and bearer paths are not touched. Reads are not touched.
  */
-export function refuseCrossSiteCookieWrite(auth: Pick<AuthResult, 'authMode'>, request: NextRequest): void {
+export function refuseCrossSiteCookieWrite(auth: Pick<AuthResult, 'authMode' | 'sessionKind'>, request: NextRequest): void {
   if (auth.authMode !== 'session') return;
+  // A gateway's session (kind 'gateway', opened only with the API key and the gateway's version header, kept in the gateway's
+  // vault, never in a browser) is not the same-site attack: the gateway page's own requests reach the AS through the control
+  // plane's proxy with the page's Origin (http://localhost:<port>) and that cookie swapped in. Left alone, as before.
+  if (auth.sessionKind === 'gateway') return;
   const method = request.method.toUpperCase();
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return;
   const site = request.headers.get('sec-fetch-site');

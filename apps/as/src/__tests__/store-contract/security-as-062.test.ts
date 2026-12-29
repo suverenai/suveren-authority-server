@@ -18,7 +18,7 @@ import { addFixtureProfile } from '../../test/profile-fixtures';
 import { createGroup, joinGroup } from '../../lib/groups-store';
 import { setProfileConfig } from '../../lib/profile-config-store';
 import { mintAuthorizationId } from '../../lib/authz-store';
-import { createSession } from '../../lib/session';
+import { createSession, createGatewaySession } from '../../lib/session';
 
 async function call(p: Promise<Response>): Promise<RouteResult> {
   const res = await p;
@@ -214,6 +214,17 @@ describe('A6-3: an amount that is no number is never ticketed as zero', () => {
     expect(code(await ticket(alice, { authorizationId, profile, executionContext: { amount: '100' } }))).toBe('CUMULATIVE_LIMIT_EXCEEDED');
   });
 
+  it('neither cap set: a hex or blank amount is still refused (400), never ticketed', async () => {
+    const alice = await newActor('alice');
+    const profile = await chargeProfile(alice.user.id);
+    const plain = await grant(alice, profile, { bounds: {} });
+    for (const amount of ['', '0x64']) {
+      const r = await ticket(alice, { authorizationId: plain, profile, executionContext: { amount } });
+      expect(r.status, JSON.stringify(r.body)).toBe(400);
+      expect(code(r)).toBe('MALFORMED_TICKET_REQUEST');
+    }
+  });
+
   it('a sum bound alone (no per-transaction cap set) refuses a blank amount too', async () => {
     const alice = await newActor('alice');
     const profile = await chargeProfile(alice.user.id);
@@ -288,6 +299,21 @@ describe('A3-1: only the mandate\'s owner draws tickets on it and files requests
   });
 });
 
+describe('A3-1 (review): another account cannot re-post onto an owner\'s authorization_id', () => {
+  it('the same content from a teammate who may grant is refused 403 AUTHZ_MISMATCH', async () => {
+    const gina = await newActor('gina');
+    const carl = await newActor('carl');
+    const teamId = await team(gina, [carl]);
+    const profile = await chargeProfile(gina.user.id);
+    await setProfileConfig(teamId, profile.id, { approvers: [], grantors: 'all' });
+    const authorization_id = mintAuthorizationId();
+    expect((await mandate(gina, profile, teamId, { authorization_id, bounds: { amount_max: 100 } })).status).toBe(201);
+    const again = await mandate(carl, profile, teamId, { authorization_id, bounds: { amount_max: 100 } });
+    expect(again.status, JSON.stringify(again.body)).toBe(403);
+    expect(code(again)).toBe('AUTHZ_MISMATCH');
+  });
+});
+
 describe('A6-5: a write on the dashboard cookie comes from this server\'s own pages', () => {
   async function setup() {
     const alice = await newActor('alice');
@@ -316,6 +342,35 @@ describe('A6-5: a write on the dashboard cookie comes from this server\'s own pa
     expect((await own.post({ origin: BASE, 'sec-fetch-site': 'same-origin' })).status).toBeLessThan(300);
     const program = await setup();
     expect((await program.post({ 'sec-fetch-mode': 'cors' })).status, 'Node fetch sends only sec-fetch-mode').toBeLessThan(300);
+  });
+
+  it('a gateway\'s own session (kind gateway) passes with the gateway page\'s Origin: the control plane proxies the page', async () => {
+    const alice = await newActor('alice');
+    const profile = await chargeProfile(alice.user.id);
+    const { token } = await createGatewaySession(alice.user.id);
+    const r = await call(mandatePOST(new NextRequest(`${BASE}/api/as/mandate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: `hap-session=${token}`, origin: 'http://localhost:3400', 'sec-fetch-site': 'same-origin' },
+      body: JSON.stringify({
+        authorization_id: mintAuthorizationId(), profile_id: profile.id, profile_hash: computeProfileHash(profile), supported_versions: ['0.7'],
+        group_id: alice.group.id, bounds: { profile: profile.id, amount_max: 10 }, scope_hash: 'sha256:ctx', domain: 'owner', did: alice.user.did,
+        gate_content_hashes: { intent: 'sha256:intent' }, execution_context_hash: 'sha256:ec', ttl: 3600, commitment_mode: 'automatic',
+      }),
+    })));
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+  });
+
+  it('a browser session on the mandate route from another origin answers 403 CROSS_SITE, not a bare 401', async () => {
+    const alice = await newActor('alice');
+    const profile = await chargeProfile(alice.user.id);
+    const token = await createSession(alice.user.id, 'browser');
+    const r = await call(mandatePOST(new NextRequest(`${BASE}/api/as/mandate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain', cookie: `hap-session=${token}`, origin: 'https://app.evil-sibling.example', 'sec-fetch-site': 'same-site' },
+      body: JSON.stringify({ authorization_id: mintAuthorizationId(), profile_id: profile.id, group_id: alice.group.id }),
+    })));
+    expect(r.status).toBe(403);
+    expect(r.body.errors[0].code).toBe('CROSS_SITE');
   });
 
   it('the API key is not affected by an Origin header', async () => {

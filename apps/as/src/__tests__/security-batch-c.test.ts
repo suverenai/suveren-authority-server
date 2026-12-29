@@ -179,7 +179,7 @@ describe('C0b — a capability switch set to its most restrictive value turns th
     expect((await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(id)))).status, '`book` is not governed by the switch').toBe(201);
   });
 
-  it('C0b: a teammate asking on the owner\'s mandate is refused the same way', async () => {
+  it('C0b: a teammate asking on the owner\'s mandate gets no ticket (refused as not the owner, A3-1)', async () => {
     mockTeam('bob');
     const id = await seed();
     const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', holdTicket(id)));

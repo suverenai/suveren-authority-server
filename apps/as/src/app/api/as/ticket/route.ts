@@ -1264,7 +1264,7 @@ export async function POST(request: NextRequest) {
     // C8 (security plan): a value a bound reads is a finite, non-negative number, for every version. A negative
     // amount lowered the running total of a cumulative_sum bound; a non-numeric one was read as "nothing".
     {
-      const invalid = findInvalidAmount((executionContext ?? {}) as Record<string, unknown>, profile, actionType);
+      const invalid = findInvalidAmount((executionContext ?? {}) as Record<string, unknown>, profile, actionType, (record.bounds ?? {}) as Record<string, unknown>);
       if (invalid) {
         return errorResponse(400, {
           code: 'MALFORMED_TICKET_REQUEST',

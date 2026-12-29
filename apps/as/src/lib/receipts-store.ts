@@ -269,7 +269,8 @@ function aggregate(receipts: ExecutionReceipt[], sinceSec: number): WindowAgg {
     if (r.timestamp < sinceSec) continue;
     agg.count += 1;
     for (const [k, v] of Object.entries(r.executionContext ?? {})) {
-      const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : undefined;
+      // Security review A6-3: a stored string counts only as a plain decimal ('' is not 0, '0x64' is not 100).
+      const n = typeof v === 'number' ? v : typeof v === 'string' ? (/^\d+(\.\d+)?$/.test(v) ? Number(v) : undefined) : undefined;
       if (n === undefined || Number.isNaN(n)) continue;
       agg.sums[k] = (agg.sums[k] ?? 0) + n;
     }
@@ -310,7 +311,8 @@ export async function getReceiptsSince(
     where group_id = ${groupId} and (profile_id = ${area} or starts_with(profile_id, ${`${area}@`}))
       ${typeFilter} and "timestamp" >= ${sinceSec}
   `.execute(trx);
-  // starts_with also matches an id whose own key merely begins with `<area>@` (a name that itself holds an "@"); keep exactly the area.
+  // The index serves the group_id prefix (one team's receipts of the window); the area is filtered there. starts_with also
+  // matches an id whose own key merely begins with `<area>@` (a name that itself holds an "@"); keep exactly the area.
   return rows.filter((r) => profileKeyOf(r.profile_id) === area).map(fromRow);
 }
 
