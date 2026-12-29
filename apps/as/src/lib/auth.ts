@@ -21,6 +21,7 @@ import { getDb } from './db';
 import { deviceKeysEnabled, apiKeyRetireEnabled } from './device-keys/flag';
 import { resolveDeviceAuth, touchPhoneSession } from './device-keys/device-session';
 import { DeviceRouteError } from './device-keys/errors';
+import { crossSiteText, ownOrigins } from './device-keys/enrolment';
 import { PASSKEY_TEXTS } from './device-keys/passkey-texts';
 import { isServerAdmin } from './server-admins';
 import { ADMIN_PASSKEY } from './member-texts';
@@ -112,7 +113,27 @@ export async function requireAuth(request: NextRequest): Promise<AuthResult> {
     if (auth.deviceToken && request.method !== 'GET' && request.method !== 'HEAD') await touchPhoneSession(auth.deviceToken);
   }
   await refuseEmailLinkWrite(auth, request.method);
+  refuseCrossSiteCookieWrite(auth, request);
   return auth;
+}
+
+/**
+ * Security review A6-5: a write authorised by the dashboard cookie must come from this server's own pages. The cookie is
+ * SameSite=strict, which stops other sites but not a page on the same site (a sibling subdomain such as the phone-app host,
+ * or script injected there), and a `text/plain` POST needs no preflight. The same test the admin and enrolment routes apply
+ * (`refuseCrossSite`): a browser's `Sec-Fetch-Site` other than same-origin, or an `Origin` that is not one of ours, is refused.
+ * A program sends neither (a gateway's cookie session from Node, the e2e suite), so it passes; the phone app sends no cookie
+ * (bearer token, `credentials: 'omit'`) and the API key and bearer paths are not touched. Reads are not touched.
+ */
+export function refuseCrossSiteCookieWrite(auth: Pick<AuthResult, 'authMode'>, request: NextRequest): void {
+  if (auth.authMode !== 'session') return;
+  const method = request.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return;
+  const site = request.headers.get('sec-fetch-site');
+  const origin = request.headers.get('origin');
+  if ((site && site !== 'same-origin') || (origin && !ownOrigins(request).includes(origin))) {
+    throw new AuthError(crossSiteText(), 'CROSS_SITE');
+  }
 }
 
 /**
@@ -198,7 +219,7 @@ export function authErrorResponse(error: AuthError): NextResponse {
  * email-link refusal (`403 EMAIL_LINK_READ_ONLY`, switch on only), so no other caller's status changes.
  */
 export function authErrorOr401(error: AuthError, message?: string): NextResponse {
-  return error.code === 'EMAIL_LINK_READ_ONLY' ? authErrorResponse(error) : unauthorizedResponse(message);
+  return error.code === 'EMAIL_LINK_READ_ONLY' || error.code === 'CROSS_SITE' ? authErrorResponse(error) : unauthorizedResponse(message);
 }
 
 export function unauthorizedResponse(message = 'Authentication required'): NextResponse {

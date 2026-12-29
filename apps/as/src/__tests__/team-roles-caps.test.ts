@@ -319,7 +319,9 @@ describe('TR5/TR6 — team permissions, above-cap approval, read limits', () => 
       expect(body.commitment_mode).toBe('review_above_cap');
     });
 
-    it('does not promote a "review" request — full review already covers every call', async () => {
+    // Security review A6-2: a v0.7 `review` mandate cannot carry the team's above-cap rule (hap-core: above-cap fields only under
+    // review_above_cap), and the owner committing their own proposal cleared the cap alone. Above the team's approval cap it is refused.
+    it('a v0.7 "review" request above an approval cap is refused (422 cap_exceeded), never signed without the team\'s rule', async () => {
       await setProfileConfig(GROUP_ID, PROFILE_ID, {
         approvers: ['bob', 'carol'],
         grantors: ['alice'],
@@ -331,9 +333,9 @@ describe('TR5/TR6 — team permissions, above-cap approval, read limits', () => 
         commitment_mode: 'review',
         bounds: { profile: PROFILE_ID, send_daily_max: 75, read_access: 'unlimited' },
       }));
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(422);
       const body = await res.json();
-      expect(body.commitment_mode).toBe('review');
+      expect(body.errors?.[0]?.code ?? body.error).toBe('cap_exceeded');
     });
   });
 

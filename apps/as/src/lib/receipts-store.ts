@@ -3,7 +3,7 @@
  * tracking. Postgres (`receipts`, `receipt_idempotency`). See docs/data-model.md.
  *
  * C1 fix (docs/conformance-detail.md): cumulative bounds are shared per
- * (groupId, profileId) — NOT by authorization — and a bound counts every
+ * (groupId, profile area: the profile id without its version, A6-1) — NOT by authorization — and a bound counts every
  * action type it governs (its `appliesTo`, or all of the profile's when it
  * declares none), so N parallel tickets against a shared budget must
  * serialize across that whole partition, even when they come from different
@@ -31,6 +31,7 @@ import { getDb, type Executor } from './db';
 import type { ProfileLimits } from './limits-store';
 import type { AgentBoundsParams, ProfileBoundsField } from '@humanagencyp/hap-core';
 import { boundActionTypeScope } from './bound-selection';
+import { profileKeyOf } from './profile-versions';
 
 export interface ExecutionReceipt {
   id: string;
@@ -185,7 +186,8 @@ function todayStr(): string {
  * profiles are not affected.
  */
 export async function lockBudget(trx: Executor, groupId: string, profileId: string): Promise<void> {
-  const key = `${groupId}::${profileId}`;
+  // Security review A6-1: the partition is the AREA (the profile id without its version), the same one the reads below count.
+  const key = `${groupId}::${profileKeyOf(profileId)}`;
   await sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`.execute(trx);
 }
 
@@ -283,8 +285,14 @@ function aggregate(receipts: ExecutionReceipt[], sinceSec: number): WindowAgg {
 export type ActionTypeScope = string | readonly string[] | null;
 
 /**
- * All receipts for (groupId, profileId) of the given action types with
+ * All receipts for (groupId, the AREA of profileId) of the given action types with
  * timestamp >= sinceSec.
+ *
+ * Security review A6-1: the area is the profile id without its version (`profileKeyOf`), so every version of one
+ * profile spends one budget in a group. Counted per exact version, a member holding mandates on `x@0.11` and
+ * `x@0.12` got every cumulative limit once per version: a team's hard daily cap was multiplied by the number of
+ * versions in use (a team's settings carry over to a newer version). Action types and the summed field are read
+ * by name from each receipt, as before; no profile, version or field is named here.
  */
 export async function getReceiptsSince(
   groupId: string,
@@ -296,11 +304,14 @@ export async function getReceiptsSince(
   const list = actionTypes === null ? null : typeof actionTypes === 'string' ? [actionTypes] : actionTypes;
   if (list !== null && list.length === 0) return [];
   const typeFilter = list === null ? sql`` : sql`and action_type in (${sql.join(list.map((t) => sql`${t}`))})`;
+  const area = profileKeyOf(profileId);
   const { rows } = await sql<ReceiptRow>`
     select * from receipts
-    where group_id = ${groupId} and profile_id = ${profileId} ${typeFilter} and "timestamp" >= ${sinceSec}
+    where group_id = ${groupId} and (profile_id = ${area} or starts_with(profile_id, ${`${area}@`}))
+      ${typeFilter} and "timestamp" >= ${sinceSec}
   `.execute(trx);
-  return rows.map(fromRow);
+  // starts_with also matches an id whose own key merely begins with `<area>@` (a name that itself holds an "@"); keep exactly the area.
+  return rows.filter((r) => profileKeyOf(r.profile_id) === area).map(fromRow);
 }
 
 /**

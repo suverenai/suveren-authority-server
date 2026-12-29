@@ -206,15 +206,13 @@ describe('POST /api/as/ticket — idempotency key scoping across group members',
     expect(aliceRes.status).toBe(201);
     expect(alice.ticket.userId).toBe('alice');
 
+    // Security review A3-1: a teammate gets no ticket on alice's mandate at all, so never a replay of hers either.
     mockAuth('bob');
     const bobRes = await ticketPOST(makeRequest('http://localhost/api/as/ticket', TICKET_BODY));
     const bob = await bobRes.json();
-    expect(bobRes.status).toBe(201);
-    expect(bob.ticket.userId).toBe('bob');
-
-    // Independent executions, not a replay of alice's receipt.
-    expect(bob.ticket.id).not.toBe(alice.ticket.id);
-    expect(bob.idempotent).toBeUndefined();
+    expect(bobRes.status).toBe(403);
+    expect(bob.errors[0].code).toBe('NOT_AUTHORIZED_FOR_MANDATE');
+    expect(bob.ticket).toBeUndefined();
   });
 
   it('the same member replaying the same key gets the original receipt back (idempotent)', async () => {

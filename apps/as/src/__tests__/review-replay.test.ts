@@ -190,7 +190,7 @@ describe('POST /api/as/ticket — review-path replay of an already-executed prop
     expect(replayBody.error).toBeUndefined();
   });
 
-  it('a DIFFERENT caller gets PROPOSAL_ALREADY_EXECUTED, never the original receipt', async () => {
+  it('a DIFFERENT caller never gets the original receipt (A3-1: refused as not the owner)', async () => {
     const proposal = await seedCommittedProposal();
     mockAuth('alice');
     const first = await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(proposal.id)));
@@ -199,9 +199,10 @@ describe('POST /api/as/ticket — review-path replay of an already-executed prop
     mockAuth('bob'); // active group member, but never issued a receipt for this proposal
     const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(proposal.id)));
     const body = await res.json();
-    expect(res.status).toBe(409);
+    // Security review A3-1: not the mandate's owner, so refused before any proposal is looked at.
+    expect(res.status).toBe(403);
     expect(body.approved).toBe(false);
-    expect(body.errors[0].code).toBe('PROPOSAL_ALREADY_EXECUTED');
+    expect(body.errors[0].code).toBe('NOT_AUTHORIZED_FOR_MANDATE');
     expect(body.ticket).toBeUndefined();
   });
 

@@ -10,7 +10,7 @@ import { resolveProfile } from '@/lib/profiles-store';
 import { resolveProfileConfig } from '@/lib/profile-config-inherit';
 import { resolvePinnedProfile } from '@/lib/profile-pin';
 import { isUngovernedActionType, findSwitchedOff } from '@/lib/ticket-governance';
-import { getGroup, getGroupMember, memberStatus } from '@/lib/groups-store';
+import { getGroup } from '@/lib/groups-store';
 import { getActiveWorkspace, personalPausedError, NoActiveWorkspaceError } from '@/lib/active-workspace';
 import { isOneCompany } from '@/lib/config';
 import { NO_TEAM, TEAM_ONLY_TEXT } from '@/lib/company-team';
@@ -117,17 +117,15 @@ export async function POST(request: NextRequest) {
     }
 
     // Authorize the caller against THIS authorization, the same rule the ticket
-    // route applies: the mandate's owner, or an active member of its group.
-    // requireAuth only proves who the caller is; without this, any account could
-    // file proposals under another account's mandate.
+    // route applies: the mandate's owner only. requireAuth only proves who the caller is;
+    // without this, any account could file proposals under another account's mandate.
+    // Security review A3-1: any active member of the group used to pass, so a colleague filed an
+    // above-cap request on someone else's mandate that its owner never made, and drew its ticket.
     if (record.createdBy !== auth.userId) {
-      const member = record.groupId ? await getGroupMember(record.groupId, auth.userId) : null;
-      if (!member || memberStatus(member) === 'disabled') {
-        return NextResponse.json(
-          { error: 'You are not the owner of this authorization, nor an active member of its group', code: 'NOT_AUTHORIZED_FOR_MANDATE' },
-          { status: 403 },
-        );
-      }
+      return NextResponse.json(
+        { error: 'DRAFT: Only the person who gave this mandate can ask for an action under it.', code: 'NOT_AUTHORIZED_FOR_MANDATE' },
+        { status: 403 },
+      );
     }
 
     // A dead proposal is worse than none: a person would approve it and the

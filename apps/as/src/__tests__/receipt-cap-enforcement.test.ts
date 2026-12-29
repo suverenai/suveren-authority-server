@@ -423,7 +423,8 @@ describe('POST /api/as/mandate — P8.1 commitment_mode not coerced above cap', 
     expect(body.commitment_mode).toBe('review_above_cap');
   });
 
-  it('preserves review commitment_mode on above-cap authority with approvers', async () => {
+  // Security review A6-2: a v0.7 review mandate above an approval-kind team cap is refused (it could not carry the rule).
+  it('refuses a v0.7 review request above an approval-kind team cap (422 cap_exceeded)', async () => {
     setupAttestTeamMocks();
 
     vi.spyOn(profileConfigModule, 'getProfileConfig').mockResolvedValue({
@@ -434,11 +435,9 @@ describe('POST /api/as/mandate — P8.1 commitment_mode not coerced above cap', 
     const req = makeAttestRequest({ ...TEAM_BODY, commitment_mode: 'review' });
     const res = await mandatePOST(req);
 
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(422);
     const body = await res.json();
-    expect(body.above_cap).toBe(true);
-    // commitment_mode must remain 'review' — not coerced
-    expect(body.commitment_mode).toBe('review');
+    expect(body.errors?.[0]?.code ?? body.error).toBe('cap_exceeded');
   });
 
   /**

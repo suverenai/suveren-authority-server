@@ -43,9 +43,9 @@ export async function GET(
     // anyone else gets the summary exactly as before, without the field.
     const member = record.groupId ? await getGroupMember(record.groupId, auth.userId) : null;
     const activeMember = Boolean(member && memberStatus(member) !== 'disabled');
-    // A phone session reads only its own person's mandates (default deny, lib/auth.ts approveAppMayCall): neither the creator
-    // nor an active member of the mandate's group gets the same answer as an unknown id.
-    if (auth.deviceKind === 'approve-app' && record.createdBy !== auth.userId && !activeMember) {
+    // Neither the creator nor an active member of the mandate's group gets the same answer as an unknown id. Security review
+    // A6-8: this used to hold for a phone session only, so any signed-in account read another tenant's mandate summary by id.
+    if (record.createdBy !== auth.userId && !activeMember) {
       return NextResponse.json({ error: 'Authorization not found' }, { status: 404 });
     }
     const cumulativeUsage = activeMember
