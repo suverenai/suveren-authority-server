@@ -23,10 +23,10 @@ import {
   mintAuthorizationId, resetAuthzStore, createAuthorization, addAttestedDomain, publishAuthzAttestation, getAuthzRevocation, addDeferredCommitmentDomain,
 } from '../lib/authz-store';
 import { resetReceiptsStore } from '../lib/receipts-store';
-import { createProposal, casCommitDomain, casApprove, getProposal, getProposalsByDomainForMember } from '../lib/proposal-store';
+import { createProposal, casCommitDomain, casApprove, getProposal, getProposalsByDomainForMember, refusePendingProposalAtomic } from '../lib/proposal-store';
 import { setProfileConfig, deleteProfileConfig, getProfileConfigsForGroup } from '../lib/profile-config-store';
 import { switchOffArea } from '../lib/member-side-effects';
-import { findInvalidAmount } from '../lib/ticket-governance';
+import { findInvalidAmount, findSwitchedOff } from '../lib/ticket-governance';
 import { POST as approvePOST } from '../app/api/proposals/[id]/approve/route';
 import { PUT as limitsPUT } from '../app/api/groups/[id]/limits/route';
 import { computeBoundsHash, computeProfileHash, type AgentProfile } from '@humanagencyp/hap-core';
@@ -154,12 +154,99 @@ beforeEach(async () => {
 describe('C0 — an action type that no bound or capability switch governs', () => {
   it('C0: `remove` (no bound, no switch names it) is refused; `book` and `hold` (a switch is named for it) are ticketed', async () => {
     mockTeam('alice');
-    const id = await seed();
+    // The switch is ON here: C0 asks only whether something governs `hold`. A switch set to "none" is C0b (below).
+    const id = await seed({ bounds: { ...BOUNDS, hold_access: 'allowed' } });
     const refused = await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(id, { actionType: 'remove' })));
     expect(refused.status).toBe(403);
     expect(await errCode(refused)).toBe('BOUND_EXCEEDED');
     expect((await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(id)))).status).toBe(201);
     expect((await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(id, { actionType: 'hold', executionContext: {} })))).status).toBe(201);
+  });
+});
+
+describe('C0b — a capability switch set to its most restrictive value turns the action off (security review 1a)', () => {
+  const holdTicket = (id: string, over: Record<string, unknown> = {}) => ticketBody(id, { actionType: 'hold', executionContext: {}, ...over });
+
+  it('C0b: `hold` under `hold_access: "none"` gets no ticket (BOUND_EXCEEDED naming the switch); other action types still do', async () => {
+    mockTeam('alice');
+    const id = await seed();   // BOUNDS: hold_access "none"
+    const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', holdTicket(id)));
+    expect(res.status).toBe(403);
+    const err = (await res.json()).errors?.[0];
+    expect(err).toMatchObject({ code: 'BOUND_EXCEEDED', field: 'hold_access', actual: 'none', expected: ['allowed'], message: 'This mandate does not allow hold.' });
+    const n = (await sql<{ n: number }>`select count(*)::int as n from receipts where authorization_id = ${id}`.execute(getDb())).rows[0].n;
+    expect(n, 'no ticket was issued').toBe(0);
+    expect((await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(id)))).status, '`book` is not governed by the switch').toBe(201);
+  });
+
+  it('C0b: a teammate asking on the owner\'s mandate is refused the same way', async () => {
+    mockTeam('bob');
+    const id = await seed();
+    const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', holdTicket(id)));
+    expect(res.status).toBe(403);
+    expect(await errCode(res)).toBe('BOUND_EXCEEDED');
+  });
+
+  it('C0b: a proposal for a switched-off action is refused when it is filed, nothing is stored', async () => {
+    mockTeam('alice');
+    const id = await seed({ mode: 'review', deferred: ['alice'] });
+    const filed = await proposalsPOST(makeRequest('http://localhost/api/proposals', {
+      authorization_id: id, profile_id: PROFILE_ID, tool: 'bk__hold', tool_args: {}, execution_context: {}, actionType: 'hold',
+    }));
+    expect(filed.status).toBe(403);
+    expect((await filed.json()).errors?.[0]).toMatchObject({ code: 'BOUND_EXCEEDED', field: 'hold_access', actual: 'none' });
+    const stored = (await sql<{ n: number }>`select count(*)::int as n from proposals where authorization_id = ${id}`.execute(getDb())).rows[0].n;
+    expect(stored).toBe(0);
+  });
+
+  it('C0b: a committed proposal for a switched-off action (filed by an older caller) is closed as refused at ticket time', async () => {
+    mockTeam('alice');
+    const id = await seed({ mode: 'review', deferred: ['alice'] });
+    const p = await createProposal({
+      authorizationId: id, profileId: PROFILE_ID, path: PROFILE_ID, pendingDomains: ['alice'], tool: 'bk__hold', toolArgs: {},
+      executionContext: {}, expiresAt: Math.floor(Date.now() / 1000) + 3600, createdBy: 'alice', submittedBy: 'alice',
+    });
+    expect((await casCommitDomain(p.id, 'alice', 'alice', undefined)).ok).toBe(true);
+    const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', {
+      authorizationId: id, profileId: PROFILE_ID, action: 'bk__hold', actionType: 'hold', executionContext: {},
+      proposalId: p.id, proposalContentHash: p.contentHash,
+    }));
+    expect(res.status).toBe(403);
+    const after = await getProposal(p.id);
+    expect(after?.status).toBe('refused');
+    expect(after?.refusal).toMatchObject({ code: 'BOUND_EXCEEDED', field: 'hold_access' });
+  });
+
+  it('C0b: read from the profile only: a switch declared by `appliesTo`, the LAST value as "off", a middle value is not off', async () => {
+    mockTeam('alice');
+    // A made-up switch with three values that names `book` in appliesTo; its last value turns `book` off, the middle one does not.
+    liveProfile = {
+      ...BASE_PROFILE,
+      boundsSchema: {
+        ...BASE_PROFILE.boundsSchema!,
+        fields: { ...BASE_PROFILE.boundsSchema!.fields, mode_gate: { type: 'string', required: true, boundType: { kind: 'enum', values: ['open', 'narrow', 'shut'] }, appliesTo: ['book'] } },
+        keyOrder: [...(BASE_PROFILE.boundsSchema!.keyOrder ?? []), 'mode_gate'],
+      },
+    } as unknown as AgentProfile;
+    const shut = await seed({ profile: liveProfile, bounds: { ...BOUNDS, mode_gate: 'shut' } });
+    const r1 = await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(shut)));
+    expect(r1.status).toBe(403);
+    expect((await r1.json()).errors?.[0]).toMatchObject({ code: 'BOUND_EXCEEDED', field: 'mode_gate', actual: 'shut', expected: ['open', 'narrow'] });
+    const narrow = await seed({ profile: liveProfile, bounds: { ...BOUNDS, mode_gate: 'narrow' } });
+    expect((await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(narrow)))).status).toBe(201);
+  });
+
+  it('C0b: findSwitchedOff skips a switch with one value (it has no "off") and one that governs another action type', () => {
+    const profile = {
+      ...BASE_PROFILE,
+      boundsSchema: {
+        ...BASE_PROFILE.boundsSchema!,
+        fields: { ...BASE_PROFILE.boundsSchema!.fields, hold_only: { type: 'string', required: true, boundType: { kind: 'enum', values: ['x'] } } },
+      },
+    } as unknown as AgentProfile;
+    expect(findSwitchedOff(profile, { hold_access: 'allowed', hold_only: 'x' }, 'hold')).toBeNull();
+    expect(findSwitchedOff(profile, { hold_access: 'none' }, 'book')).toBeNull();
+    expect(findSwitchedOff(profile, { hold_access: 'none' }, 'hold')).toEqual({ field: 'hold_access', value: 'none', values: ['allowed', 'none'] });
   });
 });
 
@@ -467,5 +554,80 @@ describe('area switched off for the team', () => {
     expect(left).toEqual(['other@0.1']);
     const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(mine)));
     expect(await errCode(res)).toBe('MANDATE_REVOKED');
+  });
+});
+
+/**
+ * AS 0.6.1. The filer check reads the team from its REAL row: getGroup is not mocked here, because a team's stored
+ * `is_personal = false` comes back as `isPersonal: undefined`, and a mock with `isPersonal: false` hid that the check never fired.
+ * Membership and auth stay stubbed as above; they are not what this asks.
+ */
+describe('a team read from its real row (filer check, late decision)', () => {
+  async function realTeamRow() {
+    await sql`insert into groups (id, name, created_by, invite_code, invite_expires_at, created_at, is_personal, owner_user_id, allow_lazy_enable)
+      values (${GROUP_ID}, 'Team', 'alice', ${`inv-${GROUP_ID}`}, null, 0, false, null, false)
+      on conflict (id) do update set is_personal = false`.execute(getDb());
+  }
+  function mockTeamMembersOnly(userId: string, members: string[] = ['alice', 'bob', 'carol', 'dave']) {
+    mockAuth(userId);
+    vi.spyOn(groupsModule, 'getGroupMember').mockImplementation(async (_g: string, uid: string) =>
+      members.includes(uid) ? { groupId: GROUP_ID, userId: uid, domains: [uid], joinedAt: 0, status: 'active' } : null);
+    vi.spyOn(groupsModule, 'memberStatus').mockReturnValue('active');
+    vi.spyOn(pathDomainsModule, 'getProfileDomains').mockResolvedValue(null);
+    vi.spyOn(pathDomainsModule, 'getGroupPathDomains').mockResolvedValue({});
+    vi.spyOn(profilesModule, 'resolveProfile').mockImplementation(async (id: string) => (id === 'bk@0.0' ? undefined : liveProfile));
+  }
+
+  it('the real row is a team, and isTeamGroup says so although isPersonal reads undefined', async () => {
+    await realTeamRow();
+    const g = await groupsModule.getGroup(GROUP_ID);
+    expect(g?.isPersonal).toBeUndefined();
+    expect(groupsModule.isTeamGroup(g)).toBe(true);
+    expect(groupsModule.isTeamGroup(null)).toBe(false);
+    expect(groupsModule.isTeamGroup({ ...g!, isPersonal: true })).toBe(false);
+  });
+
+  it('R6 (real row): the teammate who filed is refused as its approver, and an approval of theirs does not count at the ticket', async () => {
+    await realTeamRow();
+    mockTeamMembersOnly('alice');
+    const id = await seed({ mode: 'review_above_cap', caps: { book_daily_max: 0 }, approvers: ['bob', 'carol'] });
+    const p = await createProposal({
+      authorizationId: id, profileId: PROFILE_ID, path: PROFILE_ID, pendingDomains: [], tool: 'bk__do', toolArgs: {},
+      executionContext: {}, expiresAt: Math.floor(Date.now() / 1000) + 3600, createdBy: 'alice', submittedBy: 'carol', pendingApprovers: ['bob', 'carol'],
+    });
+    mockTeamMembersOnly('carol');
+    const refused = await approvePOST(makeRequest(`http://localhost/api/proposals/${p.id}/approve`, {}), { params: { id: p.id } });
+    expect(refused.status).toBe(403);
+    expect(await errCode(refused)).toBe('APPROVER_IS_PROPOSER');
+    expect((await getProposal(p.id))?.approvedBy ?? {}).toEqual({});
+    // A row from before this rule that holds her approval: the ticket route does not count it.
+    expect((await casApprove(p.id, 'carol', 'rcpt', 1)).ok).toBe(true);
+    mockTeamMembersOnly('alice');
+    const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', {
+      authorizationId: id, profileId: PROFILE_ID, action: 'bk__do', actionType: 'book', executionContext: {},
+      proposalId: p.id, proposalContentHash: p.contentHash,
+    }));
+    expect(res.status).toBe(409);
+    expect(await errCode(res)).toBe('APPROVAL_REQUIRED');
+    const n = (await sql<{ n: number }>`select count(*)::int as n from receipts where authorization_id = ${id}`.execute(getDb())).rows[0].n;
+    expect(n, 'no ticket was issued').toBe(0);
+  });
+
+  it('a late decision on a closed proposal whose approvers were emptied is PROPOSAL_ALREADY_DECIDED (v0.8), not DECIDER_INVALID', async () => {
+    await realTeamRow();
+    mockTeamMembersOnly('alice');
+    const id = await seed({ mode: 'review_above_cap', version: '0.8', caps: { book_daily_max: 0 }, approvers: ['bob', 'carol'] });
+    const p = await createProposal({
+      authorizationId: id, profileId: PROFILE_ID, path: PROFILE_ID, pendingDomains: [], tool: 'bk__do', toolArgs: {},
+      executionContext: {}, expiresAt: Math.floor(Date.now() / 1000) + 3600, createdBy: 'alice', submittedBy: 'alice', pendingApprovers: ['bob', 'carol'],
+    });
+    // As a departure closes it (member-side-effects): refused, nobody left on pending_approvers.
+    await refusePendingProposalAtomic(p.id, { code: 'APPROVAL_IMPOSSIBLE', message: 'closed', field: 'pending_approvers' });
+    await sql`update proposals set pending_approvers = '[]'::jsonb where id = ${p.id}`.execute(getDb());
+    expect((await getProposal(p.id))?.pendingApprovers ?? []).toEqual([]);
+    mockTeamMembersOnly('carol');
+    const late = await approvePOST(makeRequest(`http://localhost/api/proposals/${p.id}/approve`, { proposalContentHash: p.contentHash }), { params: { id: p.id } });
+    expect(late.status).toBe(409);
+    expect(await errCode(late)).toBe('PROPOSAL_ALREADY_DECIDED');
   });
 });

@@ -18,9 +18,9 @@ ARG NODE_IMAGE=node:22-alpine@sha256:9b3daf9d7e9859e656fbee474011092d9235b866b0f
 # (a tag or a commit sha); GATEWAY_SHA is the commit it MUST resolve to: the build fails if they differ, so a
 # moved tag or a rewritten branch can never change what ships. To move to a new gateway release change both
 # together. This is the only place they are written (scripts/selfhost-image-check.sh reads GATEWAY_SHA here).
-# Gateway release 0.54.0 (tag v0.54.0), the first release with the runtime AS-address tag (`suveren-as-url`).
-ARG GATEWAY_REF=61c208057bcce42ebbf70e068589a3aa8000875c
-ARG GATEWAY_SHA=61c208057bcce42ebbf70e068589a3aa8000875c
+# Gateway release 0.58.0 (tag v0.58.0): the phone app with team approval. Needs the runtime AS-address tag (`suveren-as-url`, since 0.54.0).
+ARG GATEWAY_REF=8377fbf179b5ff910f67735ddc6fbd0a587a6b35
+ARG GATEWAY_SHA=8377fbf179b5ff910f67735ddc6fbd0a587a6b35
 
 # ---- deps: install once, cached while source changes ----------------------
 FROM ${NODE_IMAGE} AS deps

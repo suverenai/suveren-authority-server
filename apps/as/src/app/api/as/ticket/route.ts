@@ -52,10 +52,11 @@ import { selectBound, boundActionTypeScope } from '@/lib/bound-selection';
 import { checkBound, type BoundFailure } from '@/lib/bound-check';
 import { computeToolArgsContentHash } from '@/lib/proposal-content';
 import { resolvePinnedProfile } from '@/lib/profile-pin';
-import { isUngovernedActionType, findInvalidAmount } from '@/lib/ticket-governance';
+import { isUngovernedActionType, findInvalidAmount, findSwitchedOff } from '@/lib/ticket-governance';
+import { APPROVER_LEFT_MESSAGE } from '@/lib/member-side-effects';
 import { resolveProfileConfig, carryOverUnreadable } from '@/lib/profile-config-inherit';
 import { areaIsOn } from '@/lib/profile-config-store';
-import { getGroup, getGroupMember, memberStatus } from '@/lib/groups-store';
+import { getGroup, getGroupMember, isTeamGroup, memberStatus } from '@/lib/groups-store';
 import { getUserByDid, getUserById } from '@/lib/users';
 import { awaitingReconfirmation, eligibleApproverIds } from '@/lib/device-keys/approver-confirmation';
 import { mandateOwnerIdentityEnded } from '@/lib/device-keys/identity-reset';
@@ -1160,7 +1161,7 @@ export async function POST(request: NextRequest) {
         const approvalsNeeded = v08 && typeof signedApprovals === 'number' ? signedApprovals : governed ? approvals : 1;
         // The account that filed the proposal never counts as one of its approvers in a team (the filer may be a
         // teammate, not the mandate owner). Outside a team the owner is the filer and may approve their own.
-        const filer = (await getGroup(groupId))?.isPersonal === false ? await getProposalSubmitter(reviewProposal.id) : null;
+        const filer = isTeamGroup(await getGroup(groupId)) ? await getProposalSubmitter(reviewProposal.id) : null;
         // A decision of someone who has left the team, or was removed from it, since they gave it no longer counts.
         const distinctApprovers: string[] = [];
         const departed: string[] = [];
@@ -1175,8 +1176,9 @@ export async function POST(request: NextRequest) {
         // later approver: the owner's gateway runs a proposal id only with the decisions it first saw (a changed set is refused there),
         // so a reopened proposal could collect approvals that never run.
         if (!aboveCapAlreadyCleared && departed.length > 0 && reviewProposal.status === 'committed') {
-          // approved by the owner (2026-12-23): the fact only; the one next step is the gateway's to give.
-          const message = 'An approval on this action came from someone who is no longer in the team, so it no longer counts. Nothing ran.';
+          // approved by the owner (2026-12-23): the fact only; the one next step is the gateway's to give. The removal itself closes
+          // such a proposal with the same sentence (member-side-effects.ts); this is for one approved before that change.
+          const message = APPROVER_LEFT_MESSAGE;
           await refuseProposalAtomic(reviewProposal.id, { code: 'APPROVAL_REQUIRED', message, field: 'approvers' });
           return errorResponse(409, { code: 'APPROVAL_REQUIRED', message, field: 'approvers' });
         }
@@ -1242,9 +1244,8 @@ export async function POST(request: NextRequest) {
     // none for this (INVALID_ACTION_TYPE is "not in the registry"; this one is in it). BOUND_EXCEEDED is what the
     // gateway's own local refusal uses for "this mandate does not allow <action type>", so the AI hears one thing.
     //
-    // What this closes and what it does not: only an action type with NO bound at all. A capability switch the
-    // mandate sets to "none" (for example a delete switch) is not looked at here, because this server does not
-    // read switch values; a crafted request for such an action still gets a ticket. That is an open decision.
+    // What this closes: only an action type with NO bound at all. A capability switch the mandate sets to "none"
+    // (for example a delete switch) is refused below, once the signed bounds are bound to the mandate (C0b).
     if (isUngovernedActionType(profile, actionType)) {
       // A committed proposal riding on this request is closed as refused, as for any bound (`refuseTicket`).
       return await refuseTicket(getDb(), reviewProposal, {
@@ -1334,6 +1335,27 @@ export async function POST(request: NextRequest) {
             'the canonicalisation rules change between the version that signed ' +
             'it and the version verifying it. Re-issue the authorization; the ' +
             'tickets already issued under it remain valid evidence.',
+        });
+      }
+    }
+
+    // C0b (security review 1a): a capability switch that governs this action type and that the mandate sets to the profile's most
+    // restrictive value ("none") turns the action off. The Gatekeeper refuses such a call before it asks; this server refuses it too,
+    // for a request that did not come through such a Gatekeeper. Read from the signed bounds just bound to `bounds_hash` above. Same
+    // code and first sentence as C0 (the gateway's local refusal of a switched-off tool is BOUND_EXCEEDED too); `field`, `expected` and
+    // `actual` as the enum branch of the bound check gives them. A committed proposal riding on it is closed as refused (`refuseTicket`).
+    {
+      const off = findSwitchedOff(profile, authBounds, actionType);
+      if (off) {
+        return await refuseTicket(getDb(), reviewProposal, {
+          status: 403,
+          error: {
+            code: 'BOUND_EXCEEDED',
+            message: `This mandate does not allow ${actionType}.`,
+            field: off.field,
+            expected: off.values.slice(0, -1),
+            actual: off.value,
+          },
         });
       }
     }

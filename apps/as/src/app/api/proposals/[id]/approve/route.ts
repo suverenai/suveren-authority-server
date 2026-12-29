@@ -22,7 +22,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
 import { requireAuth, AuthError, unauthorizedResponse, forbiddenResponse, authErrorResponse } from '@/lib/auth';
 import { getProposal, getProposalSubmitter, casApprove, refusePendingProposalAtomic } from '@/lib/proposal-store';
-import { getGroup } from '@/lib/groups-store';
+import { getGroup, isTeamGroup } from '@/lib/groups-store';
 import { getAuthorization } from '@/lib/authz-store';
 import { awaitingReconfirmation, reconfirmationMessage } from '@/lib/device-keys/approver-confirmation';
 import { deadMandateError, mandateEndedFor } from '@/lib/proposal-mandate-state';
@@ -69,19 +69,21 @@ export async function POST(
       return errorResponse(409, contentMismatch);
     }
 
+    // Status first: a closed proposal may have no pending approvers left (a departure empties them), and a late decision on
+    // it is PROPOSAL_ALREADY_DECIDED, not "the Mandate Owner decides it".
+    if (proposal.status !== 'pending') {
+      if (v08) return errorResponse(409, { code: 'PROPOSAL_ALREADY_DECIDED', message: `This proposal is already ${proposal.status}; a decision is not changed once made.` });
+      return NextResponse.json(
+        { error: `Proposal is already ${proposal.status}`, status: proposal.status },
+        { status: 400 },
+      );
+    }
+
     // Only above-cap proposals with pendingApprovers use this endpoint.
     if (!proposal.pendingApprovers || proposal.pendingApprovers.length === 0) {
       if (v08) return errorResponse(403, { code: 'DECIDER_INVALID', message: 'This proposal has no above-cap deciders; the Mandate Owner decides it.' });
       return NextResponse.json(
         { error: 'This proposal does not use per-action approver routing' },
-        { status: 400 },
-      );
-    }
-
-    if (proposal.status !== 'pending') {
-      if (v08) return errorResponse(409, { code: 'PROPOSAL_ALREADY_DECIDED', message: `This proposal is already ${proposal.status}; a decision is not changed once made.` });
-      return NextResponse.json(
-        { error: `Proposal is already ${proposal.status}`, status: proposal.status },
         { status: 400 },
       );
     }
@@ -153,7 +155,7 @@ export async function POST(
       return errorResponse(403, { code: 'DECIDER_INVALID', message: 'You proposed this action; the proposer never counts as one of its approvers.' });
     }
     // The account that FILED the proposal never approves it in a team — a teammate may file under the owner's mandate.
-    if (auth.userId !== meta.createdBy && (await getGroup(meta.groupId))?.isPersonal === false && (await getProposalSubmitter(proposal.id)) === auth.userId) {
+    if (auth.userId !== meta.createdBy && isTeamGroup(await getGroup(meta.groupId)) && (await getProposalSubmitter(proposal.id)) === auth.userId) {
       return errorResponse(403, { code: v08 ? 'DECIDER_INVALID' : 'APPROVER_IS_PROPOSER', message: 'You filed this action; the one who files it never counts as one of its approvers.' });
     }
     if (teamGoverned && meta.createdBy === auth.userId) {
