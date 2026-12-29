@@ -319,6 +319,7 @@ async function insertPhonePasskey(trx: Trx, userId: string, keyId: string, p: Pa
 export async function appendGenesis(rawEntry: unknown, enrolmentCode: unknown, rawPasskey?: unknown): Promise<{ userId: string; head: ChainHead }> {
   const entry = validateEntryShape(rawEntry);
   if (entry.op !== 'genesis') refuse(400, 'BAD_OP', 'only a genesis entry is stored with an enrolment code');
+  refusePasskeyOnComputer(entry, []);
   // A phone creates the identity only with its passkey registration, made at the app address, for this device key.
   let phone: ParsedPasskey | null = null;
   if (entry.device?.kind === 'approve-app') {
@@ -427,6 +428,23 @@ export function refuseRootSetUnlessAdd(entry: ChainEntry, devices: Array<{ key_i
   if (devices.some((d) => d.key_id !== target.key_id && d.check?.pub === pub)) refuse(400, 'BAD_OP', 'this check key already belongs to another device');
 }
 
+/**
+ * A device's kind is bound to its check key at enrolment (recheck R5 F2): a passkey (`webauthn`) is a phone's check key,
+ * made at the phone app's address, and only an `approve-app` may carry one. A device that calls itself a computer
+ * (`gateway`) with a passkey would get a computer's session without the phone's route list and idle limit, so it is
+ * refused, and so is a `set` that would give a computer a passkey. Checked for every entry that admits a device or
+ * changes a check key (`genesis`, `add`, `reset`, `set`). `devices` is the account's active devices before the entry.
+ */
+export function refusePasskeyOnComputer(entry: ChainEntry, devices: Array<{ key_id: string; kind: string }>): void {
+  if (entry.device && entry.device.kind !== 'approve-app' && entry.device.check?.type === 'webauthn') {
+    refuse(400, 'DEVICE_KIND_MISMATCH', 'a device with a passkey is admitted as a phone only, never as a computer');
+  }
+  if (entry.op === 'set' && entry.check?.type === 'webauthn' && entry.target !== null) {
+    const target = devices.find((d) => d.key_id === entry.target);
+    if (target && target.kind !== 'approve-app') refuse(400, 'DEVICE_KIND_MISMATCH', 'a computer never gets a passkey as its check key');
+  }
+}
+
 export async function appendEntry(rawEntry: unknown, auth: AppendAuth, opts: { pairingId?: unknown } = {}): Promise<{ head: ChainHead }> {
   const entry = validateEntryShape(rawEntry);
   if (entry.op === 'genesis') refuse(409, 'CHAIN_EXISTS', 'this account already has a device chain');
@@ -462,6 +480,7 @@ export async function appendEntry(rawEntry: unknown, auth: AppendAuth, opts: { p
       select key_id, kind, "check", label from devices where user_id = ${userId} and removed_seq is null
     `.execute(trx);
     refuseRootSetUnlessAdd(entry, before);
+    refusePasskeyOnComputer(entry, before);
     // The AS's own head is the stored head: a chain that does not extend it is refused.
     const state = await verifyChain({ expectedRootDid: rootDid, entries: [...entries, entry], storedHead: head });
     const hash = state.hashes[entry.seq];

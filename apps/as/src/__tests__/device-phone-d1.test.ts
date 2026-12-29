@@ -601,6 +601,68 @@ describe('a computer admits a phone (plan 3.2 rule 2a, 4.3)', () => {
   });
 });
 
+// Recheck R5 F2: the kind is bound to the check key at enrolment. A passkey is a phone's; a device that calls itself a
+// computer while carrying one would get a computer's session without the phone's route list and idle limit.
+describe('a passkey device never enrols or signs in as a computer (recheck R5 F2)', () => {
+  const add = (c: Awaited<ReturnType<typeof computerPerson>>, entry: ChainEntry, extra: Record<string, unknown>) =>
+    chainRoute.POST(req('/api/devices/chain', { body: { entry, ...extra }, headers: c.bearer }));
+  async function computerWithPasskey(): Promise<Phone> {
+    const phone = await newPhone();
+    phone.record = { ...phone.record, kind: 'gateway' };
+    return phone;
+  }
+
+  it('refuses an add of kind gateway with a passkey, with or without a pairing id, and stores nothing', async () => {
+    const c = await computerPerson();
+    const fake = await computerWithPasskey();
+    const entry = await addBy(c.root, c.g, c.first, fake);
+    const plain = await add(c, entry, {});
+    expect(plain.status).toBe(400);
+    expect(await errCode(plain)).toBe('DEVICE_KIND_MISMATCH');
+    const id = pairingId();
+    expect((await open(c.bearer, id)).status).toBe(201);
+    expect((await passkeyRoute.POST(req(`/api/devices/pairings/${id}/passkey`, { body: registration(fake.pk, fake.record.key_id), headers: ip() }), ids(id))).status).toBe(201);
+    const paired = await add(c, entry, { pairing_id: id });
+    expect(paired.status).toBe(400);
+    expect(await errCode(paired)).toBe('DEVICE_KIND_MISMATCH');
+    expect((await sql`select 1 from devices where key_id = ${fake.record.key_id}`.execute(getDb())).rows).toHaveLength(0);
+  });
+
+  it('refuses a genesis of kind gateway with a passkey and leaves the code usable', async () => {
+    const a = await newActor('g-kind');
+    const root = await newRoot();
+    const fake = await computerWithPasskey();
+    const g = await phoneGenesis(root, fake);
+    const code = await enrolmentCode(a.user.id);
+    const res = await chainRoute.POST(req('/api/devices/chain', { body: { entry: g, enrolment_code: code } }));
+    expect(res.status).toBe(400);
+    expect(await errCode(res)).toBe('DEVICE_KIND_MISMATCH');
+    const gw = await genesisEntry(await newRoot(), await newDevice());
+    expect((await chainRoute.POST(req('/api/devices/chain', { body: { entry: gw, enrolment_code: code } }))).status).toBe(201);
+  });
+
+  it('refuses a `set` that gives a computer a passkey', async () => {
+    const c = await computerPerson();
+    const second = await newDevice();
+    const { addEntry } = await import('./helpers/device-chain');
+    const added = await addEntry(c.root, c.g, c.first, second);
+    expect((await add(c, added, {})).status).toBe(201);
+    const pk = await newPasskey();
+    const set = await setCheckBy(c.root, added, c.first, second, checkKeyOf(pk), { ...(await newPhone()), pk });
+    const res = await add(c, set, {});
+    expect(res.status).toBe(400);
+    expect(await errCode(res)).toBe('DEVICE_KIND_MISMATCH');
+  });
+
+  it('a phone whose devices row says computer still signs in only as a phone (the kind is the verified chain\'s)', async () => {
+    const p = await phonePerson();
+    await sql`update devices set kind = 'gateway' where key_id = ${p.phone.record.key_id}`.execute(getDb());
+    const res = await sessionRoute.POST(req('/api/devices/session', { body: await phoneSigninBody(challengeRoute, p.root, p.phone, p.head, { omitCheck: true }) }));
+    expect(res.status).toBe(403);
+    expect(await errCode(res)).toBe('DEVICE_KIND_NOT_ALLOWED');
+  });
+});
+
 describe('one label names one active device', () => {
   it('refuses an add whose label equals an active device\'s, case-insensitively after trim, and allows it once that device is removed', async () => {
     const c = await computerPerson();
