@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { ensureInit } from '@/lib/init';
 import { validateSession } from '@/lib/session';
 import { getUserById } from '@/lib/users';
-import { getUserGroups, getGroupMember, getActiveTeamMembership } from '@/lib/groups-store';
+import { getActiveUserGroups, getGroupMember, getActiveTeamMembership } from '@/lib/groups-store';
 import { isOneCompany } from '@/lib/config';
 import { TEAM_ONLY_TEXT } from '@/lib/company-team';
 
@@ -16,7 +16,7 @@ export default async function GroupsPage() {
   const session = (await validateSession(token))!;
   const user = (await getUserById(session.userId))!;
 
-  const groups = await getUserGroups(user.id);
+  const groups = await getActiveUserGroups(user.id);
   const enriched = await Promise.all(
     groups.map(async (g) => {
       const member = await getGroupMember(g.id, user.id);

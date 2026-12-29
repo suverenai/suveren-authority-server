@@ -509,6 +509,20 @@ export async function getActiveMemberGroupIds(userId: string): Promise<string[]>
   return rows.map((r) => r.group_id);
 }
 
+/**
+ * The groups this user is an ACTIVE member of: what the person's own list shows (GET /api/groups, the dashboard's
+ * "My Teams"). A membership set to `disabled` (the person left, or the admin disabled them) is left out; it comes back
+ * when the admin reactivates it. Everything that must find every membership (account deletion) uses getUserGroups.
+ */
+export async function getActiveUserGroups(userId: string): Promise<Group[]> {
+  const { rows } = await sql<GroupRow>`
+    select g.* from group_members m join groups g on g.id = m.group_id
+    where m.user_id = ${userId} and coalesce(m.status, 'active') <> 'disabled'
+  `.execute(getDb());
+  return rows.map(groupFromRow);
+}
+
+/** Every group this user has a membership row in, disabled ones included. */
 export async function getUserGroups(userId: string): Promise<Group[]> {
   const { rows } = await sql<GroupRow>`
     select g.* from group_members m join groups g on g.id = m.group_id where m.user_id = ${userId}

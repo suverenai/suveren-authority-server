@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
 import { requireAuth, AuthError, authErrorOr401 } from '@/lib/auth';
-import { createGroup, getUserGroups, getGroupMember, getActiveTeamMembership, getPersonalGroup } from '@/lib/groups-store';
+import { createGroup, getActiveUserGroups, getGroupMember, getActiveTeamMembership, getPersonalGroup } from '@/lib/groups-store';
 import { applyMemberSideEffects } from '@/lib/member-side-effects';
 import { deleteJoinRequestForUser } from '@/lib/group-join-requests-store';
 import { isOneCompany } from '@/lib/config';
@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const auth = await requireAuth(request);
-    const groups = await getUserGroups(auth.userId);
+    const groups = await getActiveUserGroups(auth.userId);
 
     // Include user's domains in each group
     const result = await Promise.all(
