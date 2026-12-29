@@ -1,6 +1,6 @@
 /**
- * POST /api/proposals — the caller must own the mandate or be an active member of
- * its group, and `created_by` may name only the caller or the mandate's owner.
+ * POST /api/proposals — only the mandate's owner files under it (security review A3-1; before: also any active member of
+ * its group), and `created_by` may name only the caller or the mandate's owner.
  * Before: any signed-in account could file a proposal under another account's mandate.
  */
 import { describe, it, expect } from 'vitest';
@@ -35,7 +35,8 @@ describe('POST /api/proposals — who may file under a mandate', () => {
     expect((await getProposal(none.body.proposal.id))!.createdBy).toBeUndefined();
   });
 
-  it('an active member of the mandate\'s team files; a disabled member and a former member do not', async () => {
+  // Security review A3-1: only the mandate's owner files under it. A teammate (active or not) is refused like an outsider.
+  it('only the owner files under a team mandate; an active member, a disabled member and an outsider do not', async () => {
     const owner = await newActor('team-owner');
     const member = await newActor('team-member');
     const outsider = await newActor('team-outsider');
@@ -44,14 +45,16 @@ describe('POST /api/proposals — who may file under a mandate', () => {
     const profile = await newProfile(owner.user.id, BOUNDS);
     await setProfileConfig(group.id, profile.id, { approvers: [owner.user.id], approvals: 1 });
     const authId = await grant(owner, profile, { bounds: { charge_daily_max: 50 }, commitmentMode: 'review', groupId: group.id });
-    const ok = await propose(member, authId, profile, { pending_domains: ['owner'], created_by: owner.user.id });
+    const ok = await propose(owner, authId, profile, { pending_domains: ['owner'], created_by: owner.user.id });
     expect(ok.status).toBe(201);
-    // A released gateway names the mandate owner, also from a member's gateway: unchanged.
     expect((await getProposal(ok.body.proposal.id))!.createdBy).toBe(owner.user.id);
     // A third person in the body is replaced by the caller.
-    const third = await propose(member, authId, profile, { pending_domains: ['owner'], created_by: outsider.user.id });
+    const third = await propose(owner, authId, profile, { pending_domains: ['owner'], created_by: outsider.user.id });
     expect(third.status).toBe(201);
-    expect((await getProposal(third.body.proposal.id))!.createdBy).toBe(member.user.id);
+    expect((await getProposal(third.body.proposal.id))!.createdBy).toBe(owner.user.id);
+    const byMember = await propose(member, authId, profile, { pending_domains: ['owner'], created_by: owner.user.id });
+    expect(byMember.status).toBe(403);
+    expect(byMember.body.code).toBe('NOT_AUTHORIZED_FOR_MANDATE');
     expect((await propose(outsider, authId, profile, { pending_domains: ['owner'] })).status).toBe(403);
     await disableMember(group.id, member.user.id, owner.user.id);
     expect((await propose(member, authId, profile, { pending_domains: ['owner'] })).status).toBe(403);
