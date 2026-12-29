@@ -439,6 +439,8 @@ describe('POST /api/as/mandate — P8.1 commitment_mode not coerced above cap', 
     expect(res.status).toBe(422);
     const body = await res.json();
     expect(body.errors?.[0]?.code ?? body.error).toBe('cap_exceeded');
+    // approved 2026-12-29 (text round item 32 B), verbatim
+    expect(body.errors?.[0]?.message).toBe('Not issued: above 5, the team\'s approvers decide on "post_daily_max", and this mandate\'s version cannot carry that rule. Ask for "post_daily_max" of at most 5, or update the gateway.');
   });
 
   /**
