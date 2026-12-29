@@ -179,7 +179,7 @@ const API_GROUPS: EndpointGroup[] = [
         method: 'GET',
         path: '/api/groups',
         auth: 'API key or session',
-        description: 'List the groups you are an active member of, with your domains. A team you left is not listed.', // text round 2026-12-31, item 76
+        description: "List user's groups with their domains",
         response: '{ "groups": [{ ...group, "myDomains": [...], "isAdmin": bool }] }',
       },
       {

@@ -1,13 +1,14 @@
 /**
- * After "Leave team" the team is gone from the person's list (temp/1.0/sec-fix-as-report.md, "Observed, not fixed"):
- * the leave sets the membership to `disabled`, and GET /api/groups (and, before text round item 12, the dashboard's "My Teams", which read the same
- * store) still listed the team, after a reload too.
+ * GET /api/groups is what gateways read, and its answer after leaving or removal MUST stay as it was before #58:
+ * every membership row, a disabled one included, same shape and fields.
  *
- * GET /api/groups now lists only the groups the person is an ACTIVE member of. Same response shape: fewer entries.
- * Gateways read this list for the mandate workspace (mandate-ceremony.ts) and the team list to verify (team-trust.ts),
- * and both treat a team the person is not active in as not theirs already (the latter after a "no active member" answer
- * from /api/teams/:id/trust). /api/groups/me (managed-team check) is unchanged. Account deletion still finds every
- * membership (lib/users.ts reads getUserGroups, unchanged).
+ * Why: a removed (or departed) member's gateway finds the team in this list, asks /api/teams/:id/trust, and shows the
+ * blocking warning `team_not_a_member` (gateway control-plane team-trust.ts refreshTeamTrust). A list without the team
+ * makes the gateway answer `no_team` and the warning never shows (e2e phone/team-approval-leaving.spec.ts, run
+ * 52609269926). The mandate workspace and renewal (mandate-ceremony.ts) and the UI read the same list.
+ *
+ * The dashboard's My Teams shows a left team marked; the team page and its data routes refuse a former member
+ * (left-team-page.test.ts). Neither changes this list.
  *
  * Real routes against Postgres, a real team (createGroup/joinGroup), the real leave route.
  */
@@ -16,16 +17,20 @@ import { NextRequest } from 'next/server';
 import { BASE, newActor, uid, type Actor } from './harness';
 import { GET as groupsGET } from '../../app/api/groups/route';
 import { POST as leavePOST } from '../../app/api/groups/[id]/leave/route';
-import { createGroup, joinGroup, disableMember, reactivateMember, getUserGroups } from '../../lib/groups-store';
+import { createGroup, joinGroup, disableMember, reactivateMember } from '../../lib/groups-store';
 
 const get = (a: Actor, path: string) => new NextRequest(`${BASE}${path}`, { method: 'GET', headers: { 'X-API-Key': a.apiKey } });
 const post = (a: Actor, path: string) => new NextRequest(`${BASE}${path}`, { method: 'POST', headers: { 'X-API-Key': a.apiKey, 'Content-Type': 'application/json' }, body: '{}' });
 
-async function listed(a: Actor): Promise<Array<{ id: string; isPersonal: boolean; myDomains: string[]; isAdmin: boolean }>> {
+type Listed = { id: string; isPersonal?: boolean; myDomains: string[]; isAdmin: boolean };
+
+async function listed(a: Actor): Promise<Listed[]> {
   const res = await groupsGET(get(a, '/api/groups'));
   expect(res.status).toBe(200);
   return (await res.json()).groups;
 }
+
+const byId = (xs: Listed[]) => [...xs].sort((x, y) => x.id.localeCompare(y.id));
 
 async function teamOf(admin: Actor, members: Actor[]) {
   const { group, inviteCode } = await createGroup(uid('Team'), admin.user.id);
@@ -33,35 +38,37 @@ async function teamOf(admin: Actor, members: Actor[]) {
   return group.id;
 }
 
-describe('GET /api/groups after leaving a team', () => {
-  it('a member who left: the team is no longer listed; the personal workspace still is, in the same shape', async () => {
+describe('GET /api/groups after leaving or removal: unchanged for gateways', () => {
+  // The admin's signed removal (device-keys/team-trust.ts) sets the same `disabled` status, disabled_by = the admin, as disableMember.
+  it('a member the admin removed (membership disabled) is still listed, every key unchanged', async () => {
     const admin = await newActor('lt-admin');
+    const ben = await newActor('lt-ben');
+    const teamId = await teamOf(admin, [ben]);
+    const before = await listed(ben);
+    expect(before.map((g) => g.id)).toContain(teamId);
+
+    await disableMember(teamId, ben.user.id, admin.user.id);
+
+    const after = await listed(ben);
+    expect(byId(after)).toEqual(byId(before));
+    // The fields as on main, absolute (not only relative to `before`): a dropped or renamed key fails here (optional ones unset here are left out of the JSON).
+    const team = after.find((g) => g.id === teamId)!;
+    expect(Object.keys(team).sort()).toEqual(['createdAt', 'createdBy', 'id', 'inviteCode', 'inviteExpiresAt', 'isAdmin', 'myDomains', 'name'].sort());
+    expect(team).toMatchObject({ isAdmin: false, myDomains: expect.any(Array) });
+    await reactivateMember(teamId, ben.user.id);
+    expect(byId(await listed(ben))).toEqual(byId(before));
+  });
+
+  it('a member who left is still listed, every key unchanged; the admin still sees the team', async () => {
+    const admin = await newActor('lt-admin2');
     const carl = await newActor('lt-carl');
     const teamId = await teamOf(admin, [carl]);
     const before = await listed(carl);
-    expect(before.map((g) => g.id)).toContain(teamId);
 
     const left = await leavePOST(post(carl, `/api/groups/${teamId}/leave`), { params: { id: teamId } });
     expect(left.status, JSON.stringify(await left.clone().json())).toBe(200);
 
-    const after = await listed(carl);
-    expect(after.map((g) => g.id)).not.toContain(teamId);
-    // The shape gateways read is unchanged: the personal entry is the same object, every key included.
-    expect(after).toEqual(before.filter((g) => g.id !== teamId));
-    expect(after.find((g) => g.id === carl.group.id)).toMatchObject({ isPersonal: true, name: expect.any(String) });
-    // The team's admin and other members still see it.
+    expect(byId(await listed(carl))).toEqual(byId(before));
     expect((await listed(admin)).map((g) => g.id)).toContain(teamId);
-    // The store keeps the membership row: account deletion and the team's own history still find it.
-    expect((await getUserGroups(carl.user.id)).map((g) => g.id)).toContain(teamId);
-  });
-
-  it('a member the admin disabled is not listed either, and is listed again once reactivated', async () => {
-    const admin = await newActor('lt-admin2');
-    const dora = await newActor('lt-dora');
-    const teamId = await teamOf(admin, [dora]);
-    await disableMember(teamId, dora.user.id, admin.user.id);
-    expect((await listed(dora)).map((g) => g.id)).not.toContain(teamId);
-    await reactivateMember(teamId, dora.user.id);
-    expect((await listed(dora)).map((g) => g.id)).toContain(teamId);
   });
 });

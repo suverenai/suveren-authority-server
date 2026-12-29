@@ -18,7 +18,7 @@ export default async function GroupsPage() {
   const user = (await getUserById(session.userId))!;
 
   // Every membership, a team the person left included (text round 2026-12-31, item 12: it stays, marked, never silently gone).
-  // GET /api/groups (what gateways read) still lists only active memberships.
+  // GET /api/groups (what gateways read) lists the same memberships, unmarked and unchanged.
   const groups = await getUserGroups(user.id);
   const enriched = await Promise.all(
     groups.map(async (g) => {

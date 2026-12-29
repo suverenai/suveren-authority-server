@@ -5,7 +5,7 @@
  *   marked too. The card links nowhere.
  * - The team's page (/dashboard/groups/<id>) and GET /api/groups/<id> are refused after leaving or being disabled: no members,
  *   no email addresses, no invite code. Same 403 as for someone who was never a member.
- * - GET /api/groups (what gateways read) still lists only active memberships (left-team-listed.test.ts).
+ * - GET /api/groups (what gateways read) is unchanged: it still lists the left team (left-team-listed.test.ts).
  *
  * Real routes and real server components against Postgres; only next/headers (the session cookie) is a stand-in.
  */
