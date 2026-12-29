@@ -38,15 +38,17 @@ describe('GET /api/groups after leaving a team', () => {
     const admin = await newActor('lt-admin');
     const carl = await newActor('lt-carl');
     const teamId = await teamOf(admin, [carl]);
-    expect((await listed(carl)).map((g) => g.id)).toContain(teamId);
+    const before = await listed(carl);
+    expect(before.map((g) => g.id)).toContain(teamId);
 
     const left = await leavePOST(post(carl, `/api/groups/${teamId}/leave`), { params: { id: teamId } });
     expect(left.status, JSON.stringify(await left.clone().json())).toBe(200);
 
     const after = await listed(carl);
     expect(after.map((g) => g.id)).not.toContain(teamId);
-    const personal = after.find((g) => g.id === carl.group.id)!;
-    expect(personal).toMatchObject({ id: carl.group.id, isPersonal: true, isAdmin: expect.any(Boolean), myDomains: expect.any(Array) });
+    // The shape gateways read is unchanged: the personal entry is the same object, every key included.
+    expect(after).toEqual(before.filter((g) => g.id !== teamId));
+    expect(after.find((g) => g.id === carl.group.id)).toMatchObject({ isPersonal: true, name: expect.any(String) });
     // The team's admin and other members still see it.
     expect((await listed(admin)).map((g) => g.id)).toContain(teamId);
     // The store keeps the membership row: account deletion and the team's own history still find it.
