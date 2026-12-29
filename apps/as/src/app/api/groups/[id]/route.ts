@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
 import { requireAuth, AuthError, forbiddenResponse, authErrorOr401 } from '@/lib/auth';
-import { getGroup, getGroupMembers, getGroupMember, deleteGroup } from '@/lib/groups-store';
+import { getGroup, getGroupMembers, getGroupMember, memberStatus, deleteGroup } from '@/lib/groups-store';
 import { getUserById } from '@/lib/users';
 import { isOneCompany } from '@/lib/config';
 import { TEAM_ONLY, TEAM_ONLY_TEXT } from '@/lib/company-team';
@@ -21,9 +21,10 @@ export async function GET(
       return NextResponse.json({ error: 'Group not found' }, { status: 404 });
     }
 
-    // Must be a member to view
+    // Must be an ACTIVE member to view (text round 2026-12-31, item 72): after leaving or being disabled, the members, their
+    // email addresses and the invite code are refused, with the same answer as for someone who was never a member.
     const membership = await getGroupMember(groupId, auth.userId);
-    if (!membership) {
+    if (!membership || memberStatus(membership) === 'disabled') {
       return forbiddenResponse('You are not a member of this group');
     }
 
