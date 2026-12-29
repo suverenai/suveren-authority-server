@@ -20,6 +20,8 @@ describe('POST /api/proposals — who may file under a mandate', () => {
     const r = await propose(b, authId, profile, { pending_domains: ['owner'], created_by: a.user.id });
     expect(r.status).toBe(403);
     expect(r.body.code).toBe('NOT_AUTHORIZED_FOR_MANDATE');
+    // approved 2026-12-29 (text round item 31.2 A), verbatim
+    expect(r.body.error).toBe('Only the person who gave this mandate can ask for an action under it.');
   });
 
   it('the owner still files, and a named created_by that is someone else is replaced by the caller', async () => {
@@ -55,6 +57,7 @@ describe('POST /api/proposals — who may file under a mandate', () => {
     const byMember = await propose(member, authId, profile, { pending_domains: ['owner'], created_by: owner.user.id });
     expect(byMember.status).toBe(403);
     expect(byMember.body.code).toBe('NOT_AUTHORIZED_FOR_MANDATE');
+    expect(byMember.body.error).toBe('Only the person who gave this mandate can ask for an action under it.');
     expect((await propose(outsider, authId, profile, { pending_domains: ['owner'] })).status).toBe(403);
     await disableMember(group.id, member.user.id, owner.user.id);
     expect((await propose(member, authId, profile, { pending_domains: ['owner'] })).status).toBe(403);

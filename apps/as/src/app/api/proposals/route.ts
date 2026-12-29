@@ -123,7 +123,8 @@ export async function POST(request: NextRequest) {
     // above-cap request on someone else's mandate that its owner never made, and drew its ticket.
     if (record.createdBy !== auth.userId) {
       return NextResponse.json(
-        { error: 'DRAFT: Only the person who gave this mandate can ask for an action under it.', code: 'NOT_AUTHORIZED_FOR_MANDATE' },
+        // approved 2026-12-29 (text round item 31.2 A)
+        { error: 'Only the person who gave this mandate can ask for an action under it.', code: 'NOT_AUTHORIZED_FOR_MANDATE' },
         { status: 403 },
       );
     }
