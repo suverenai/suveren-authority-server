@@ -245,6 +245,13 @@ describe('GET /api/groups/:id/tickets — admin vs non-admin scope', () => {
       joinedAt: 0,
       status: 'active',
     });
+    vi.spyOn(groupsModule, 'getActiveGroupMember').mockResolvedValue({
+      groupId: GROUP_ID,
+      userId: ADMIN_ID,
+      domains: ['owner'],
+      joinedAt: 0,
+      status: 'active',
+    }); // the routes ask for an ACTIVE membership (item 72)
 
     const allGroupReceipts = [
       mockReceipt('r1', ADMIN_ID, GROUP_ID),
@@ -277,6 +284,13 @@ describe('GET /api/groups/:id/tickets — admin vs non-admin scope', () => {
       joinedAt: 0,
       status: 'active',
     });
+    vi.spyOn(groupsModule, 'getActiveGroupMember').mockResolvedValue({
+      groupId: GROUP_ID,
+      userId: MEMBER_ID,
+      domains: [MEMBER_ID],
+      joinedAt: 0,
+      status: 'active',
+    }); // the routes ask for an ACTIVE membership (item 72)
 
     // getUserReceiptPage returns only the member's own receipts
     vi.spyOn(receiptsModule, 'getUserReceiptPage').mockResolvedValue({
@@ -308,6 +322,13 @@ describe('GET /api/groups/:id/tickets — admin vs non-admin scope', () => {
       joinedAt: 0,
       status: 'active',
     });
+    vi.spyOn(groupsModule, 'getActiveGroupMember').mockResolvedValue({
+      groupId: GROUP_ID,
+      userId: MEMBER_ID,
+      domains: [MEMBER_ID],
+      joinedAt: 0,
+      status: 'active',
+    }); // the routes ask for an ACTIVE membership (item 72)
 
     // getUserReceiptPage returns receipts from multiple groups; the route scopes.
     vi.spyOn(receiptsModule, 'getUserReceiptPage').mockResolvedValue({
@@ -335,6 +356,7 @@ describe('GET /api/groups/:id/tickets — admin vs non-admin scope', () => {
       authMode: 'apikey',
     });
     vi.spyOn(groupsModule, 'getGroupMember').mockResolvedValue(null);
+    vi.spyOn(groupsModule, 'getActiveGroupMember').mockResolvedValue(null); // the routes ask for an ACTIVE membership (item 72)
 
     const req = makeRequest(`http://localhost/api/groups/${GROUP_ID}/tickets`);
     const res = await groupTicketsGET(req, { params: { id: GROUP_ID } });

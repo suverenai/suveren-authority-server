@@ -41,7 +41,7 @@ export default async function GroupDetailPage({
   if (!membership) notFound();
   // Text round 2026-12-31, item 72 (decided A): after leaving (or being disabled) the team's page and its data are refused:
   // no name, no members, no email addresses, no invite code.
-  if (memberStatus(membership) === 'disabled') {
+  if (memberStatus(membership) === 'disabled' && group.createdBy !== user.id) {
     return (
       <div className="card" data-testid="team-page-refused">
         <p>{LEFT_TEAM_TEXT.pageRefused}</p>

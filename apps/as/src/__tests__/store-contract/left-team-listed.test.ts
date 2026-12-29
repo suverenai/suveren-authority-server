@@ -1,6 +1,6 @@
 /**
  * After "Leave team" the team is gone from the person's list (temp/1.0/sec-fix-as-report.md, "Observed, not fixed"):
- * the leave sets the membership to `disabled`, and GET /api/groups (and the dashboard's "My Teams", which reads the same
+ * the leave sets the membership to `disabled`, and GET /api/groups (and, before text round item 12, the dashboard's "My Teams", which read the same
  * store) still listed the team, after a reload too.
  *
  * GET /api/groups now lists only the groups the person is an ACTIVE member of. Same response shape: fewer entries.

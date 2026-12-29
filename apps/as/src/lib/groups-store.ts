@@ -510,10 +510,23 @@ export async function getActiveMemberGroupIds(userId: string): Promise<string[]>
 }
 
 /**
- * The groups this user is an ACTIVE member of: what the person's own list shows (GET /api/groups, the dashboard's
- * "My Teams"). A membership set to `disabled` (the person left, or the admin disabled them) is left out; it comes back
- * when the admin reactivates it. Everything that must find every membership (account deletion) uses getUserGroups.
+ * The groups this user is an ACTIVE member of: what GET /api/groups lists (gateways read it). A membership set to
+ * `disabled` (the person left, or the admin disabled them) is left out; it comes back when the admin reactivates it.
+ * The dashboard's "My Teams" lists every membership, a left one marked (getUserGroups); so does account deletion.
  */
+/**
+ * The membership a team route may answer to: null when there is none, or when it is disabled (the person left, or the admin
+ * disabled them; text round 2026-12-31, item 72). The team's admin always counts (a disabled admin row must never lock the
+ * admin out of their own team).
+ */
+export async function getActiveGroupMember(groupId: string, userId: string): Promise<GroupMember | null> {
+  const member = await getGroupMember(groupId, userId);
+  if (!member) return null;
+  if (memberStatus(member) !== 'disabled') return member;
+  const group = await getGroup(groupId);
+  return group?.createdBy === userId ? member : null;
+}
+
 export async function getActiveUserGroups(userId: string): Promise<Group[]> {
   const { rows } = await sql<GroupRow>`
     select g.* from group_members m join groups g on g.id = m.group_id

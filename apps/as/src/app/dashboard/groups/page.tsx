@@ -23,7 +23,8 @@ export default async function GroupsPage() {
   const enriched = await Promise.all(
     groups.map(async (g) => {
       const member = await getGroupMember(g.id, user.id);
-      const former = formerMemberText(member);
+      // The admin's own team is never shown as left (a disabled admin row must not lock them out, see getActiveGroupMember).
+      const former = g.createdBy === user.id ? null : formerMemberText(member);
       return {
         ...g,
         myDomains: former ? [] : member?.domains ?? [],
