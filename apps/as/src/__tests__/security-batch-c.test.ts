@@ -23,7 +23,7 @@ import {
   mintAuthorizationId, resetAuthzStore, createAuthorization, addAttestedDomain, publishAuthzAttestation, getAuthzRevocation, addDeferredCommitmentDomain,
 } from '../lib/authz-store';
 import { resetReceiptsStore } from '../lib/receipts-store';
-import { createProposal, casCommitDomain, casApprove, getProposal, getProposalsByDomainForMember } from '../lib/proposal-store';
+import { createProposal, casCommitDomain, casApprove, getProposal, getProposalsByDomainForMember, refusePendingProposalAtomic } from '../lib/proposal-store';
 import { setProfileConfig, deleteProfileConfig, getProfileConfigsForGroup } from '../lib/profile-config-store';
 import { switchOffArea } from '../lib/member-side-effects';
 import { findInvalidAmount, findSwitchedOff } from '../lib/ticket-governance';
@@ -554,5 +554,80 @@ describe('area switched off for the team', () => {
     expect(left).toEqual(['other@0.1']);
     const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(mine)));
     expect(await errCode(res)).toBe('MANDATE_REVOKED');
+  });
+});
+
+/**
+ * AS 0.6.1. The filer check reads the team from its REAL row: getGroup is not mocked here, because a team's stored
+ * `is_personal = false` comes back as `isPersonal: undefined`, and a mock with `isPersonal: false` hid that the check never fired.
+ * Membership and auth stay stubbed as above; they are not what this asks.
+ */
+describe('a team read from its real row (filer check, late decision)', () => {
+  async function realTeamRow() {
+    await sql`insert into groups (id, name, created_by, invite_code, invite_expires_at, created_at, is_personal, owner_user_id, allow_lazy_enable)
+      values (${GROUP_ID}, 'Team', 'alice', ${`inv-${GROUP_ID}`}, null, 0, false, null, false)
+      on conflict (id) do update set is_personal = false`.execute(getDb());
+  }
+  function mockTeamMembersOnly(userId: string, members: string[] = ['alice', 'bob', 'carol', 'dave']) {
+    mockAuth(userId);
+    vi.spyOn(groupsModule, 'getGroupMember').mockImplementation(async (_g: string, uid: string) =>
+      members.includes(uid) ? { groupId: GROUP_ID, userId: uid, domains: [uid], joinedAt: 0, status: 'active' } : null);
+    vi.spyOn(groupsModule, 'memberStatus').mockReturnValue('active');
+    vi.spyOn(pathDomainsModule, 'getProfileDomains').mockResolvedValue(null);
+    vi.spyOn(pathDomainsModule, 'getGroupPathDomains').mockResolvedValue({});
+    vi.spyOn(profilesModule, 'resolveProfile').mockImplementation(async (id: string) => (id === 'bk@0.0' ? undefined : liveProfile));
+  }
+
+  it('the real row is a team, and isTeamGroup says so although isPersonal reads undefined', async () => {
+    await realTeamRow();
+    const g = await groupsModule.getGroup(GROUP_ID);
+    expect(g?.isPersonal).toBeUndefined();
+    expect(groupsModule.isTeamGroup(g)).toBe(true);
+    expect(groupsModule.isTeamGroup(null)).toBe(false);
+    expect(groupsModule.isTeamGroup({ ...g!, isPersonal: true })).toBe(false);
+  });
+
+  it('R6 (real row): the teammate who filed is refused as its approver, and an approval of theirs does not count at the ticket', async () => {
+    await realTeamRow();
+    mockTeamMembersOnly('alice');
+    const id = await seed({ mode: 'review_above_cap', caps: { book_daily_max: 0 }, approvers: ['bob', 'carol'] });
+    const p = await createProposal({
+      authorizationId: id, profileId: PROFILE_ID, path: PROFILE_ID, pendingDomains: [], tool: 'bk__do', toolArgs: {},
+      executionContext: {}, expiresAt: Math.floor(Date.now() / 1000) + 3600, createdBy: 'alice', submittedBy: 'carol', pendingApprovers: ['bob', 'carol'],
+    });
+    mockTeamMembersOnly('carol');
+    const refused = await approvePOST(makeRequest(`http://localhost/api/proposals/${p.id}/approve`, {}), { params: { id: p.id } });
+    expect(refused.status).toBe(403);
+    expect(await errCode(refused)).toBe('APPROVER_IS_PROPOSER');
+    expect((await getProposal(p.id))?.approvedBy ?? {}).toEqual({});
+    // A row from before this rule that holds her approval: the ticket route does not count it.
+    expect((await casApprove(p.id, 'carol', 'rcpt', 1)).ok).toBe(true);
+    mockTeamMembersOnly('alice');
+    const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', {
+      authorizationId: id, profileId: PROFILE_ID, action: 'bk__do', actionType: 'book', executionContext: {},
+      proposalId: p.id, proposalContentHash: p.contentHash,
+    }));
+    expect(res.status).toBe(409);
+    expect(await errCode(res)).toBe('APPROVAL_REQUIRED');
+    const n = (await sql<{ n: number }>`select count(*)::int as n from receipts where authorization_id = ${id}`.execute(getDb())).rows[0].n;
+    expect(n, 'no ticket was issued').toBe(0);
+  });
+
+  it('a late decision on a closed proposal whose approvers were emptied is PROPOSAL_ALREADY_DECIDED (v0.8), not DECIDER_INVALID', async () => {
+    await realTeamRow();
+    mockTeamMembersOnly('alice');
+    const id = await seed({ mode: 'review_above_cap', version: '0.8', caps: { book_daily_max: 0 }, approvers: ['bob', 'carol'] });
+    const p = await createProposal({
+      authorizationId: id, profileId: PROFILE_ID, path: PROFILE_ID, pendingDomains: [], tool: 'bk__do', toolArgs: {},
+      executionContext: {}, expiresAt: Math.floor(Date.now() / 1000) + 3600, createdBy: 'alice', submittedBy: 'alice', pendingApprovers: ['bob', 'carol'],
+    });
+    // As a departure closes it (member-side-effects): refused, nobody left on pending_approvers.
+    await refusePendingProposalAtomic(p.id, { code: 'APPROVAL_IMPOSSIBLE', message: 'closed', field: 'pending_approvers' });
+    await sql`update proposals set pending_approvers = '[]'::jsonb where id = ${p.id}`.execute(getDb());
+    expect((await getProposal(p.id))?.pendingApprovers ?? []).toEqual([]);
+    mockTeamMembersOnly('carol');
+    const late = await approvePOST(makeRequest(`http://localhost/api/proposals/${p.id}/approve`, { proposalContentHash: p.contentHash }), { params: { id: p.id } });
+    expect(late.status).toBe(409);
+    expect(await errCode(late)).toBe('PROPOSAL_ALREADY_DECIDED');
   });
 });

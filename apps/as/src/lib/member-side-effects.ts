@@ -34,7 +34,7 @@ import {
 } from './authz-store';
 import { getProposalsByDomain, updateProposal, refuseProposalAtomic, refusePendingProposalAtomic } from './proposal-store';
 import { getDb, withTransaction } from './db';
-import { getGroup } from './groups-store';
+import { getGroup, isTeamGroup } from './groups-store';
 import { resolveProfileConfig } from './profile-config-inherit';
 import { deciderLeftGroup, isV08, latestMandatePayloadFor } from './hap-version';
 import { profileKeyOf } from './profile-versions';
@@ -61,10 +61,10 @@ export interface SideEffectCounts {
 export const APPROVER_LEFT_MESSAGE = 'An approval on this action came from someone who is no longer in the team, so it no longer counts. Nothing ran.';
 
 /**
- * DRAFT, wording not approved (owner to choose; options in temp/1.0/as-sec-report.md): the reason on a WAITING request closed because,
- * after someone left or was removed, fewer people who may approve it remain than it needs.
+ * Approved by the owner (2026-12-29, option A): the reason on a WAITING request closed because, after someone left or was
+ * removed, fewer people who may approve it remain than it needs.
  */
-export const APPROVERS_TOO_FEW_MESSAGE = 'DRAFT: Someone who could approve this has left the team. Too few people who may approve it are left, so it can no longer be approved. Nothing ran.';
+export const APPROVERS_TOO_FEW_MESSAGE = 'Someone who could approve this has left the team. Too few people who may approve it are left, so it can no longer be approved. Nothing ran.';
 
 const DEFAULT_REASON = (groupId: string) => `Member left or was disabled from group ${groupId}`;
 
@@ -204,8 +204,7 @@ async function settleApprovalsOfDeparted(groupId: string, userId: string): Promi
   if (shrunk.length === 0 && approved.length === 0) return { withdrawn: withdrawnRows.length, closed: 0 };
 
   const group = await getGroup(groupId);
-  // Not `isPersonal === false`: a team's row reads `isPersonal: undefined` (groupFromRow maps false to undefined).
-  const inTeam = group !== null && !group.isPersonal;
+  const inTeam = isTeamGroup(group);
   const counts = new Map<string, boolean>();
   const stillDecides = async (uid: string): Promise<boolean> => {
     if (uid === userId) return false;

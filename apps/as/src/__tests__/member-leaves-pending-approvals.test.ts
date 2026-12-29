@@ -136,6 +136,7 @@ describe('a removal closes what can no longer reach its count', () => {
     const closed = await getProposal(p.id);
     expect(closed!.status).toBe('refused');
     expect(closed!.refusal).toMatchObject({ code: 'APPROVAL_IMPOSSIBLE', field: 'pending_approvers', message: APPROVERS_TOO_FEW_MESSAGE });
+    expect(APPROVERS_TOO_FEW_MESSAGE).toBe('Someone who could approve this has left the team. Too few people who may approve it are left, so it can no longer be approved. Nothing ran.');
     expect(closed!.pendingApprovers).toEqual(['cora']);
   });
 

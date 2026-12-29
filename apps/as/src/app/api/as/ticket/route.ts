@@ -56,7 +56,7 @@ import { isUngovernedActionType, findInvalidAmount, findSwitchedOff } from '@/li
 import { APPROVER_LEFT_MESSAGE } from '@/lib/member-side-effects';
 import { resolveProfileConfig, carryOverUnreadable } from '@/lib/profile-config-inherit';
 import { areaIsOn } from '@/lib/profile-config-store';
-import { getGroup, getGroupMember, memberStatus } from '@/lib/groups-store';
+import { getGroup, getGroupMember, isTeamGroup, memberStatus } from '@/lib/groups-store';
 import { getUserByDid, getUserById } from '@/lib/users';
 import { awaitingReconfirmation, eligibleApproverIds } from '@/lib/device-keys/approver-confirmation';
 import { mandateOwnerIdentityEnded } from '@/lib/device-keys/identity-reset';
@@ -1161,7 +1161,7 @@ export async function POST(request: NextRequest) {
         const approvalsNeeded = v08 && typeof signedApprovals === 'number' ? signedApprovals : governed ? approvals : 1;
         // The account that filed the proposal never counts as one of its approvers in a team (the filer may be a
         // teammate, not the mandate owner). Outside a team the owner is the filer and may approve their own.
-        const filer = (await getGroup(groupId))?.isPersonal === false ? await getProposalSubmitter(reviewProposal.id) : null;
+        const filer = isTeamGroup(await getGroup(groupId)) ? await getProposalSubmitter(reviewProposal.id) : null;
         // A decision of someone who has left the team, or was removed from it, since they gave it no longer counts.
         const distinctApprovers: string[] = [];
         const departed: string[] = [];

@@ -214,6 +214,14 @@ export async function getPersonalGroup(userId: string, db: Executor = getDb()): 
   return rows[0] ? groupFromRow(rows[0]) : null;
 }
 
+/**
+ * True for a team (any group that is not a personal workspace). A team's row reads `isPersonal: undefined`
+ * (groupFromRow maps the stored `false` to undefined), so never test `isPersonal === false`. No group → false.
+ */
+export function isTeamGroup(group: Group | null | undefined): boolean {
+  return group != null && !group.isPersonal;
+}
+
 export async function getGroup(groupId: string): Promise<Group | null> {
   const { rows } = await sql<GroupRow>`select * from groups where id = ${groupId}`.execute(getDb());
   return rows[0] ? groupFromRow(rows[0]) : null;
