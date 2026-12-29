@@ -1526,7 +1526,13 @@ export async function POST(request: NextRequest) {
           // configured -> canonical APPROVAL_REQUIRED instead of the
           // hard-rejection response. No approvers -> fall through to the
           // original error response (hard ceiling).
+          // Security review A3-7: only a limit that came from the GROUP's ceiling (stricter than the mandate's own value) is
+          // routed to approvers. A failure of the mandate's own bound is that bound's refusal: no approval can lift it, so asking
+          // colleagues to approve would only produce an approved request that is refused again.
+          const fromGroupCeiling =
+            typeof groupCeiling === 'number' && (typeof authValue !== 'number' || groupCeiling < authValue);
           if (
+            fromGroupCeiling &&
             record.aboveCap === true &&
             profileConfigForAboveCap !== null &&
             (profileConfigForAboveCap?.approvers?.length ?? 0) > 0

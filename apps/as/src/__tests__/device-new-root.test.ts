@@ -9,6 +9,7 @@
  * in production (GATEWAY_RESET_ALARM_EXISTS is false); these tests open it with a test seam.
  */
 import { computeProposalContentHash } from '@humanagencyp/hap-core';
+import { setGroupLimits } from '../lib/limits-store';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import type { BoundDef } from './store-contract/harness';
 import { NextRequest } from 'next/server';
@@ -1598,7 +1599,10 @@ describe('the ticket and proposal routes after a new root DID', () => {
   it('0.7 ticket, the team-ceiling path (an above-cap record with no signed caps): the same filter on its approvers', async () => {
     const t = await team(2);
     const now = nowSec();
-    const bounds = { profile: t.profile.id, charge_max: 10 };
+    // Security review A3-7: this path is for a limit that comes from the group's ceiling (stricter than the mandate's own);
+    // the mandate's own exhausted bound is that bound's refusal. So the 10 is the team's ceiling here, the mandate says 50.
+    await setGroupLimits(t.group.id, { [t.profile.id]: { charge_max: 10 } });
+    const bounds = { profile: t.profile.id, charge_max: 50 };
     const boundsHash = computeBoundsHash(bounds, t.profile);
     const authz = mintAuthorizationId();
     await createAuthorization({

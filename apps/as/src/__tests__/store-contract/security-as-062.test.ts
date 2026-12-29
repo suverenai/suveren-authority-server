@@ -299,6 +299,27 @@ describe('A3-1: only the mandate\'s owner draws tickets on it and files requests
   });
 });
 
+describe('A3-7: the mandate\'s own exhausted limit is that limit\'s refusal, never "approval required"', () => {
+  it('a team with approvers: the daily sum of the member\'s own mandate refuses 403 CUMULATIVE_LIMIT_EXCEEDED', async () => {
+    const admin = await newActor('admin');
+    const dave = await newActor('dave');
+    const bob = await newActor('bob');
+    const teamId = await team(admin, [dave, bob]);
+    const profile = await chargeProfile(admin.user.id);
+    await setProfileConfig(teamId, profile.id, {
+      approvers: [admin.user.id, dave.user.id], grantors: 'all', approvals: 1,
+      caps: { amount_max: { value: 100, kind: 'approval' } },
+    });
+    const m = await mandate(bob, profile, teamId, { bounds: { amount_max: 500, amount_daily_max: 150 } });
+    expect(m.status, JSON.stringify(m.body)).toBe(201);
+    const id = m.body.authorization_id as string;
+    expect((await ticket(bob, { authorizationId: id, profile, executionContext: { amount: 80 } })).status).toBe(201);
+    const second = await ticket(bob, { authorizationId: id, profile, executionContext: { amount: 80 } });
+    expect(second.status, JSON.stringify(second.body)).toBe(403);
+    expect(code(second)).toBe('CUMULATIVE_LIMIT_EXCEEDED');
+  });
+});
+
 describe('A3-1 (review): another account cannot re-post onto an owner\'s authorization_id', () => {
   it('the same content from a teammate who may grant is refused 403 AUTHZ_MISMATCH', async () => {
     const gina = await newActor('gina');
