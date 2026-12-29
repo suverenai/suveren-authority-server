@@ -654,6 +654,18 @@ describe('a passkey device never enrols or signs in as a computer (recheck R5 F2
     expect(await errCode(res)).toBe('DEVICE_KIND_MISMATCH');
   });
 
+  it('a computer with a passkey stored BEFORE this rule (written straight into the chain) gets no computer session', async () => {
+    const c = await computerPerson();
+    const fake = await computerWithPasskey();
+    const entry = await addBy(c.root, c.g, c.first, fake);
+    // What an older server stored without the enrolment rule: the signed entry and its device row.
+    const hash = (await headOf(entry)).hash;
+    await sql`insert into device_chain_entries (user_id, seq, entry_hash, entry, stored_at) values (${c.userId}, ${entry.seq}, ${hash}, ${JSON.stringify(entry)}::jsonb, ${Math.floor(Date.now() / 1000)})`.execute(getDb());
+    const d = entry.device!;
+    await sql`insert into devices (key_id, user_id, sign_pub, read_pub, kind, label, "check", added_seq, removed_seq) values (${d.key_id}, ${c.userId}, ${d.sign_pub}, ${d.read_pub}, ${d.kind}, ${d.label}, ${JSON.stringify(d.check)}::jsonb, ${entry.seq}, ${null})`.execute(getDb());
+    await expect(signInAs({ challenge: challengeRoute, session: sessionRoute }, c.root, fake as never, await headOf(entry))).rejects.toThrow(/403|DEVICE_KIND_NOT_ALLOWED/);
+  });
+
   it('a phone whose devices row says computer still signs in only as a phone (the kind is the verified chain\'s)', async () => {
     const p = await phonePerson();
     await sql`update devices set kind = 'gateway' where key_id = ${p.phone.record.key_id}`.execute(getDb());
