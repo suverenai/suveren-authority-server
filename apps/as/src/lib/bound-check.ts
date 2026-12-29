@@ -27,6 +27,19 @@ export function limitExceeded(code: string, message: string, limit: number, actu
   return { status: 403, error: { code, message, ...(field ? { field } : {}), expected: limit, actual } };
 }
 
+/**
+ * The number a bound reads from an execution value (security review A6-3). A number is itself; a string counts only when it
+ * is a plain non-negative decimal ("12", "12.5"), the one string form older gateways send. Anything else is NaN: `Number('')`,
+ * `Number('  ')` and `Number('0x64')` are 0, 0 and 100, so an empty amount was read as "zero" and a hex one as a number.
+ * `undefined`/`null` stay absent (the caller decides what absence means).
+ */
+export function amountOf(raw: unknown): number | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw === 'number') return raw;
+  if (typeof raw === 'string' && /^\d+(\.\d+)?$/.test(raw)) return Number(raw);
+  return NaN;
+}
+
 // ── Bound type dispatch ────────────────────────────────────────────────────
 
 export interface BoundCheckState {
@@ -85,7 +98,7 @@ export function checkBound(
       // null. Number(null) === 0 would otherwise read as a declared amount of
       // zero, within bound, which is the exact silent-pass this closes.
       const missing = raw === undefined || raw === null;
-      const actual: number = missing ? NaN : (typeof raw === 'number' ? raw : Number(raw));
+      const actual: number = missing ? NaN : (amountOf(raw) as number);
 
       // requiredFor (v0.8+): for a listed actionType, a missing or
       // non-numeric value is a refusal, not a skip — closes the hole where a
@@ -146,11 +159,26 @@ export function checkBound(
     case 'cumulative_sum': {
       if (typeof effectiveLimit !== 'number') return null;
       const raw = execCtx[boundType.of];
-      const addend = typeof raw === 'number' ? raw : raw !== undefined ? Number(raw) : 0;
+      const addend = amountOf(raw) ?? 0;
+      // Security review A6-3: a value that is present but is no number would add nothing to the running total. Refused, never read as zero.
+      if (Number.isNaN(addend)) {
+        return {
+          status: 403,
+          error: {
+            code: 'BOUND_EXCEEDED',
+            field: boundType.of,
+            message:
+              `Bound "${fieldName}" sums "${boundType.of}", but this call's value (${String(raw)}) is not a number. Refusing: ` +
+              `the call cannot be shown to stay within ${fieldName}.`,
+            expected: effectiveLimit,
+            actual: raw as unknown,
+          },
+        };
+      }
       // Prior consumption in this bound's window (rolling daily/weekly, calendar
       // monthly), summed over the bound's `of` field from receipt history.
       const runningTotal = windowed[boundType.window].sums[boundType.of] ?? 0;
-      const total = runningTotal + (Number.isNaN(addend) ? 0 : addend);
+      const total = runningTotal + addend;
       if (total > effectiveLimit) {
         return limitExceeded(
           'CUMULATIVE_LIMIT_EXCEEDED',

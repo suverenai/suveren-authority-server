@@ -179,12 +179,13 @@ describe('C0b — a capability switch set to its most restrictive value turns th
     expect((await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(id)))).status, '`book` is not governed by the switch').toBe(201);
   });
 
-  it('C0b: a teammate asking on the owner\'s mandate is refused the same way', async () => {
+  it('C0b: a teammate asking on the owner\'s mandate gets no ticket (refused as not the owner, A3-1)', async () => {
     mockTeam('bob');
     const id = await seed();
     const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', holdTicket(id)));
     expect(res.status).toBe(403);
-    expect(await errCode(res)).toBe('BOUND_EXCEEDED');
+    // Security review A3-1: a teammate is refused earlier, as not the mandate's owner; still no ticket.
+    expect(await errCode(res)).toBe('NOT_AUTHORIZED_FOR_MANDATE');
   });
 
   it('C0b: a proposal for a switched-off action is refused when it is filed, nothing is stored', async () => {
@@ -390,7 +391,8 @@ describe('C7 — proposals are for the proposer and the people who decide them',
       authorizationId: id, profileId: PROFILE_ID, action: 'bk__do', actionType: 'book', executionContext: {}, proposalId: proposal.id, toolArgs: {},
     }));
     expect(draw.status).toBe(403);
-    expect(await errCode(draw)).toBe('NOT_AUTHORIZED_FOR_PROPOSAL');
+    // Security review A3-1: refused already as not the mandate's owner (C7's own check stays behind it).
+    expect(await errCode(draw)).toBe('NOT_AUTHORIZED_FOR_MANDATE');
   });
 });
 

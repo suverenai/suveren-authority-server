@@ -49,7 +49,7 @@ import {
 } from '@humanagencyp/hap-core';
 import { mandateVersionExercised, GRANT_AGAIN_MESSAGE, isV08, deciderLeftGroup } from '@/lib/hap-version';
 import { selectBound, boundActionTypeScope } from '@/lib/bound-selection';
-import { checkBound, type BoundFailure } from '@/lib/bound-check';
+import { amountOf, checkBound, type BoundFailure } from '@/lib/bound-check';
 import { computeToolArgsContentHash } from '@/lib/proposal-content';
 import { resolvePinnedProfile } from '@/lib/profile-pin';
 import { isUngovernedActionType, findInvalidAmount, findSwitchedOff } from '@/lib/ticket-governance';
@@ -675,24 +675,20 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Authorize the caller against THIS authorization ──────────────
-    // requireAuth proves identity; this proves the caller created the
-    // authorization or is an active member of its group. Without it, any
-    // authenticated key could post receipts against any authorizationId,
-    // consuming another tenant's bounds and misattributing the record.
-    {
-      const isCreator = record.createdBy === auth.userId;
-      let authorized = isCreator;
-      if (!authorized && record.groupId) {
-        const member = await getGroupMember(record.groupId, auth.userId);
-        authorized = !!member && memberStatus(member) !== 'disabled';
-      }
-      if (!authorized) {
-        return errorResponse(403, {
-          code: 'NOT_AUTHORIZED_FOR_MANDATE',
-          message:
-            'Caller is not the creator of, nor an active member of the group for, this authorization.',
-        });
-      }
+    // requireAuth proves identity; this proves the caller is the mandate's owner (the account that created the
+    // authorization). Without it, any authenticated key could post tickets against any authorizationId, consuming
+    // another tenant's bounds and misattributing the record.
+    //
+    // Security review A3-1: any active member of the mandate's team used to pass, so a colleague without the right to
+    // give that mandate drew signed tickets under it with a plain login, used up the owner's limits unseen and drew the
+    // ticket of a proposal they filed on it. A mandate is one person's grant; a mandate shared by a team would have to
+    // say so in what the owner signs. Code unchanged (gateways read it); a teammate's own gateway never asks this (it
+    // holds only its person's mandates, GET /api/mandates/mine).
+    if (record.createdBy !== auth.userId) {
+      return errorResponse(403, {
+        code: 'NOT_AUTHORIZED_FOR_MANDATE',
+        message: 'DRAFT: Only the person who gave this mandate can get a ticket under it.',
+      });
     }
 
     // ── Idempotency / replay protection ──────────────────────────────
@@ -708,6 +704,24 @@ export async function POST(request: NextRequest) {
     // receipt. Returning it here (before revocation/expiry/bound checks) is
     // deliberate: the action already happened, so a replay must reproduce the
     // original result even if the authority has since been revoked or expired.
+    // One rule for "the same execution" (security review A6-6): the sequential replay below and the in-transaction claim
+    // near the end, where a parallel duplicate with another payload used to receive the winner's ticket instead of 409.
+    const sameExecution = (existing: ExecutionReceipt): boolean =>
+      existing.profileId === profileId &&
+      existing.action === action &&
+      (existing.actionType === undefined || existing.actionType === actionType) &&
+      deepEqual(existing.executionContext, executionContext ?? {}) &&
+      (existing.contentHash ?? undefined) === (contentHash ?? undefined) &&
+      deepEqual(existing.contentBinding ?? null, (contentBinding as unknown) ?? null);
+    const idempotencyMismatch = () =>
+      errorResponse(409, {
+        code: 'IDEMPOTENCY_MISMATCH',
+        message:
+          'This idempotencyKey was already used for a different execution ' +
+          '(profile, action, or executionContext differ). A key identifies ' +
+          'one execution and cannot be re-pointed.',
+        field: 'idempotencyKey',
+      });
     let idemKey: string | null = null;
     if (typeof idempotencyKey === 'string' && idempotencyKey.length > 0) {
       idemKey = idempotencyKey;
@@ -719,22 +733,8 @@ export async function POST(request: NextRequest) {
         // original receipt would silently let the new action proceed under a
         // stale, uncounted receipt, so we reject. Mirrors PROPOSAL_MISMATCH on
         // the review path; "different" is the same triple it compares.
-        const sameExecution =
-          existing.profileId === profileId &&
-          existing.action === action &&
-          (existing.actionType === undefined || existing.actionType === actionType) &&
-          deepEqual(existing.executionContext, executionContext ?? {}) &&
-          (existing.contentHash ?? undefined) === (contentHash ?? undefined) &&
-          deepEqual(existing.contentBinding ?? null, (contentBinding as unknown) ?? null);
-        if (!sameExecution) {
-          return errorResponse(409, {
-            code: 'IDEMPOTENCY_MISMATCH',
-            message:
-              'This idempotencyKey was already used for a different execution ' +
-              '(profile, action, or executionContext differ). A key identifies ' +
-              'one execution and cannot be re-pointed.',
-            field: 'idempotencyKey',
-          });
+        if (!sameExecution(existing)) {
+          return idempotencyMismatch();
         }
         return NextResponse.json(
           { approved: true, ticket: { ...ticketSignedSubset(existing as unknown as Record<string, unknown>), signature: existing.signature }, idempotent: true },
@@ -948,7 +948,10 @@ export async function POST(request: NextRequest) {
     // automatic, not like review -- until a cap is exceeded, at which point
     // the bounds-check below answers APPROVAL_REQUIRED and the retry (after
     // approval) carries a proposalId instead.
-    if ((commitmentMode === 'automatic' || commitmentMode === 'review_above_cap') && !proposalId && !idempotencyKey) {
+    // Security review A6-7: the key is required whenever the review branch below is NOT entered. An automatic mandate
+    // never enters it, so a proposalId there (any string) used to switch the rule off and the ticket carried no key.
+    const entersReview = commitmentMode === 'review' || (commitmentMode === 'review_above_cap' && !!proposalId);
+    if (!entersReview && !idempotencyKey) {
       return errorResponse(400, {
         code: 'IDEMPOTENCY_KEY_REQUIRED',
         message:
@@ -975,7 +978,7 @@ export async function POST(request: NextRequest) {
     // with them (`executeProposalAtomic`/`refuseProposalAtomic`, called with
     // `trx` below).
     let reviewProposal: Proposal | null = null;
-    if (commitmentMode === 'review' || (commitmentMode === 'review_above_cap' && proposalId)) {
+    if (entersReview) {
       if (!proposalId) {
         return errorResponse(400, {
           code: 'PROPOSAL_REQUIRED',
@@ -1261,7 +1264,7 @@ export async function POST(request: NextRequest) {
     // C8 (security plan): a value a bound reads is a finite, non-negative number, for every version. A negative
     // amount lowered the running total of a cumulative_sum bound; a non-numeric one was read as "nothing".
     {
-      const invalid = findInvalidAmount((executionContext ?? {}) as Record<string, unknown>, profile, actionType);
+      const invalid = findInvalidAmount((executionContext ?? {}) as Record<string, unknown>, profile, actionType, (record.bounds ?? {}) as Record<string, unknown>);
       if (invalid) {
         return errorResponse(400, {
           code: 'MALFORMED_TICKET_REQUEST',
@@ -1523,7 +1526,13 @@ export async function POST(request: NextRequest) {
           // configured -> canonical APPROVAL_REQUIRED instead of the
           // hard-rejection response. No approvers -> fall through to the
           // original error response (hard ceiling).
+          // Security review A3-7: only a limit that came from the GROUP's ceiling (stricter than the mandate's own value) is
+          // routed to approvers. A failure of the mandate's own bound is that bound's refusal: no approval can lift it, so asking
+          // colleagues to approve would only produce an approved request that is refused again.
+          const fromGroupCeiling =
+            typeof groupCeiling === 'number' && (typeof authValue !== 'number' || groupCeiling < authValue);
           if (
+            fromGroupCeiling &&
             record.aboveCap === true &&
             profileConfigForAboveCap !== null &&
             (profileConfigForAboveCap?.approvers?.length ?? 0) > 0
@@ -1629,8 +1638,8 @@ export async function POST(request: NextRequest) {
         const bt = (fieldDef as ProfileBoundsField).boundType;
         if (bt?.kind === 'cumulative_sum') {
           primaryOf = bt.of;
-          const raw = execCtx[bt.of];
-          const n = typeof raw === 'number' ? raw : raw !== undefined ? Number(raw) : 0;
+          // The bound check above already refused a value that is no number (amountOf, security review A6-3).
+          const n = amountOf(execCtx[bt.of]) ?? 0;
           sumAddend = Number.isNaN(n) ? 0 : n;
           break;
         }
@@ -1766,6 +1775,7 @@ export async function POST(request: NextRequest) {
         if (claim.kind === 'exists') {
           const existing = await getReceipt(claim.receiptId, trx);
           if (existing) {
+            if (!sameExecution(existing)) return idempotencyMismatch();
             return NextResponse.json({ approved: true, ticket: { ...ticketSignedSubset(existing as unknown as Record<string, unknown>), signature: existing.signature }, idempotent: true }, { status: 200 });
           }
           return errorResponse(500, {

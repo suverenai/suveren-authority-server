@@ -164,7 +164,7 @@ describe('keys are scoped', () => {
     expect(a.body.ticket.id).not.toBe(b.body.ticket.id);
   });
 
-  it('two members of one team reusing a key string get two different tickets (no cross-member replay)', async () => {
+  it('a teammate reusing the owner\'s key string gets no ticket (no cross-member replay; A3-1: not the owner)', async () => {
     const alice = await newActor('alice');
     const bob = await newActor('bob');
     const profile = await newProfile(alice.user.id, BOUNDS, ['charge']);
@@ -180,10 +180,11 @@ describe('keys are scoped', () => {
     const a = await ticket(alice, { authorizationId, profile, idempotencyKey: key });
     const b = await ticket(bob, { authorizationId, profile, idempotencyKey: key });
     expect(a.status).toBe(201);
-    expect(b.status).toBe(201);
-    expect(b.body.ticket.id).not.toBe(a.body.ticket.id);
-    expect(b.body.ticket.userId).toBe(bob.user.id);
-    expect((await getWindowedConsumption(team.id, profile.id, 'charge')).daily.count).toBe(2);
+    // Security review A3-1: a teammate gets no ticket on alice's mandate (so no replay of hers either).
+    expect(b.status).toBe(403);
+    expect(code(b)).toBe('NOT_AUTHORIZED_FOR_MANDATE');
+    expect(b.body.ticket).toBeUndefined();
+    expect((await getWindowedConsumption(team.id, profile.id, 'charge')).daily.count).toBe(1);
   });
 });
 

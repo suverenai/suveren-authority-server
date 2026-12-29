@@ -4,7 +4,7 @@ import { validateSession } from '@/lib/session';
 import { generateApiKey } from '@/lib/users';
 import { apiKeyRetireEnabled } from '@/lib/device-keys/flag';
 import { RETIRED_KEY_TEXT } from '@/lib/device-keys/passkey-texts';
-import { AuthError, authErrorOr401, refuseEmailLinkWrite } from '@/lib/auth';
+import { AuthError, authErrorOr401, refuseEmailLinkWrite, refuseCrossSiteCookieWrite } from '@/lib/auth';
 
 /**
  * MUST be dynamic. This route touches Postgres (lib/db.ts) — without
@@ -35,6 +35,8 @@ export async function POST(request: NextRequest) {
   try {
     // Device keys: an email-link session of a chain account only reads.
     await refuseEmailLinkWrite({ authMode: 'session', sessionKind: session.kind, userId: session.userId }, 'POST');
+    // Security review A6-5: a cookie write from this server's own pages only (requireAuth does the same for every other route).
+    refuseCrossSiteCookieWrite({ authMode: 'session' }, request);
     const plainApiKey = await generateApiKey(session.userId);
     return NextResponse.json({ apiKey: plainApiKey });
   } catch (error) {

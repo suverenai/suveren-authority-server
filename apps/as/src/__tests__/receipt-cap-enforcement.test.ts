@@ -208,7 +208,9 @@ describe('POST /api/as/ticket — P8.1 per-action cap enforcement', () => {
     vi.restoreAllMocks();
   });
 
-  it('returns 409 APPROVAL_REQUIRED when above-cap authority exceeds bound and approvers are configured', async () => {
+  // Security review A3-7: the mandate's OWN bound (post_daily_max 8) is exhausted. No approval can lift it (an approved request was
+  // refused again with the same 409), so it answers the bound's own refusal; APPROVAL_REQUIRED is for the team's caps only.
+  it('answers the bound\'s own refusal (403 CUMULATIVE_LIMIT_EXCEEDED) when the mandate\'s own bound is exhausted, approvers or not', async () => {
     mockAuth('alice');
     await mockReceiptInfra({
       aboveCap: true,
@@ -225,12 +227,11 @@ describe('POST /api/as/ticket — P8.1 per-action cap enforcement', () => {
     const req = makeRequest('http://localhost/api/as/ticket', 'POST', BASE_TICKET_BODY);
     const res = await ticketPOST(req);
 
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(403);
     const body = await res.json();
     expect(body.approved).toBe(false);
-    expect(body.errors[0].code).toBe('APPROVAL_REQUIRED');
+    expect(body.errors[0].code).toBe('CUMULATIVE_LIMIT_EXCEEDED');
     expect(body.errors[0].field).toBe('post_daily_max');
-    expect(body.errors[0].approvers).toEqual(['bob', 'carol']);
     // Ticket must NOT have been stored
     expect(receiptsModule.storeReceipt).not.toHaveBeenCalled();
   });
@@ -423,7 +424,8 @@ describe('POST /api/as/mandate — P8.1 commitment_mode not coerced above cap', 
     expect(body.commitment_mode).toBe('review_above_cap');
   });
 
-  it('preserves review commitment_mode on above-cap authority with approvers', async () => {
+  // Security review A6-2: a v0.7 review mandate above an approval-kind team cap is refused (it could not carry the rule).
+  it('refuses a v0.7 review request above an approval-kind team cap (422 cap_exceeded)', async () => {
     setupAttestTeamMocks();
 
     vi.spyOn(profileConfigModule, 'getProfileConfig').mockResolvedValue({
@@ -434,11 +436,9 @@ describe('POST /api/as/mandate — P8.1 commitment_mode not coerced above cap', 
     const req = makeAttestRequest({ ...TEAM_BODY, commitment_mode: 'review' });
     const res = await mandatePOST(req);
 
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(422);
     const body = await res.json();
-    expect(body.above_cap).toBe(true);
-    // commitment_mode must remain 'review' — not coerced
-    expect(body.commitment_mode).toBe('review');
+    expect(body.errors?.[0]?.code ?? body.error).toBe('cap_exceeded');
   });
 
   /**

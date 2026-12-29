@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
-import { requireAuth, AuthError, unauthorizedResponse } from '@/lib/auth';
+import { requireAuth, AuthError, unauthorizedResponse, authErrorResponse } from '@/lib/auth';
 import {
   computeBoundsHash,
   computeProfileHash,
@@ -801,6 +801,32 @@ export async function POST(request: NextRequest) {
           }
           // A member with a new root DID is no approver until a team admin confirmed them again (also on the 0.7 path).
           teamAboveCapApprovers = await eligibleApproverIds(group.id, resolvedTeamConfig.approvers);
+        } else if (commitment_mode === 'review_above_cap') {
+          // Security review A6-2: an owner-chosen review_above_cap in a team used to keep the owner's own caps and approvers, so a
+          // member could name any approver (or a cap of their own above the team's) and clear the team's approval cap alone. As on
+          // v0.8: the team's caps apply (the owner's own where stricter) and the team decides who approves.
+          const merged: Record<string, number> = { ...(above_cap_caps as Record<string, number>) };
+          for (const v of softViolations) {
+            if (typeof v.cap === 'number') merged[v.field] = merged[v.field] === undefined ? v.cap : Math.min(merged[v.field], v.cap);
+          }
+          teamAboveCapCaps = merged;
+          teamAboveCapApprovers = await eligibleApproverIds(group.id, resolvedTeamConfig.approvers);
+        } else {
+          // Security review A6-2: a v0.7 `review` mandate carries no above-cap fields (hap-core: only under review_above_cap), so the
+          // owner would commit their own proposals above the team's approval cap with nobody the team names deciding. v0.8 carries the
+          // caps beside `review`; on 0.7 the mandate is refused, never signed without the team's rule.
+          const first = softViolations[0];
+          return errorResponse(422, {
+            // v0.7 path: the same code and fields as a hard cap above, which 0.7 gateways already read.
+            code: 'cap_exceeded',
+            message:
+              `DRAFT: Above ${String(first.cap)}, the team's approvers decide on "${first.field}". ` +
+              `A review mandate under protocol 0.7 cannot carry that rule, so it is not issued. ` +
+              `Ask for "${first.field}" of at most ${String(first.cap)}.`,
+            field: first.field,
+            cap: first.cap,
+            requested: first.requested,
+          });
         }
       }
     }
@@ -1094,6 +1120,14 @@ export async function POST(request: NextRequest) {
     const createResult = await createAuthorization(candidateRecord);
     if (createResult === 'exists') {
       const existing = (await getAuthorization(authorization_id))!;
+      // Review of A3-1: the same content re-posted by another account onto this authorization_id would overwrite the owner's
+      // stored mandate while `createdBy` (whom tickets go to) stays the owner. Only the owner re-posts or renews.
+      if (existing.createdBy !== auth.userId) {
+        return errorResponse(403, {
+          code: 'AUTHZ_MISMATCH',
+          message: 'authorization_id belongs to another account. A different decision must mint a new authorization_id.',
+        });
+      }
       if (existing.groupId !== group_id) {
         return errorResponse(403, {
           code: 'AUTHZ_MISMATCH',
@@ -1230,7 +1264,8 @@ export async function POST(request: NextRequest) {
     }, { status: 201 });
   } catch (error) {
     if (error instanceof AuthError) {
-      return unauthorizedResponse();
+      // A cross-site cookie write (security review A6-5) answers its own 403, never a bare 401 ("signed out").
+      return error.code === 'CROSS_SITE' ? authErrorResponse(error) : unauthorizedResponse();
     }
     if (error instanceof DeviceRouteError) return deviceErrorResponse(error);
     console.error('[AS] Mandate error:', error);
