@@ -142,8 +142,11 @@ describe('a team the person left', () => {
     const list = await myTeams();
     expect(list).toContain(t.name);
     expect(list).toContain(LEFT_TEAM_TEXT.removed);
+    // approved wording (owner 2026-12-30, addendum 2), pinned literally on the rendered pages
+    expect(list).toContain('The team admin removed you from this team');
     expect(list).not.toContain(LEFT_TEAM_TEXT.left);
     expect(await teamPage(t.id)).toContain('team-page-refused');
+    expect(await teamPage(t.id)).toContain('You are no longer a member of this team, so its page is not shown.');
     expect((await groupGET(get(dora, `/api/groups/${t.id}`), { params: { id: t.id } })).status).toBe(403);
 
     await reactivateMember(t.id, dora.user.id);

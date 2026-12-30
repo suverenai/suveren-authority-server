@@ -7,10 +7,10 @@ import type { GroupMember } from './groups-store';
 export const LEFT_TEAM_TEXT = {
   /** Item 12, decided wording ("You left this team"). */
   left: 'You left this team',
-  /** The team admin disabled the membership. DRAFT (not in the text round: the item named only leaving). */
-  removed: 'The team admin removed you from this team', // DRAFT
-  /** Item 72: the team page, refused. DRAFT (the decision is "refused"; this sentence is new). */
-  pageRefused: 'You are no longer a member of this team, so its page is not shown.', // DRAFT
+  /** The team admin disabled the membership. Approved by the owner 2026-12-30 (addendum 2, "all recommended"). */
+  removed: 'The team admin removed you from this team',
+  /** Item 72: the team page, refused. Approved by the owner 2026-12-30 (addendum 2, "all recommended"). */
+  pageRefused: 'You are no longer a member of this team, so its page is not shown.',
 };
 
 /** The marker for a membership that is no longer active, or null for an active one. */
