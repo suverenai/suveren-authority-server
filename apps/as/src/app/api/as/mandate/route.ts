@@ -819,10 +819,10 @@ export async function POST(request: NextRequest) {
           return errorResponse(422, {
             // v0.7 path: the same code and fields as a hard cap above, which 0.7 gateways already read.
             code: 'cap_exceeded',
+            // approved 2026-12-29 (text round item 32 B)
             message:
-              `DRAFT: Above ${String(first.cap)}, the team's approvers decide on "${first.field}". ` +
-              `A review mandate under protocol 0.7 cannot carry that rule, so it is not issued. ` +
-              `Ask for "${first.field}" of at most ${String(first.cap)}.`,
+              `Not issued: above ${String(first.cap)}, the team's approvers decide on "${first.field}", and this mandate's version ` +
+              `cannot carry that rule. Ask for "${first.field}" of at most ${String(first.cap)}, or update the gateway.`,
             field: first.field,
             cap: first.cap,
             requested: first.requested,

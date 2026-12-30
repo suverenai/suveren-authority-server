@@ -212,6 +212,8 @@ describe('POST /api/as/ticket — idempotency key scoping across group members',
     const bob = await bobRes.json();
     expect(bobRes.status).toBe(403);
     expect(bob.errors[0].code).toBe('NOT_AUTHORIZED_FOR_MANDATE');
+    // approved 2026-12-29 (text round item 31.1 A), verbatim
+    expect(bob.errors[0].message).toBe('Only the person who gave this mandate can get a ticket under it.');
     expect(bob.ticket).toBeUndefined();
   });
 
