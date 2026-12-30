@@ -176,11 +176,19 @@ export async function resolveDeviceAuth(request: NextRequest): Promise<DeviceAut
   const write = !SAFE_METHODS.has(request.method.toUpperCase());
   const phone = row.kind === 'approve-app';
   const removed = row.removed_seq !== null;
-  const idle = phone && row.last_use_at !== null && row.last_use_at + PHONE_IDLE_LIMIT <= now;
-  if (row.expires_at <= now || removed || idle) {
+  const over = row.expires_at <= now || removed;
+  const idle = !over && phone && row.last_use_at !== null && row.last_use_at + PHONE_IDLE_LIMIT <= now;
+  if (over) {
     await sql`delete from sessions where token = ${token}`.execute(getDb());
-    if (phone && (write || idle) && !removed) throw new DeviceRouteError(401, 'SESSION_EXPIRED', 'the phone session ended; check again to continue');
+    if (phone && write && !removed) throw new DeviceRouteError(401, 'SESSION_EXPIRED', 'the phone session ended; check again to continue');
     return null;
+  }
+  if (idle) {
+    // Only a session still idle at the delete ends: a write that refreshed the clock after the select above keeps it (B3 review).
+    const { rows: ended } = await sql<{ token: string }>`
+      delete from sessions where token = ${token} and last_use_at + ${PHONE_IDLE_LIMIT} <= ${now} returning token
+    `.execute(getDb());
+    if (ended[0]) throw new DeviceRouteError(401, 'SESSION_EXPIRED', 'the phone session ended; check again to continue');
   }
   const user = await getUserById(row.user_id);
   if (!user || user.status === 'suspended') return null;
