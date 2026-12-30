@@ -307,9 +307,10 @@ async function refuseIfApprovalImpossible(
     error: {
       code: 'APPROVAL_IMPOSSIBLE',
       field: fieldName,
-      // approved by the owner (2026-12-23): nobody left, or (any version) some left but fewer than the mandate needs
+      // approved by the owner (2026-12-23): nobody left, or (any version) some left but fewer than the mandate needs. At the
+      // ticket step the request WAS filed: "Nothing ran", not "Nothing was filed" (approved 2026-12-29, text round item 39 A).
       message: eligible.length > 0
-        ? 'The people who may approve this have changed since the mandate was given. Nothing was filed. Give the mandate again so it names the current approvers.'
+        ? 'The people who may approve this have changed since the mandate was given. Nothing ran. Give the mandate again so it names the current approvers.'
         : "Nobody who is still in the team can approve this. The team admin adds an approver in the team's settings.",
       cap: approvalsNeeded,
       requested: eligible.length,
@@ -687,7 +688,7 @@ export async function POST(request: NextRequest) {
     if (record.createdBy !== auth.userId) {
       return errorResponse(403, {
         code: 'NOT_AUTHORIZED_FOR_MANDATE',
-        message: 'DRAFT: Only the person who gave this mandate can get a ticket under it.',
+        message: 'Only the person who gave this mandate can get a ticket under it.', // approved 2026-12-29 (text round item 31.1 A)
       });
     }
 
