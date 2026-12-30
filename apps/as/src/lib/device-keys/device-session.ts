@@ -92,6 +92,12 @@ export async function signIn(body: Record<string, unknown>): Promise<DeviceSignI
     { aud: await getPublicKeyHex(), now: nowSec(), chain: verified.state },
   ).catch(signInError);
 
+  // The kind is the verified chain's, and a passkey is a phone's (recheck R5 F2): a device whose chain record says
+  // otherwise than its row, or a computer with a passkey stored before that rule, never gets a computer's session.
+  const chained = verified.state.devices[keyId];
+  if (!chained || chained.kind !== dev.kind) refuse(403, 'DEVICE_KIND_NOT_ALLOWED', 'the device kind does not match the verified chain');
+  if (!phone && chained.check?.type === 'webauthn') refuse(403, 'DEVICE_KIND_NOT_ALLOWED', 'a device with a passkey signs in as a phone only');
+
   // A phone's check, over exactly this sign-in: the passkey in force in the verified chain (never the devices row).
   if (phone) {
     if (body.check === undefined || body.check === null) refuse(401, 'CHECK_REQUIRED', 'a phone signs in with its passkey check');

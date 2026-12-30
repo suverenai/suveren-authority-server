@@ -58,7 +58,7 @@ import { getPublicKeyHex } from '../keys';
 import { getUserById } from '../users';
 import { getEmailProvider } from '../email';
 import { rateLimit } from '../rate-limit';
-import { appendEntry, refuseRootSetUnlessAdd, refuseTakenRootKey, type ChainHead } from './chain-store';
+import { appendEntry, refuseRootSetUnlessAdd, refusePasskeyOnComputer, refuseTakenRootKey, type ChainHead } from './chain-store';
 import { applyDueResets, openResetOf } from './identity-reset';
 import { notifyDevicesOfStagedRecovery } from './device-notices';
 import { DeviceRouteError, refuse } from './errors';
@@ -362,6 +362,8 @@ export async function stageHandoff(body: Record<string, unknown>, ctx: { ip: str
   if (entry.device?.kind === 'approve-app') {
     refuse(400, 'PASSKEY_REQUIRED', 'a phone is admitted only with a passkey registration from the app address (not available yet)');
   }
+  // A passkey is a phone's, never a computer's (recheck R5 F2): refused here, before a hand-off is staged and mailed.
+  refusePasskeyOnComputer(entry, []);
 
   // EVERYTHING up to the root signature answers the same 404 NO_CHAIN: an unknown DID, a suspended
   // account, a chain that is not there and a signature that is not the root key's are one answer.
