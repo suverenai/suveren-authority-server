@@ -408,7 +408,8 @@ export async function POST(request: NextRequest) {
       path: path ?? profile_id,
       // C1: a domain is never named by the caller. The gateway either asks for the mandate's own deferred
       // domains (absent, or a non-empty list) or for none (an empty list, the above-cap path).
-      pendingDomains: pending_domains === undefined || (Array.isArray(pending_domains) && pending_domains.length > 0) ? deferredDomains ?? [] : [],
+      // Group roles, rule 7: under a v0.8 `review` mandate every action waits for its owner, whatever the caller asks.
+      pendingDomains: (v08 && mandate?.commitment_mode === 'review') || pending_domains === undefined || (Array.isArray(pending_domains) && pending_domains.length > 0) ? deferredDomains ?? [] : [],
       tool,
       toolArgs: toolArgsToStore,
       content: contentToStore,

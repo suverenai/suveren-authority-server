@@ -1075,11 +1075,10 @@ export async function POST(request: NextRequest) {
       // this fix an approver's decision alone could mark a v0.8 `review` proposal committed with the owner's domain still open
       // (temp/1.0/review-teamcap-stuck.md); such a row stays refused here.
       if (proposal.pendingDomains.some((d) => !(d in (proposal.committedBy ?? {})))) {
-        return errorResponse(403, {
-          code: 'PROPOSAL_NOT_APPROVED',
-          message: 'This proposal still waits for the decision of the person who gave the mandate',
-          field: 'proposalId',
-        });
+        // Closed with the reason: the owner can no longer commit a row that reads committed, and a committed row does not expire.
+        const refusal = { code: 'PROPOSAL_NOT_APPROVED', message: 'This proposal still waits for the decision of the person who gave the mandate', field: 'proposalId' };
+        await refuseProposalAtomic(proposal.id, refusal);
+        return errorResponse(403, refusal);
       }
 
       // At this point status must be 'committed'. Verify the match: identity
