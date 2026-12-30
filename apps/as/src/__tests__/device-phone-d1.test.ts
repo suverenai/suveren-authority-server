@@ -320,6 +320,20 @@ describe('a phone session\'s limits (plan 6.2, DEC-47)', () => {
     expect(await alive(p.token)).toBe(false);
   });
 
+  it('parallel reads after the idle hour are all refused (the app reads its lists three at a time)', async () => {
+    for (let round = 0; round < 5; round++) {
+      const p = await phonePerson();
+      await setSession(p.token, { last_use_at: now() - 3601 });
+      const answers = await Promise.all([read(p), read(p), read(p)]);
+      // None answers. A call that arrives after another one deleted the session finds no session at all: its token is then
+      // unknown like any other (plain 401), which the app reads as an ended session too.
+      const codes = await Promise.all(answers.map(async (res) => `${res.status} ${(await errCode(res)) ?? ''}`.trim()));
+      for (const c of codes) expect(c, `round ${round}: ${codes.join(', ')}`).toMatch(/^401\b/);
+      expect(codes.some((c) => c === '401 SESSION_EXPIRED'), codes.join(', ')).toBe(true);
+      expect(await alive(p.token)).toBe(false);
+    }
+  });
+
   it('a read that finds the session idle keeps it when a write refreshed the clock meanwhile (no lost refresh)', async () => {
     const p = await phonePerson();
     await setSession(p.token, { last_use_at: now() - 3601 });

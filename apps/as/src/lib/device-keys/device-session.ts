@@ -189,6 +189,14 @@ export async function resolveDeviceAuth(request: NextRequest): Promise<DeviceAut
       delete from sessions where token = ${token} and last_use_at + ${PHONE_IDLE_LIMIT} <= ${now} returning token
     `.execute(getDb());
     if (ended[0]) throw new DeviceRouteError(401, 'SESSION_EXPIRED', 'the phone session ended; check again to continue');
+    // No row deleted: either a write refreshed the clock, or a parallel call ended the session first. Only the first goes on.
+    const { rows: still } = await sql<{ last_use_at: number | null }>`
+      select last_use_at from sessions where token = ${token}
+    `.execute(getDb());
+    const lastUse = still[0]?.last_use_at;
+    if (lastUse === undefined || lastUse === null || lastUse + PHONE_IDLE_LIMIT <= now) {
+      throw new DeviceRouteError(401, 'SESSION_EXPIRED', 'the phone session ended; check again to continue');
+    }
   }
   const user = await getUserById(row.user_id);
   if (!user || user.status === 'suspended') return null;
