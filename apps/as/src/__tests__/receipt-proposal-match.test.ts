@@ -145,8 +145,10 @@ async function seedCommittedProposal(authorizationId: string): Promise<Proposal>
   });
   // The approval flow itself is covered by proposal-approve-reject.test.ts;
   // this file starts from an already-approved proposal.
-  await updateProposal({ ...proposal, status: 'committed' });
-  return { ...proposal, status: 'committed' };
+  // committed as the resolve route commits it: the pending domain's decision is on file (the ticket refuses a row without it).
+  const committedBy = { alice: { userId: 'alice', at: now } };
+  await updateProposal({ ...proposal, status: 'committed', committedBy });
+  return { ...proposal, status: 'committed', committedBy };
 }
 
 function mockStores() {

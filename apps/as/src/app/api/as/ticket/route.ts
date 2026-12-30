@@ -1071,6 +1071,16 @@ export async function POST(request: NextRequest) {
           field: 'proposalId',
         });
       }
+      // Group roles, rule 7: a proposal that waits for its Mandate Owner is never ticketed without the owner's commit. Until
+      // this fix an approver's decision alone could mark a v0.8 `review` proposal committed with the owner's domain still open
+      // (temp/1.0/review-teamcap-stuck.md); such a row stays refused here.
+      if (proposal.pendingDomains.some((d) => !(d in (proposal.committedBy ?? {})))) {
+        return errorResponse(403, {
+          code: 'PROPOSAL_NOT_APPROVED',
+          message: 'This proposal still waits for the decision of the person who gave the mandate',
+          field: 'proposalId',
+        });
+      }
 
       // At this point status must be 'committed'. Verify the match: identity
       // fields and executionContext (readable, may echo) via
