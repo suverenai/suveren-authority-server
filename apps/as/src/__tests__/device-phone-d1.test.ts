@@ -39,6 +39,11 @@ const resolveRoute = await import('../app/api/proposals/[id]/resolve/route');
 const mandatesRoute = await import('../app/api/mandates/route');
 const profileRoute = await import('../app/api/profiles/[id]/route');
 const proposalsRoute = await import('../app/api/proposals/route');
+const proposalRoute = await import('../app/api/proposals/[id]/route');
+const mandatesMineRoute = await import('../app/api/mandates/mine/route');
+const ticketsMineRoute = await import('../app/api/tickets/mine/route');
+const authorizationRoute = await import('../app/api/authorizations/[id]/route');
+const confirmationsRoute = await import('../app/api/devices/confirmations/route');
 const { createSession } = await import('../lib/session');
 const { getDb } = await import('../lib/db');
 const { approveAppMayCall } = await import('../lib/auth');
@@ -270,13 +275,36 @@ describe('a phone session\'s limits (plan 6.2, DEC-47)', () => {
     expect(await alive(p.token)).toBe(false);
   });
 
-  it('a read does not refresh the idle clock and still answers after the idle hour', async () => {
+  it('a read inside the idle hour answers and does not refresh the idle clock', async () => {
     const p = await phonePerson();
-    const before = now() - 3601;
+    const before = now() - 3000;
     await setSession(p.token, { last_use_at: before });
     expect((await read(p)).status).toBe(200);
     const r = await sql<{ last_use_at: number }>`select last_use_at from sessions where token = ${p.token}`.execute(getDb());
     expect(r.rows[0].last_use_at).toBe(before);
+  });
+
+  // Owner decision B3 (2026-12-30): the idle hour ends reads too. Before, a read after the idle hour still answered
+  // until the 12 hours ended, so an unlocked phone left open showed what was waiting. Every read route a phone may call.
+  it('after the idle hour every read a phone makes is 401 SESSION_EXPIRED and the session is gone (B3)', async () => {
+    const reads: Array<[string, (p: PhonePerson) => Promise<Response>]> = [
+      ['chain', read],
+      ['proposals list', (p) => proposalsRoute.GET(req(`/api/proposals?domain=${p.userId}`, { method: 'GET', headers: p.bearer }))],
+      ['proposal (sealed content)', (p) => proposalRoute.GET(req('/api/proposals/p1', { method: 'GET', headers: p.bearer }), { params: Promise.resolve({ id: 'p1' }) })],
+      ['mandates', (p) => mandatesRoute.GET(req('/api/mandates', { method: 'GET', headers: p.bearer }))],
+      ['mandates mine', (p) => mandatesMineRoute.GET(req('/api/mandates/mine', { method: 'GET', headers: p.bearer }))],
+      ['tickets mine', (p) => ticketsMineRoute.GET(req('/api/tickets/mine', { method: 'GET', headers: p.bearer }))],
+      ['authorization', (p) => authorizationRoute.GET(req('/api/authorizations/a1', { method: 'GET', headers: p.bearer }), { params: { id: 'a1' } })],
+      ['confirmations', (p) => confirmationsRoute.GET(req('/api/devices/confirmations', { method: 'GET', headers: p.bearer }))],
+    ];
+    for (const [name, call] of reads) {
+      const p = await phonePerson();
+      await setSession(p.token, { last_use_at: now() - 3601 });
+      const res = await call(p);
+      expect(res.status, name).toBe(401);
+      expect(await errCode(res), name).toBe('SESSION_EXPIRED');
+      expect(await alive(p.token), name).toBe(false);
+    }
   });
 
   it('after the 12 hours a write is SESSION_EXPIRED and a read is plain 401', async () => {

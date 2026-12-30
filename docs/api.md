@@ -46,8 +46,10 @@ Nothing else authenticates. Without a valid identity a route answers `401 { erro
 A **phone session** (`approve-app`) may call only: `GET /api/proposals` and `GET /api/proposals/:id`; `POST
 /api/proposals/:id/{approve,reject,resolve,withdraw,wraps}`; `GET /api/mandates`, `GET /api/mandates/mine` (device
 keys on); `GET /api/tickets/mine`; `GET /api/authorizations/:id`; the pairing routes and the change-confirmation
-routes under `/api/devices`. Anything else is `403 DEVICE_KIND_NOT_ALLOWED`. A phone session past its limit is
-`401 SESSION_EXPIRED`.
+routes under `/api/devices`. Anything else is `403 DEVICE_KIND_NOT_ALLOWED`. A phone session lasts 12 hours and ends
+after 1 hour without a write (a decision, a pairing step, an answer); a read never refreshes that hour. After the idle
+hour every call, a read included, is `401 SESSION_EXPIRED` and the session is gone. After the 12 hours a write is
+`401 SESSION_EXPIRED` and a read is `401 { error }`.
 
 With device keys on, a write (anything but GET/HEAD) from a dashboard session opened by an **email link**, on an
 account that has a device chain, is `403 EMAIL_LINK_READ_ONLY`. Gateways never hold such a session.
