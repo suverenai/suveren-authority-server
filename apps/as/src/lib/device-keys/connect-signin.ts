@@ -816,8 +816,11 @@ export function noStore<T>(res: NextResponse<T>): NextResponse<T> {
 }
 
 function cookieAttrs(request: NextRequest, maxAge: number) {
-  // Over HTTPS (or in production) Secure; the __Host- name (connect.ts) then also pins Path=/ and no Domain.
-  const secure = isSecureRequest(request) || process.env.NODE_ENV === 'production';
+  // Over HTTPS Secure; the __Host- name (connect.ts) then also pins Path=/ and no Domain. A server given its address
+  // (SUVEREN_PUBLIC_URL) follows that address, as the name does: http://localhost there is plain http, and a Secure cookie
+  // from plain http is dropped by Safari (WebKit), so Connect never got past the email step there. Without a configured
+  // address, production stays Secure (the request's own scheme cannot be trusted behind a proxy).
+  const secure = isSecureRequest(request) || (process.env.NODE_ENV === 'production' && !process.env.SUVEREN_PUBLIC_URL);
   return { httpOnly: true, secure, sameSite: 'lax' as const, path: '/', maxAge };
 }
 

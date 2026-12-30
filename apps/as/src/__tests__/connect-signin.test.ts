@@ -929,6 +929,39 @@ describe('Connect email sign-in: cookies', () => {
     expect(new URL(res.headers.get('location')!).searchParams.get('code')).toBeTruthy();
   });
 
+  it('in production over plain http: Secure without a configured address; a configured http://localhost address gives plain cookies', async () => {
+    // Safari (WebKit) drops a Secure cookie set from plain http: a self-hosted server at http://localhost (an address
+    // validateConfig allows) then never got past "Send the link" (suveren-e2e test/seam-connect-email.test.ts).
+    const prev = { node: process.env.NODE_ENV, url: process.env.SUVEREN_PUBLIC_URL };
+    const env = process.env as Record<string, string | undefined>;
+    try {
+      env.NODE_ENV = 'production';
+      delete env.SUVEREN_PUBLIC_URL;
+      const hosted = (await new Browser(false).start(uniqueEmail())).headers.getSetCookie()[0].toLowerCase();
+      expect(hosted.startsWith('hap-connect-bind=')).toBe(true);
+      expect(hosted).toContain('secure');
+
+      env.SUVEREN_PUBLIC_URL = 'http://localhost';
+      const b = new Browser(false);
+      const email = uniqueEmail();
+      const start = await b.start(email);
+      expect(start.status).toBe(200);
+      const bindLine = start.headers.getSetCookie()[0].toLowerCase();
+      expect(bindLine.startsWith('hap-connect-bind=')).toBe(true);
+      expect(bindLine.split(';').map((x) => x.trim())).not.toContain('secure');
+      const url = [...mails].reverse().find((m) => m.to === email)!.text.match(/https?:\/\/[^\s]+/)![0];
+      const token = new URLSearchParams(new URL(url).hash.slice(1)).get('t')!;
+      const done = await b.complete({ token });
+      expect(done.status).toBe(200);
+      const sessLine = done.headers.getSetCookie()[0].toLowerCase();
+      expect(sessLine.startsWith('hap-connect-session=')).toBe(true);
+      expect(sessLine.split(';').map((x) => x.trim())).not.toContain('secure');
+    } finally {
+      env.NODE_ENV = prev.node;
+      if (prev.url === undefined) delete env.SUVEREN_PUBLIC_URL; else env.SUVEREN_PUBLIC_URL = prev.url;
+    }
+  });
+
   it('over HTTPS the bare cookie names are ignored (a planted cookie from a sibling host does not count)', async () => {
     const asker = new Browser(true);
     const { token, code } = await startAndRead(asker, uniqueEmail());
