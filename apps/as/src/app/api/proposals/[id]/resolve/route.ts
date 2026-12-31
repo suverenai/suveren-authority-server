@@ -10,6 +10,7 @@ import { errorResponse } from '@/lib/error-envelope';
 import { validateOutcomeNote } from '@/lib/proposal-outcome';
 import { contentHashMismatch, validateShownHash, type NoteEncrypted } from '@/lib/proposal-content';
 import { isV08, mandateVersionFor } from '@/lib/hap-version';
+import { aboveCapApprovalsNeeded } from '@/lib/review-above-cap';
 import { verifyDeviceDecisionFor, withDeviceDecision, type VerifiedDeviceDecision } from '@/lib/device-keys/decisions';
 import { DeviceRouteError, deviceErrorResponse } from '@/lib/device-keys/errors';
 
@@ -270,8 +271,10 @@ export async function POST(
       });
     }
 
-    // Commit
-    const cas = await withDeviceDecision(deviceDecision, (trx) => casCommitDomain(proposal.id, domain, auth.userId, shownHashResult.shownHash, trx));
+    // Commit. Group roles, rule 7: a proposal that also names above-cap approvers (a v0.8 `review` mandate above the team's cap)
+    // is committed only once they approved too; until then the owner's commit is on file and the proposal stays pending.
+    const approvalsNeeded = (proposal.pendingApprovers?.length ?? 0) > 0 ? await aboveCapApprovalsNeeded(proposal.authorizationId, meta, v08) : 1;
+    const cas = await withDeviceDecision(deviceDecision, (trx) => casCommitDomain(proposal.id, domain, auth.userId, shownHashResult.shownHash, trx, approvalsNeeded));
     if (!cas.ok) {
       const actual = cas.actual;
       return NextResponse.json({ error: `Proposal is already ${actual?.status ?? 'unknown'}`, status: actual?.status }, { status: 400 });

@@ -9,6 +9,7 @@ import { withMandateEnded } from '@/lib/proposal-mandate-state';
 import { resolveProfile } from '@/lib/profiles-store';
 import { resolveProfileConfig } from '@/lib/profile-config-inherit';
 import { resolvePinnedProfile } from '@/lib/profile-pin';
+import { reviewNeedsAboveCapApprovers } from '@/lib/review-above-cap';
 import { isUngovernedActionType, findSwitchedOff } from '@/lib/ticket-governance';
 import { getGroup } from '@/lib/groups-store';
 import { getActiveWorkspace, personalPausedError, NoActiveWorkspaceError } from '@/lib/active-workspace';
@@ -215,6 +216,8 @@ export async function POST(request: NextRequest) {
     // team's stored configuration. The body's `pending_approvers` is read only to be compared for v0.8.
     let pendingApproversToStore: string[] | undefined;
     let readerCandidateIds: string[] = [];
+    // v0.8: the signed deciders read every proposal of the mandate (the reader sets, rule 6), also one below the cap they do not decide.
+    let signedDeciderIds: string[] = [];
 
     if (v08 && mandate) {
       // ── v0.8: the normative object, and the signed mandate decides who may decide.
@@ -267,7 +270,17 @@ export async function POST(request: NextRequest) {
           });
         }
       }
-      pendingApproversToStore = deciderDids.length > 0 ? derivedApproverIds : undefined;
+      // Group roles, rule 7: under a `review` mandate that carries the team's caps the approvers decide only a proposal above a cap;
+      // below every cap the Mandate Owner alone decides. (Naming them on every proposal took it out of the owner's queue and let the
+      // approver's decision commit it without the owner: temp/1.0/review-teamcap-stuck.md.) `review_above_cap` proposals are filed
+      // only above a cap.
+      let approversDecide = deciderDids.length > 0;
+      if (approversDecide && mandate.commitment_mode === 'review') {
+        const pinned = await resolvePinnedProfile(mandate.profile_id, mandate.profile_hash);
+        approversDecide = reviewNeedsAboveCapApprovers(mandate.above_cap_caps as Record<string, unknown> | undefined, executionContext, pinned.ok ? pinned.profile : null);
+      }
+      pendingApproversToStore = approversDecide ? derivedApproverIds : undefined;
+      signedDeciderIds = derivedApproverIds;
     } else {
       // ── v0.7 (pre-0.8 Suveren shape) — unchanged.
       const requireEncrypted = process.env.SUVEREN_PROPOSALS_REQUIRE_ENCRYPTED === '1';
@@ -307,7 +320,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Who may decide, before members awaiting re-confirmation are left out: these are readers too (their devices may hold wraps).
-    readerCandidateIds = [...(pendingApproversToStore ?? [])];
+    readerCandidateIds = [...new Set([...(pendingApproversToStore ?? []), ...signedDeciderIds])];
 
     // Device keys: a gateway with a device chain adds `content.device_keys` (one wrap per active
     // device of each reader) and `content.context` (the card context, opaque). Read only with the flag on; with it
@@ -395,7 +408,8 @@ export async function POST(request: NextRequest) {
       path: path ?? profile_id,
       // C1: a domain is never named by the caller. The gateway either asks for the mandate's own deferred
       // domains (absent, or a non-empty list) or for none (an empty list, the above-cap path).
-      pendingDomains: pending_domains === undefined || (Array.isArray(pending_domains) && pending_domains.length > 0) ? deferredDomains ?? [] : [],
+      // Group roles, rule 7: under a v0.8 `review` mandate every action waits for its owner, whatever the caller asks.
+      pendingDomains: (v08 && mandate?.commitment_mode === 'review') || pending_domains === undefined || (Array.isArray(pending_domains) && pending_domains.length > 0) ? deferredDomains ?? [] : [],
       tool,
       toolArgs: toolArgsToStore,
       content: contentToStore,

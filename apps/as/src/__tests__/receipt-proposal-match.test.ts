@@ -43,7 +43,7 @@ import {
   addAttestedDomain,
   publishAuthzAttestation,
 } from '../lib/authz-store';
-import { createProposal, updateProposal, resetProposalStore, type Proposal } from '../lib/proposal-store';
+import { createProposal, getProposal, updateProposal, resetProposalStore, type Proposal } from '../lib/proposal-store';
 import {
   computeBoundsHash,
   type AgentProfile,
@@ -145,8 +145,10 @@ async function seedCommittedProposal(authorizationId: string): Promise<Proposal>
   });
   // The approval flow itself is covered by proposal-approve-reject.test.ts;
   // this file starts from an already-approved proposal.
-  await updateProposal({ ...proposal, status: 'committed' });
-  return { ...proposal, status: 'committed' };
+  // committed as the resolve route commits it: the pending domain's decision is on file (the ticket refuses a row without it).
+  const committedBy = { alice: { userId: 'alice', at: now } };
+  await updateProposal({ ...proposal, status: 'committed', committedBy });
+  return { ...proposal, status: 'committed', committedBy };
 }
 
 function mockStores() {
@@ -208,6 +210,16 @@ describe('POST /api/as/ticket — the approved proposal is what executes', () =>
     const json = await res.json();
     expect(json.approved).toBe(true);
     expect(json.ticket?.id).toBeTruthy();
+  });
+
+  it('REFUSES a row that reads committed while the owner\'s domain never committed, and closes it (Group roles, rule 7)', async () => {
+    const proposal = await seedCommittedProposal(AUTHZ_ID);
+    // the state an approver's decision alone used to leave: committed, the owner's domain still open
+    await updateProposal({ ...proposal, status: 'committed', committedBy: {} });
+    const res = await ticketPOST(makeRequest(ticketBody(AUTHZ_ID, proposal.id)));
+    expect(res.status).toBe(403);
+    expect((await res.json()).errors[0].code).toBe('PROPOSAL_NOT_APPROVED');
+    expect((await getProposal(proposal.id))?.status).toBe('refused');
   });
 
   it('REFUSES when the tool differs from the approved one (PROPOSAL_MISMATCH)', async () => {

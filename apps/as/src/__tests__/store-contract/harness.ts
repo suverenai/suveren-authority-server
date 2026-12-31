@@ -297,6 +297,9 @@ export async function propose(
         tool: 'pay__charge',
         tool_args: { amount: 5 },
         execution_context: { amount: 5 },
+        // An above-cap proposal is filed with no domains, as released gateways file it (tool-proxy.ts, the APPROVAL_REQUIRED path);
+        // a proposal naming both waits for both (Group roles, rule 7).
+        ...(Array.isArray(extra.pending_approvers) && extra.pending_approvers.length > 0 && extra.pending_domains === undefined ? { pending_domains: [] } : {}),
         ...extra,
       }),
     ),

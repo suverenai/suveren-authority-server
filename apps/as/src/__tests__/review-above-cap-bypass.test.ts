@@ -285,7 +285,9 @@ describe('review_above_cap domain-commit bypass — regression fix', () => {
       { params: { id: proposal.id } },
     );
     expect(resolveRes.status).toBe(200);
-    expect((await resolveRes.json()).status).toBe('committed');
+    // The proposal names approvers too, so the owner's commit alone leaves it pending (Group roles, rule 7; before that fix it
+    // read 'committed' here and only the ticket's cap check stood between it and a ticket).
+    expect((await resolveRes.json()).status).toBe('pending');
 
     // Replay with the domain-committed proposalId, as a real gateway would
     // once its own (now-fixed) proposal submission path never produces this
@@ -296,9 +298,10 @@ describe('review_above_cap domain-commit bypass — regression fix', () => {
       proposalId: proposal.id,
       toolArgs: {},
     }));
-    expect(ticketRes.status).toBe(409);
+    // Still no ticket: it is not approved (the approvers have not decided).
+    expect(ticketRes.status).toBe(403);
     const body = await ticketRes.json();
-    expect(body.errors[0].code).toBe('APPROVAL_REQUIRED');
+    expect(body.errors[0].code).toBe('PROPOSAL_NOT_APPROVED');
   });
 
   it('C. a genuine above-cap proposal, approved by the required DISTINCT non-proposer approvers, DOES bypass the check — issues a ticket', async () => {

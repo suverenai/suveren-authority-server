@@ -632,7 +632,12 @@ export async function refusePendingProposalAtomic(
  * CAS: record a domain's commit (legacy pendingDomains flow). Guarded by
  * `status = 'pending'` — a concurrent commit/reject on the same proposal has
  * exactly one winner. Flips to 'committed' in the SAME statement once every
- * pending domain has committed.
+ * pending domain has committed AND, where the proposal also names above-cap
+ * approvers (a v0.8 `review` mandate above the team's cap, Group roles rule 7),
+ * `requiredApprovals` of them have approved (`casApprove` is the other half).
+ * `requiredApprovals` is the caller's (the resolve route), counted as
+ * `casApprove` counts; it is not read when the proposal names no approvers.
+ * The default (1) never commits a proposal that names approvers without one.
  *
  * `shownHash`: optional,
  * recorded under this DOMAIN's key in `shown_hashes` — see
@@ -644,6 +649,7 @@ export async function casCommitDomain(
   userId: string,
   shownHash?: string,
   trx: Executor = getDb(),
+  requiredApprovals = 1,
 ): Promise<{ ok: true; proposal: Proposal } | { ok: false; actual: Proposal | null }> {
   const at = Math.floor(Date.now() / 1000);
   const entry = JSON.stringify({ [domain]: { userId, at } });
@@ -655,6 +661,9 @@ export async function casCommitDomain(
         when not exists (
           select 1 from unnest(pending_domains) d
           where not ((committed_by || ${entry}::jsonb) ? d)
+        ) and (
+          jsonb_array_length(coalesce(pending_approvers, '[]'::jsonb)) = 0
+          or (select count(*) from jsonb_object_keys(coalesce(approved_by, '{}'::jsonb))) >= ${requiredApprovals}
         ) then 'committed'
         else status
       end,
@@ -746,7 +755,13 @@ export async function casApprove(
       status = case
         when (
           select count(*) from jsonb_object_keys(coalesce(approved_by, '{}'::jsonb) || ${entry}::jsonb)
-        ) >= ${requiredApprovals} then 'committed'
+        ) >= ${requiredApprovals}
+        -- Group roles, rule 7: a proposal that also waits for its Mandate Owner (a v0.8 review mandate above the team cap
+        -- names both) is committed only once the owner domain committed too (casCommitDomain is the other half).
+        and not exists (
+          select 1 from unnest(pending_domains) d
+          where not (coalesce(committed_by, '{}'::jsonb) ? d)
+        ) then 'committed'
         else status
       end,
       shown_hashes = ${shownHashesMerge(shownHashKey('approver', userId), shownHash, userId, at)}

@@ -146,8 +146,10 @@ async function seedCommittedProposal(): Promise<Proposal> {
   // Fast-forward straight to 'committed' — the approval flow itself is
   // covered by proposal-approve-reject.test.ts; this file is about what the
   // receipt route does once a proposal is ready to execute.
-  await updateProposal({ ...proposal, status: 'committed' });
-  return { ...proposal, status: 'committed' };
+  // committed as the resolve route commits it: the pending domain's decision is on file (the ticket refuses a row without it).
+  const committedBy = { alice: { userId: 'alice', at: now } };
+  await updateProposal({ ...proposal, status: 'committed', committedBy });
+  return { ...proposal, status: 'committed', committedBy };
 }
 
 function ticketBody(proposalId: string) {
