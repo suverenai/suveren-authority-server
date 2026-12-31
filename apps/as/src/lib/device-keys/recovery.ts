@@ -57,6 +57,7 @@ import { getDb } from '../db';
 import { getPublicKeyHex } from '../keys';
 import { getUserById } from '../users';
 import { getEmailProvider } from '../email';
+import { escapeHtml } from '../escape-html';
 import { rateLimit } from '../rate-limit';
 import { appendEntry, refuseRootSetUnlessAdd, refusePasskeyOnComputer, refuseTakenRootKey, type ChainHead } from './chain-store';
 import { applyDueResets, openResetOf } from './identity-reset';
@@ -188,7 +189,7 @@ async function sendRecoveryMail(mail: RecoveryMail): Promise<void> {
   await getEmailProvider().send({
     to: { email: mail.to.email, name: mail.to.name },
     subject,
-    htmlContent: `<p>${text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>')}</p>`,
+    htmlContent: `<p>${escapeHtml(text).replace(/\n/g, '<br>')}</p>`,
     textContent: text,
   });
 }

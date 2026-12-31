@@ -1,4 +1,5 @@
 import type { EmailProvider, SendEmailParams } from './types';
+import { assertSafeOutgoing } from './outgoing';
 import { brevoSenderEmail, brevoSenderName } from '../config';
 
 export class BrevoProvider implements EmailProvider {
@@ -16,6 +17,7 @@ export class BrevoProvider implements EmailProvider {
   }
 
   async send(params: SendEmailParams): Promise<{ messageId: string }> {
+    assertSafeOutgoing(params);
     const res = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: {

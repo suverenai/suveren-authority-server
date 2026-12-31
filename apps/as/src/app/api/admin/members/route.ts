@@ -5,6 +5,7 @@ import { addTeamMember } from '@/lib/company-team';
 import { grantServerAdmin } from '@/lib/server-admins';
 import { adminInPerson, adminJson } from '@/lib/admin-in-person';
 import { emailDeliversToRecipient } from '@/lib/email';
+import { isPlainEmailAddress } from '@/lib/email/outgoing';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
 import { MEMBER_API } from '@/lib/member-texts';
 
@@ -42,7 +43,7 @@ export async function POST(request: NextRequest) {
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!name || name.length > MAX_NAME) return adminJson({ error: MEMBER_API.nameInvalid }, 400);
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-  if (email.length > 254 || !/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(email)) {
+  if (!isPlainEmailAddress(email)) {
     return adminJson({ error: MEMBER_API.emailInvalid }, 400);
   }
   const makeAdmin = body.admin === true;

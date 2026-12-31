@@ -118,6 +118,7 @@ import { provisionWorkspace } from '../company-team';
 import { consumeMemberSigninCode, memberCodeMatches } from '../member-signin-code';
 import { addToWaitlistIfAbsent, getWaitlistEntry, tryConsumeInviteCode } from '../registration-store';
 import { sendConnectSigninEmail } from '../email';
+import { isPlainEmailAddress } from '../email/outgoing';
 import {
   checkChallenge,
   checkPortAndState,
@@ -173,7 +174,7 @@ function randomToken(): string {
 export function normaliseEmail(input: unknown): string {
   if (typeof input !== 'string') return refuse(400, 'MALFORMED', 'email must be an email address');
   const e = input.trim().toLowerCase();
-  if (e.length > 254 || !/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(e)) {
+  if (!isPlainEmailAddress(e)) {
     return refuse(400, 'MALFORMED', 'email must be an email address');
   }
   return e;
