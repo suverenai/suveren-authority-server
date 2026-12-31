@@ -137,6 +137,29 @@ describe('SMTP transport — headers from user input', () => {
     expect(fromHeader[0]).toMatch(/<noreply@example\.com>$/);
   });
 
+  it('without a name, refuses addresses a mail parser would rewrite (group, comment, control character)', async () => {
+    const { sendConnectSigninEmail } = await import('../lib/email');
+    for (const email of ['grp:victim@example.com', '(c)victim@example.com', 'victim@example.com\u001bx', 'victim@[127.0.0.1]', 'a\\b@example.com']) {
+      await expect(sendConnectSigninEmail({ email }, 'link', '123456'), JSON.stringify(email)).rejects.toThrow();
+    }
+    expect(received).toHaveLength(0);
+  });
+
+  it("without a name, sends to exactly the address checked (an apostrophe is allowed)", async () => {
+    const { sendConnectSigninEmail } = await import('../lib/email');
+    await sendConnectSigninEmail({ email: "o'brien@example.com" }, 'link', '123456');
+    expect(received).toHaveLength(1);
+    expect(received[0].rcpt).toEqual(["<o'brien@example.com>"]);
+    expect(received[0].data).toMatch(/^To: o'brien@example\.com$/m);
+  });
+
+  it('a fully quoted sender name in EMAIL_FROM keeps no literal quotes', async () => {
+    vi.stubEnv('EMAIL_FROM', '"Acme, Inc" <noreply@example.com>');
+    const { getEmailProvider } = await import('../lib/email');
+    await getEmailProvider().send({ to: { email: 'victim@example.com' }, subject: 's', htmlContent: '<p>x</p>' });
+    expect(received[0].data).toMatch(/^From: "Acme, Inc" <noreply@example\.com>$/m);
+  });
+
   it('escapes the name in the welcome email HTML', async () => {
     const { sendWelcomeEmail } = await import('../lib/email');
     const name = '<a href="https://evil.example/x">Click here</a>';
@@ -147,6 +170,18 @@ describe('SMTP transport — headers from user input', () => {
     expect(body).toContain('&lt;a href=&quot;https://evil.example/x&quot;&gt;Click here&lt;/a&gt;');
     // The real button link is still there, unchanged.
     expect(body).toContain('href="https://as.example.com/api/auth/welcome?token=tok123"');
+  });
+});
+
+describe('none transport — never throws, even on bad input', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it('resolves for a CR/LF address and subject', async () => {
+    vi.resetModules();
+    vi.stubEnv('EMAIL_TRANSPORT', 'none');
+    const { getEmailProvider } = await import('../lib/email');
+    await expect(
+      getEmailProvider().send({ to: { email: 'a@b.com\r\nx' }, subject: 's\r\nx', htmlContent: '<p>x</p>' }),
+    ).resolves.toMatchObject({ messageId: expect.any(String) });
   });
 });
 

@@ -22,7 +22,7 @@ class ConsoleProvider implements EmailProvider {
  */
 class NoneProvider implements EmailProvider {
   async send(params: { to: EmailRecipient; subject: string }) {
-    console.log(`[Email] transport=none — not sent (to: ${params.to.email}, subject: ${params.subject})`);
+    console.log(`[Email] transport=none — not sent (to: ${JSON.stringify(params.to.email)}, subject: ${JSON.stringify(params.subject)})`);
     return { messageId: `none-${Date.now()}` };
   }
 }

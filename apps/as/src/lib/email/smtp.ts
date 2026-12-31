@@ -25,7 +25,10 @@ export class SmtpProvider implements EmailProvider {
     }
     const match = from.match(/^(.*)<(.+)>$/);
     if (match) {
-      this.fromName = match[1].trim();
+      // `"Acme, Inc" <noreply@acme.example>` is the usual way to write a name with a comma: drop the quotes,
+      // nodemailer quotes the name itself.
+      const name = match[1].trim();
+      this.fromName = /^".*"$/.test(name) ? name.slice(1, -1).replace(/\\(.)/g, '$1') : name;
       this.fromEmail = match[2].trim();
     } else {
       this.fromName = 'Suveren';
@@ -43,7 +46,9 @@ export class SmtpProvider implements EmailProvider {
       // Structured addresses, never a header string built here: nodemailer encodes the name, so a quote or
       // comma in it stays part of the name and cannot add a recipient.
       from: { name: this.fromName, address: this.fromEmail },
-      to: params.to.name ? { name: params.to.name, address: params.to.email } : params.to.email,
+      // Object form also without a name: a bare string would go through nodemailer's address parser, which
+      // rewrites inputs like "grp:a@b.c" or "(c)a@b.c" into another mailbox than the one we checked.
+      to: { name: params.to.name ?? '', address: params.to.email },
       subject: params.subject,
       html: params.htmlContent,
       text: params.textContent,
