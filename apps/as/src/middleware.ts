@@ -99,8 +99,10 @@ export function middleware(request: NextRequest) {
       // `next build` + `next start`: on Next 14.2.35 Next's own `Vary: RSC, Next-Router-State-Tree, ...`
       // replaced this value on route-handler answers; on Next 15.5.31 both arrive (`vary: Origin` and Next's
       // own). Either way API answers also carry `Cache-Control: no-store`, so no shared cache can serve one
-      // origin's answer to another. A route that sets its own Cache-Control is left alone.
-      if (!response.headers.get('Cache-Control')) response.headers.set('Cache-Control', 'no-store');
+      // origin's answer to another. On Next 15 this value REPLACES a route's own Cache-Control (a header set here
+      // wins over the route handler's, next/dist/server/send-response.js), so the event stream gets its
+      // `no-transform` here too: a compressing proxy must not buffer it.
+      response.headers.set('Cache-Control', pathname === '/api/events' ? 'no-store, no-transform' : 'no-store');
       const vary = response.headers.get('Vary');
       if (!vary) response.headers.set('Vary', 'Origin');
       else if (!vary.split(',').some((v) => v.trim().toLowerCase() === 'origin' || v.trim() === '*')) response.headers.set('Vary', `${vary}, Origin`);
