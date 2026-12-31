@@ -7,10 +7,8 @@ import { getGroupMember, memberStatus } from '@/lib/groups-store';
 
 /** GET /api/tickets/:id (v0.7; moved from /api/receipts/:id, which now
  * answers 410). */
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {

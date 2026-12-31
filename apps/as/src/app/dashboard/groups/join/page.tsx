@@ -15,7 +15,7 @@ export default async function JoinGroupPage() {
   if (isOneCompany) notFound();
   await ensureInit();
 
-  const token = cookies().get('hap-session')!.value;
+  const token = (await cookies()).get('hap-session')!.value;
   const session = (await validateSession(token))!;
   const user = (await getUserById(session.userId))!;
 

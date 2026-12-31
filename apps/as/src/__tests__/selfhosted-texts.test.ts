@@ -88,7 +88,7 @@ describe('install commands', () => {
     hosted();
     const { default: Page } = await import('../app/get-started/page');
     const { GetStartedFlow } = await import('../app/get-started/GetStartedFlow');
-    const props = propsOf(await Page({ searchParams: {} }), GetStartedFlow);
+    const props = propsOf(await Page({ searchParams: Promise.resolve({}) }), GetStartedFlow);
     expect('asUrl' in props).toBe(false);
     expect('oneCompany' in props).toBe(false);
     expect('companySite' in props).toBe(false);
@@ -102,7 +102,7 @@ describe('install commands', () => {
     cookieJar.token = await createSession(user.id);
     const { default: Page } = await import('../app/get-started/page');
     const { GetStartedFlow } = await import('../app/get-started/GetStartedFlow');
-    const props = propsOf(await Page({ searchParams: {} }), GetStartedFlow);
+    const props = propsOf(await Page({ searchParams: Promise.resolve({}) }), GetStartedFlow);
     expect(props.asUrl).toBe(PUBLIC_URL);
   });
 });

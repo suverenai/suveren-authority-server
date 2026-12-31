@@ -28,7 +28,7 @@ export default async function AdminLayout({
 }) {
   await ensureInit();
 
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   const token = cookieStore.get('hap-session')?.value;
 
   if (!token) redirect('/login');

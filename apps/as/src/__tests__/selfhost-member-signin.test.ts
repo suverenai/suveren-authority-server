@@ -154,7 +154,7 @@ async function sendLoginCases(url: string, m: Edition, adminId: string, adminKey
   const emailLink = await m.session.createSession(adminId, 'email-link');
   const gateway = (await m.session.createGatewaySession(adminId)).token;
   const call = (auth: { cookie?: string; apiKey?: string; origin?: string }) =>
-    m.sendLoginRoute.POST(adminReq('POST', `/api/admin/users/${target.id}/send-login`, auth), { params: { userId: target.id } });
+    m.sendLoginRoute.POST(adminReq('POST', `/api/admin/users/${target.id}/send-login`, auth), { params: Promise.resolve({ userId: target.id }) });
   const ok = await call({ cookie: browser, origin: 'http://localhost' });
   expect(ok.status).toBe(200);
   const body = await ok.json();
@@ -297,7 +297,7 @@ describe('self-hosted: members and the one-time sign-in code', () => {
     expect(locked.status).toBe(429);
     expect(await errCode(locked)).toBe('CODE_ATTEMPTS_EXCEEDED');
     // The admin makes a new code: the old one stops working, the lock ends.
-    const res = await m.codeRoute.POST(adminReq('POST', `/api/admin/users/${eva.id}/signin-code`, { cookie: admin.browser }), { params: { userId: eva.id } });
+    const res = await m.codeRoute.POST(adminReq('POST', `/api/admin/users/${eva.id}/signin-code`, { cookie: admin.browser }), { params: Promise.resolve({ userId: eva.id }) });
     expect(res.status).toBe(201);
     expect(res.headers.get('cache-control')).toBe('no-store');
     const fresh = (await res.json()) as { code: string; expires_at: number };
@@ -311,7 +311,7 @@ describe('self-hosted: members and the one-time sign-in code', () => {
     const fil = await newMember(m, 'fil@acme.example');
     const code = fil.code;
     expect([...(await m.codes.openMemberSigninCodes()).keys()]).toContain(fil.id);
-    const del = await m.codeRoute.DELETE(adminReq('DELETE', `/api/admin/users/${fil.id}/signin-code`, { cookie: admin.browser }), { params: { userId: fil.id } });
+    const del = await m.codeRoute.DELETE(adminReq('DELETE', `/api/admin/users/${fil.id}/signin-code`, { cookie: admin.browser }), { params: Promise.resolve({ userId: fil.id }) });
     expect(await del.json()).toEqual({ cancelled: true });
     expect([...(await m.codes.openMemberSigninCodes()).keys()]).not.toContain(fil.id);
     const b = new Browser(m);
@@ -333,14 +333,14 @@ describe('self-hosted: members and the one-time sign-in code', () => {
     ];
     for (const [who, auth, status] of cases) {
       for (const method of ['POST', 'DELETE'] as const) {
-        const res = await m.codeRoute[method](adminReq(method, `/api/admin/users/${anna.id}/signin-code`, auth), { params: { userId: anna.id } });
+        const res = await m.codeRoute[method](adminReq(method, `/api/admin/users/${anna.id}/signin-code`, auth), { params: Promise.resolve({ userId: anna.id }) });
         expect(res.status, `${who} ${method}`).toBe(status);
         expect(JSON.stringify(await res.json()), who).not.toMatch(/"code":"\d{6}"/);
       }
       const add = await m.membersRoute.POST(adminReq('POST', '/api/admin/members', auth, { name: 'X', email: `x${Math.random()}@acme.example` }));
       expect(add.status, `${who} add`).toBe(status);
     }
-    const key = await m.codeRoute.POST(adminReq('POST', `/api/admin/users/${anna.id}/signin-code`, { apiKey: admin.apiKey }), { params: { userId: anna.id } });
+    const key = await m.codeRoute.POST(adminReq('POST', `/api/admin/users/${anna.id}/signin-code`, { apiKey: admin.apiKey }), { params: Promise.resolve({ userId: anna.id }) });
     expect(await key.json()).toMatchObject({ code: 'ADMIN_SIGNIN_REQUIRED' });
     // Nothing changed by any of them.
     expect(await queryDb(url, 'select code_hash, created_at from member_signin_codes where user_id = $1', [anna.id])).toEqual(before);
@@ -417,10 +417,10 @@ describe('self-hosted: members and the one-time sign-in code', () => {
 
   it('a suspended account gets no code; an unknown account is 404', async () => {
     await queryDb(url, `update users set status = 'suspended' where id = $1`, [anna.id]);
-    const res = await m.codeRoute.POST(adminReq('POST', `/api/admin/users/${anna.id}/signin-code`, { cookie: admin.browser }), { params: { userId: anna.id } });
+    const res = await m.codeRoute.POST(adminReq('POST', `/api/admin/users/${anna.id}/signin-code`, { cookie: admin.browser }), { params: Promise.resolve({ userId: anna.id }) });
     expect(res.status).toBe(409);
     await queryDb(url, `update users set status = 'active' where id = $1`, [anna.id]);
-    const none = await m.codeRoute.POST(adminReq('POST', '/api/admin/users/nobody/signin-code', { cookie: admin.browser }), { params: { userId: 'nobody' } });
+    const none = await m.codeRoute.POST(adminReq('POST', '/api/admin/users/nobody/signin-code', { cookie: admin.browser }), { params: Promise.resolve({ userId: 'nobody' }) });
     expect(none.status).toBe(404);
   });
 
@@ -483,7 +483,7 @@ describe('hosted twin: suveren.ai is unchanged', () => {
     process.env.ADMIN_USER_IDS = user.id;
     const cookie = await m.session.createSession(user.id, 'browser');
     expect((await m.membersRoute.POST(adminReq('POST', '/api/admin/members', { cookie }, { name: 'A', email: 'a@example.com' }))).status).toBe(404);
-    expect((await m.codeRoute.POST(adminReq('POST', `/api/admin/users/${user.id}/signin-code`, { cookie }), { params: { userId: user.id } })).status).toBe(404);
+    expect((await m.codeRoute.POST(adminReq('POST', `/api/admin/users/${user.id}/signin-code`, { cookie }), { params: Promise.resolve({ userId: user.id }) })).status).toBe(404);
     expect(m.connectPage.connectScript()).toBe(m.connectPage.CONNECT_SCRIPT);
     const html = await (await m.connectPageRoute.GET()).text();
     expect(html).toContain(`<script>${m.connectPage.CONNECT_SCRIPT}</script>`);

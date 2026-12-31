@@ -8,7 +8,7 @@ import { teamUnlisted } from '@/lib/device-keys/team-changes';
 /** MUST be dynamic: it touches Postgres (see api/as/pubkey/route.ts). */
 export const dynamic = 'force-dynamic';
 
-type Ctx = { params: { id: string } | Promise<{ id: string }> };
+type Ctx = { params: Promise<{ id: string }> };
 
 /**
  * GET /api/teams/:id/unlisted — the admin's device session only: the active members the head member list does not name yet,

@@ -162,8 +162,8 @@ async function decide(
   return { decision: d, sig: await signObject(d as never, signer.seed) };
 }
 
-const post = (route: { POST: (r: NextRequest, c: { params: { id: string } }) => Promise<Response> }, id: string, sub: string, body: unknown, headers: Record<string, string>) =>
-  route.POST(req(`/api/proposals/${id}/${sub}`, { body, headers }), { params: { id } });
+const post = (route: { POST: (r: NextRequest, c: { params: Promise<{ id: string }> }) => Promise<Response> }, id: string, sub: string, body: unknown, headers: Record<string, string>) =>
+  route.POST(req(`/api/proposals/${id}/${sub}`, { body, headers }), { params: Promise.resolve({ id }) });
 
 
 

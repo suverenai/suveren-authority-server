@@ -27,7 +27,7 @@ import { DELETE } from '@/app/api/groups/[id]/route';
 const call = (confirmation?: string) =>
   DELETE(
     new NextRequest('http://localhost/api/groups/g1', { method: 'DELETE', body: JSON.stringify({ confirmation }) }),
-    { params: { id: 'g1' } },
+    { params: Promise.resolve({ id: 'g1' }) },
   );
 
 describe('group delete confirmation', () => {

@@ -8,7 +8,7 @@ import { requireDeviceCaller } from '@/lib/device-keys/device-route';
 /** MUST be dynamic: it touches Postgres (see api/as/pubkey/route.ts). */
 export const dynamic = 'force-dynamic';
 
-type Ctx = { params: { id: string } | Promise<{ id: string }> };
+type Ctx = { params: Promise<{ id: string }> };
 
 /**
  * POST /api/teams/:id/members — { list, sigs, request_user_id? }: the admin's device session posts member

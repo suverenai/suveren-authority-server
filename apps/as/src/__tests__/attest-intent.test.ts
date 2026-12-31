@@ -423,7 +423,7 @@ describe('GET /api/authorizations/[id]/intent', () => {
     });
 
     const req = makeRequest(`http://localhost/api/authorizations//intent`, 'GET');
-    const res = await intentGET(req, { params: { id: boundsHash } });
+    const res = await intentGET(req, { params: Promise.resolve({ id: boundsHash }) });
 
     expect(res.status).toBe(200);
     const data = await res.json();
@@ -443,7 +443,7 @@ describe('GET /api/authorizations/[id]/intent', () => {
     });
 
     const req = makeRequest(`http://localhost/api/authorizations//intent`, 'GET');
-    const res = await intentGET(req, { params: { id: boundsHash } });
+    const res = await intentGET(req, { params: Promise.resolve({ id: boundsHash }) });
 
     expect(res.status).toBe(403);
   });
@@ -463,7 +463,7 @@ describe('GET /api/authorizations/[id]/intent', () => {
     });
 
     const req = makeRequest(`http://localhost/api/authorizations/${authorization_id}/intent`, 'GET');
-    const res = await intentGET(req, { params: { id: authorization_id } });
+    const res = await intentGET(req, { params: Promise.resolve({ id: authorization_id }) });
 
     expect(res.status).toBe(404);
   });
@@ -478,7 +478,7 @@ describe('GET /api/authorizations/[id]/intent', () => {
 
     const ghost = 'authz_00000000-0000-4000-8000-00000000dead';
     const req = makeRequest(`http://localhost/api/authorizations/${ghost}/intent`, 'GET');
-    const res = await intentGET(req, { params: { id: ghost } });
+    const res = await intentGET(req, { params: Promise.resolve({ id: ghost }) });
 
     expect(res.status).toBe(404);
   });

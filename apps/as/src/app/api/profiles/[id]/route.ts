@@ -2,10 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
 import { resolveProfile } from '@/lib/profiles-store';
 
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function GET(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   // Profile IDs may contain slashes (github.com/owner/repo/name@version)

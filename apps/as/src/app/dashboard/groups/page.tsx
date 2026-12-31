@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export default async function GroupsPage() {
   await ensureInit();
 
-  const token = cookies().get('hap-session')!.value;
+  const token = (await cookies()).get('hap-session')!.value;
   const session = (await validateSession(token))!;
   const user = (await getUserById(session.userId))!;
 

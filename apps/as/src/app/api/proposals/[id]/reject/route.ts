@@ -46,10 +46,8 @@ import { isV08, mandateVersionFor, deciderLeftGroup } from '@/lib/hap-version';
 import { verifyDeviceDecisionFor, withDeviceDecision, type VerifiedDeviceDecision } from '@/lib/device-keys/decisions';
 import { DeviceRouteError, deviceErrorResponse } from '@/lib/device-keys/errors';
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {

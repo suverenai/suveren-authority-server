@@ -90,7 +90,7 @@ describe('nobody joins a personal workspace', () => {
         headers: { 'Content-Type': 'application/json', 'X-API-Key': owner.apiKey },
         body: '{}',
       }),
-      { params: { id: owner.group.id } },
+      { params: Promise.resolve({ id: owner.group.id }) },
     );
     expect(res.status).toBe(400);
 
@@ -102,7 +102,7 @@ describe('nobody joins a personal workspace', () => {
         headers: { 'Content-Type': 'application/json', 'X-API-Key': owner.apiKey },
         body: '{}',
       }),
-      { params: { id: group.id } },
+      { params: Promise.resolve({ id: group.id }) },
     );
     expect(team.status).toBe(200);
     expect((await team.json()).inviteCode).toMatch(/^[0-9a-f]{8}$/);

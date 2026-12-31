@@ -8,7 +8,7 @@ import { submitHandoverList } from '@/lib/device-keys/team-changes';
 /** MUST be dynamic: it touches Postgres (see api/as/pubkey/route.ts). */
 export const dynamic = 'force-dynamic';
 
-type Ctx = { params: { id: string } | Promise<{ id: string }> };
+type Ctx = { params: Promise<{ id: string }> };
 
 /**
  * POST /api/teams/:id/handover/list — { list, sigs: [one] } (step 2 of 3): the proposed NEW admin's device session posts

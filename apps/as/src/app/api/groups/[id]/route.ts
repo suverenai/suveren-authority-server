@@ -6,10 +6,8 @@ import { getUserById } from '@/lib/users';
 import { isOneCompany } from '@/lib/config';
 import { TEAM_ONLY, TEAM_ONLY_TEXT } from '@/lib/company-team';
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {
@@ -53,10 +51,8 @@ export async function GET(
   }
 }
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function DELETE(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {

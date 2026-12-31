@@ -20,10 +20,8 @@ import { awaitingReconfirmationAnywhere, RECONFIRMATION_MESSAGE } from '@/lib/de
  * for a signed decider the gateway knows only by DID. The response shape for
  * an account-id lookup is otherwise unchanged.
  */
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { userId: string } },
-) {
+export async function GET(request: NextRequest, props: { params: Promise<{ userId: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {

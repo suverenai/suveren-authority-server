@@ -8,7 +8,7 @@ import { proposeHandover, pendingHandover, withdrawHandover } from '@/lib/device
 /** MUST be dynamic: it touches Postgres (see api/as/pubkey/route.ts). */
 export const dynamic = 'force-dynamic';
 
-type Ctx = { params: { id: string } | Promise<{ id: string }> };
+type Ctx = { params: Promise<{ id: string }> };
 
 /**
  * POST /api/teams/:id/handover — { new_admin_did, handover: { key_id, chain_seq, chain_head } } (step 1 of 3): the

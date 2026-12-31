@@ -84,7 +84,7 @@ describe('GET /api/groups/:id/profile-config/:profileId', () => {
     await setProfileConfig(GROUP_ID, 'customers@0.10', { approvers: ['alice'] });
     mockInfra({ 'customers@0.10': profile('customers@0.10') }, ['alice']);
 
-    const res = await GET(getRequest(), { params: { id: GROUP_ID, profileId: 'customers@0.10' } });
+    const res = await GET(getRequest(), { params: Promise.resolve({ id: GROUP_ID, profileId: 'customers@0.10' }) });
 
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -102,7 +102,7 @@ describe('GET /api/groups/:id/profile-config/:profileId', () => {
       ['alice'],
     );
 
-    const res = await GET(getRequest(), { params: { id: GROUP_ID, profileId: 'customers@0.10' } });
+    const res = await GET(getRequest(), { params: Promise.resolve({ id: GROUP_ID, profileId: 'customers@0.10' }) });
 
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -123,7 +123,7 @@ describe('GET /api/groups/:id/profile-config/:profileId', () => {
   it('returns 404 when neither an explicit nor a carry-over config exists', async () => {
     mockInfra({ 'customers@0.10': profile('customers@0.10') }, ['alice']);
 
-    const res = await GET(getRequest(), { params: { id: GROUP_ID, profileId: 'customers@0.10' } });
+    const res = await GET(getRequest(), { params: Promise.resolve({ id: GROUP_ID, profileId: 'customers@0.10' }) });
 
     expect(res.status).toBe(404);
   });

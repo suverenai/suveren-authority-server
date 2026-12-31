@@ -29,7 +29,7 @@ async function teamWithMemberWork(name: string) {
 async function removeViaRoute(actor: { apiKey: string }, groupId: string, userId: string) {
   const res = await memberDELETE(
     new NextRequest(`${BASE}/api/groups/${groupId}/members/${userId}`, { method: 'DELETE', headers: { 'X-API-Key': actor.apiKey } }),
-    { params: { id: groupId, userId } },
+    { params: Promise.resolve({ id: groupId, userId }) },
   );
   return { status: res.status, body: await res.json() };
 }

@@ -39,7 +39,7 @@ afterEach(() => { process.env.SUVEREN_DEVICE_KEYS = 'on'; });
 
 const bearer = (t: string) => ({ authorization: `Bearer ${t}` });
 const nonce = () => b64uEncode(randomBytes(16));
-const ctx = (id: string) => ({ params: { id } });
+const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 
 interface Person {
   actor: Actor; root: Root; dev: Device; chain: ChainEntry[]; token: string;
@@ -128,7 +128,7 @@ describe('team trust: flag off', () => {
     const c = ctx('x');
     const r = (m: string) => req('/x', { method: m, body: m === 'POST' ? {} : undefined });
     for (const [route, params] of [
-      [trustRoute, c], [anchorRoute, c], [membersRoute, c], [removeRoute, c], [leaveRoute, c], [anchorsRoute, { params: { id: 'x', userId: 'y' } }],
+      [trustRoute, c], [anchorRoute, c], [membersRoute, c], [removeRoute, c], [leaveRoute, c], [anchorsRoute, { params: Promise.resolve({ id: 'x', userId: 'y' }) }],
     ] as const) {
       const mod = route as unknown as Record<string, (a: unknown, b: unknown) => Promise<Response>>;
       for (const m of ['GET', 'POST']) if (mod[m]) expect((await mod[m](r(m), params)).status, `${m}`).toBe(404);
@@ -154,7 +154,7 @@ describe('team trust: join, anchor, list', () => {
     expect(no.status).toBe(409);
     expect(await errCode(no)).toBe('ANCHOR_REQUIRED');
     // the old confirm route still works for a team WITHOUT a list only; here it does not
-    const old = await confirmRoute.POST(req('/x', { body: { action: 'confirm' }, headers: bearer(t.admin.token) }), { params: { id: t.id, userId: m.actor.user.id } });
+    const old = await confirmRoute.POST(req('/x', { body: { action: 'confirm' }, headers: bearer(t.admin.token) }), { params: Promise.resolve({ id: t.id, userId: m.actor.user.id }) });
     expect(old.status).toBe(409);
 
     const anchor = await anchorFor(m, t);
@@ -367,7 +367,7 @@ describe('team trust: review fixes', () => {
     await join(t, v1, [], m);
     const p = { id: t.id, userId: m.actor.user.id };
     for (const [route, token] of [[disableRoute, t.admin.token], [reactivateRoute, t.admin.token]] as const) {
-      const r = await route.POST(req('/x', { headers: bearer(token) }), { params: p });
+      const r = await route.POST(req('/x', { headers: bearer(token) }), { params: Promise.resolve(p) });
       expect(r.status).toBe(409);
       expect((await r.json()).code).toBe('LIST_REQUIRED');
     }
@@ -379,7 +379,7 @@ describe('team trust: review fixes', () => {
     const lt = await createGroup('No list', legacy.user.id);
     const other = await newActor('plain-member');
     await addMemberDirect(lt.group.id, other.user.id);
-    const d = await disableRoute.POST(req('/x', { headers: { 'x-api-key': legacy.apiKey } }), { params: { id: lt.group.id, userId: other.user.id } });
+    const d = await disableRoute.POST(req('/x', { headers: { 'x-api-key': legacy.apiKey } }), { params: Promise.resolve({ id: lt.group.id, userId: other.user.id }) });
     expect(d.status).toBe(200);
   });
 
@@ -476,9 +476,9 @@ describe('team trust: review fixes', () => {
     const next = await post(anchorRoute, `/api/teams/${t.id}/anchor`, t.id, m.token, await anchorFor(m, t, { version: 17, prev }));
     expect(next.status, JSON.stringify(await next.clone().json())).toBe(201);
     // a non-admin learns nothing: 403 as before
-    const d = await disableRoute.POST(req('/x', { headers: bearer(m.token) }), { params: { id: t.id, userId: t.admin.actor.user.id } });
+    const d = await disableRoute.POST(req('/x', { headers: bearer(m.token) }), { params: Promise.resolve({ id: t.id, userId: t.admin.actor.user.id }) });
     expect(d.status).toBe(403);
-    const r = await reactivateRoute.POST(req('/x', { headers: bearer(m.token) }), { params: { id: t.id, userId: t.admin.actor.user.id } });
+    const r = await reactivateRoute.POST(req('/x', { headers: bearer(m.token) }), { params: Promise.resolve({ id: t.id, userId: t.admin.actor.user.id }) });
     expect(r.status).toBe(403);
   });
 
@@ -492,13 +492,13 @@ describe('team trust: review fixes', () => {
     await addMemberDirect(t.id, y.actor.user.id);
     const left = await groupLeaveRoute.POST(req('/x', { headers: bearer(x.token) }), ctx(t.id));
     expect(left.status, JSON.stringify(await left.clone().json())).toBe(200);
-    const dis = await disableRoute.POST(req('/x', { headers: bearer(t.admin.token) }), { params: { id: t.id, userId: y.actor.user.id } });
+    const dis = await disableRoute.POST(req('/x', { headers: bearer(t.admin.token) }), { params: Promise.resolve({ id: t.id, userId: y.actor.user.id }) });
     expect(dis.status, JSON.stringify(await dis.clone().json())).toBe(200);
     // reactivate is NOT legacy once the team has a list (team approval S2): it would undo a removal without a signature
-    const re = await reactivateRoute.POST(req('/x', { headers: bearer(t.admin.token) }), { params: { id: t.id, userId: y.actor.user.id } });
+    const re = await reactivateRoute.POST(req('/x', { headers: bearer(t.admin.token) }), { params: Promise.resolve({ id: t.id, userId: y.actor.user.id }) });
     expect(re.status).toBe(409);
     expect((await re.json()).code).toBe('LIST_REQUIRED');
-    const no = await disableRoute.POST(req('/x', { headers: bearer(t.admin.token) }), { params: { id: t.id, userId: listed.actor.user.id } });
+    const no = await disableRoute.POST(req('/x', { headers: bearer(t.admin.token) }), { params: Promise.resolve({ id: t.id, userId: listed.actor.user.id }) });
     expect(no.status).toBe(409);
     expect((await no.json()).code).toBe('LIST_REQUIRED');
     // a person who is no member still gets the old answer from leave, before any list talk

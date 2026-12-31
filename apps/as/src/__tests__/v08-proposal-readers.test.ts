@@ -32,7 +32,7 @@ async function post(handler: (r: NextRequest) => Promise<Response>, path: string
 async function getPubkey(apiKey: string, segment: string) {
   const res = await pubkeyGET(
     new NextRequest(`http://localhost/api/users/${encodeURIComponent(segment)}/pubkey`, { headers: { 'X-API-Key': apiKey } }),
-    { params: { userId: encodeURIComponent(segment) } },
+    { params: Promise.resolve({ userId: encodeURIComponent(segment) }) },
   );
   return { status: res.status, body: await res.json() };
 }

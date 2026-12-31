@@ -53,10 +53,8 @@ import { DeviceRouteError, deviceErrorResponse } from '@/lib/device-keys/errors'
  * mark a proposal as executed directly will get a 400.
  */
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {

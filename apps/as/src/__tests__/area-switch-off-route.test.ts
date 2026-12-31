@@ -42,7 +42,7 @@ describe('area switch-off through the routes', () => {
     const m5 = await mandate(groupId, admin.user.id, 'records@0.5');
     const m6 = await mandate(groupId, other.user.id, 'records@0.6');
     const sales = await mandate(groupId, other.user.id, 'sales@0.1');
-    const res = await DELETE(req(admin.apiKey, 'DELETE'), { params: { id: groupId, profileId: 'records@0.6' } });
+    const res = await DELETE(req(admin.apiKey, 'DELETE'), { params: Promise.resolve({ id: groupId, profileId: 'records@0.6' }) });
     expect(res.status).toBe(200);
     expect((await res.json()).ended).toEqual({ mandates: 2, proposals: 0 });
     expect(await getAuthzRevocation(m5)).not.toBeNull();
@@ -56,7 +56,7 @@ describe('area switch-off through the routes', () => {
     await setProfileConfig(groupId, 'records@0.5', on);
     const m = await mandate(groupId, other.user.id, 'records@0.5');
     for (const body of [{ approvers: [], grantors: [] }, { approvers: [], caps: { amount_max: 50 } }]) {
-      const res = await PUT(req(admin.apiKey, 'PUT', body), { params: { id: groupId, profileId: 'records@0.5' } });
+      const res = await PUT(req(admin.apiKey, 'PUT', body), { params: Promise.resolve({ id: groupId, profileId: 'records@0.5' }) });
       expect(res.status).toBe(400);
       expect((await res.json()).code).toBe('NO_GRANTOR');
     }
@@ -66,7 +66,7 @@ describe('area switch-off through the routes', () => {
 
   it('a PUT that names a grantor is stored as before, with the same answer shape', async () => {
     const { admin, groupId } = await team();
-    const res = await PUT(req(admin.apiKey, 'PUT', { approvers: [], grantors: 'all', approvals: 1 }), { params: { id: groupId, profileId: 'records@0.5' } });
+    const res = await PUT(req(admin.apiKey, 'PUT', { approvers: [], grantors: 'all', approvals: 1 }), { params: Promise.resolve({ id: groupId, profileId: 'records@0.5' }) });
     expect(res.status).toBe(200);
     expect(Object.keys(await res.json()).sort()).toEqual(['config', 'profileId']);
     expect(Object.keys(await getProfileConfigsForGroup(groupId))).toEqual(['records@0.5']);
@@ -76,7 +76,7 @@ describe('area switch-off through the routes', () => {
     const { other, groupId, admin } = await team();
     await setProfileConfig(groupId, 'records@0.5', on);
     const m = await mandate(groupId, admin.user.id, 'records@0.5');
-    const res = await DELETE(req(other.apiKey, 'DELETE'), { params: { id: groupId, profileId: 'records@0.5' } });
+    const res = await DELETE(req(other.apiKey, 'DELETE'), { params: Promise.resolve({ id: groupId, profileId: 'records@0.5' }) });
     expect(res.status).toBe(403);
     expect(await getAuthzRevocation(m)).toBeNull();
     expect(Object.keys(await getProfileConfigsForGroup(groupId))).toEqual(['records@0.5']);
@@ -84,7 +84,7 @@ describe('area switch-off through the routes', () => {
 
   it('a personal workspace has nothing to switch off: DELETE is refused', async () => {
     const a = await newActor('solo');
-    const res = await DELETE(req(a.apiKey, 'DELETE'), { params: { id: a.group.id, profileId: 'records@0.5' } });
+    const res = await DELETE(req(a.apiKey, 'DELETE'), { params: Promise.resolve({ id: a.group.id, profileId: 'records@0.5' }) });
     expect(res.status).toBe(400);
   });
 

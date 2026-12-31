@@ -27,6 +27,8 @@ FROM ${NODE_IMAGE} AS deps
 WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY apps/as/package.json apps/as/package.json
+# The stand-in for sharp (deps/no-sharp/package.json says why): package.json links it, so npm ci needs it here.
+COPY deps/no-sharp deps/no-sharp
 RUN npm ci
 
 # ---- builder: full source, build apps/as only ------------------------------

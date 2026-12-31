@@ -23,7 +23,8 @@ function available(): boolean {
   return isOneCompany && deviceKeysEnabled();
 }
 
-export async function POST(request: NextRequest, { params }: { params: { userId: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ userId: string }> }) {
+  const params = await props.params;
   if (!available()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   await ensureInit();
   const admin = await adminInPerson(request);
@@ -35,7 +36,8 @@ export async function POST(request: NextRequest, { params }: { params: { userId:
   return adminJson({ code, expires_at: expiresAt }, 201);
 }
 
-export async function DELETE(request: NextRequest, { params }: { params: { userId: string } }) {
+export async function DELETE(request: NextRequest, props: { params: Promise<{ userId: string }> }) {
+  const params = await props.params;
   if (!available()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   await ensureInit();
   const admin = await adminInPerson(request);

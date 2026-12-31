@@ -7,14 +7,15 @@ import { getUserReceipts, getUserReceiptPage, type ExecutionReceipt } from '@/li
 
 export const dynamic = 'force-dynamic';
 
-export default async function ActivityPage({
-  searchParams,
-}: {
-  searchParams: { profile?: string; date?: string; before?: string };
-}) {
+export default async function ActivityPage(
+  props: {
+    searchParams: Promise<{ profile?: string; date?: string; before?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   await ensureInit();
 
-  const token = cookies().get('hap-session')!.value;
+  const token = (await cookies()).get('hap-session')!.value;
   const session = (await validateSession(token))!;
   const user = (await getUserById(session.userId))!;
 

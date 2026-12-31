@@ -6,10 +6,8 @@ import { getGroupReceipts, getUserReceipts, getGroupReceiptPage, getUserReceiptP
 
 /** GET /api/groups/:id/tickets (v0.7; moved from .../receipts, which now
  * answers 410). */
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {

@@ -15,9 +15,9 @@ export async function Nav({
   lang = 'en',
   context = 'public',
 }: { lang?: Lang; context?: 'public' | 'dashboard' } = {}) {
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   const hasSession = cookieStore.has('hap-session');
-  const brand = getBrand();
+  const brand = await getBrand();
 
   let firstName: string | null = null;
   if (hasSession) {

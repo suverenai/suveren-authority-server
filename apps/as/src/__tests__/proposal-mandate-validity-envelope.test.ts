@@ -57,7 +57,7 @@ async function approveRequest(proposalId: string, apiKey: string) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-API-Key': apiKey },
     }),
-    { params: { id: proposalId } },
+    { params: Promise.resolve({ id: proposalId }) },
   );
   return { status: res.status, body: await res.json() };
 }

@@ -25,10 +25,8 @@ export const dynamic = 'force-dynamic';
  * 200 { requests: [{ userId, name, email, requestedAt }] }
  * 403 non-admin
  */
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {

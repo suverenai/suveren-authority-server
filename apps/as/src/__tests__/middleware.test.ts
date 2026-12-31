@@ -82,6 +82,13 @@ describe('middleware.ts', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
 
+  it('with SUVEREN_PUBLIC_URL: the event stream keeps no-transform (Next 15 lets this value replace the route\'s own)', async () => {
+    vi.stubEnv('SUVEREN_EDITION', 'self-hosted');
+    vi.stubEnv('SUVEREN_PUBLIC_URL', 'https://as.example.com');
+    const { middleware } = await import('../middleware');
+    expect(middleware(new NextRequest('http://localhost/api/events')).headers.get('cache-control')).toBe('no-store, no-transform');
+  });
+
   it('self-hosted: pages are not given no-store by the middleware', async () => {
     vi.stubEnv('SUVEREN_EDITION', 'self-hosted');
     const { middleware } = await import('../middleware');

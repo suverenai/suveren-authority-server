@@ -86,7 +86,7 @@ async function scenario(): Promise<Record<string, unknown>> {
     out[name] = { status: res.status, body: names.value(body) };
   };
   const mk = (url: string, headers: Record<string, string>, body?: unknown) => req(url, { method: body === undefined ? 'GET' : 'POST', headers, body });
-  const idp = (id: string) => ({ params: { id } });
+  const idp = (id: string) => ({ params: Promise.resolve({ id }) });
   const idpP = (id: string) => ({ params: Promise.resolve({ id }) });
   const asKey = (a: Actor) => ({ 'x-api-key': a.apiKey });
   const asCookie = async (a: Actor) => ({ cookie: `hap-session=${await createSession(a.user.id)}` });

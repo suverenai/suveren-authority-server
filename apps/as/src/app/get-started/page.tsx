@@ -28,19 +28,20 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function GetStartedPage({
-  searchParams,
-}: {
-  searchParams: { invite?: string };
-}) {
-  const cookieStore = cookies();
+export default async function GetStartedPage(
+  props: {
+    searchParams: Promise<{ invite?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const cookieStore = await cookies();
   const token = cookieStore.get('hap-session')?.value;
 
   let user = null;
   if (token) {
     const session = await validateSession(token);
     if (session) {
-      user = await getUserById(session.userId) ?? null;
+      user = (await getUserById(session.userId)) ?? null;
     }
   }
 

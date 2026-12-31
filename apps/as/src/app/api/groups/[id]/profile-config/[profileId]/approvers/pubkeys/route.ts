@@ -18,8 +18,9 @@ import { eligibleApproverIds } from '@/lib/device-keys/approver-confirmation';
  */
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string; profileId: string } },
+  props: { params: Promise<{ id: string; profileId: string }> }
 ) {
+  const params = await props.params;
   await ensureInit();
 
   try {

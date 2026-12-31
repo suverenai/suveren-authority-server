@@ -14,10 +14,8 @@ import { computeAttestationStatus } from '@/lib/auth-status';
  * (active / pending / expired / revoked) plus the revocation entry when
  * revoked. Replaces the frame-keyed status route.
  */
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function GET(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {

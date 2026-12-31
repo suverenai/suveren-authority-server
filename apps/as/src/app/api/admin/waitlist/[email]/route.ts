@@ -4,10 +4,8 @@ import { AuthError, authErrorOr401 } from '@/lib/auth';
 import { adminChange } from '@/lib/admin-in-person';
 import { removeWaitlistEntry } from '@/lib/registration-store';
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: { email: string } },
-) {
+export async function DELETE(request: NextRequest, props: { params: Promise<{ email: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   let admin;

@@ -22,7 +22,8 @@ export const dynamic = 'force-dynamic';
 // Approved 2026-11-30 (used-link text A): say it, so a link used by email security or someone else is noticed.
 const LINK_USED = "This link was already used. If that wasn't you, your company's email security may have opened it, or someone else did. Check the devices on your account, and ask Suveren for a new link.";
 
-export default function LoginPage({ searchParams }: { searchParams: { error?: string } }) {
+export default async function LoginPage(props: { searchParams: Promise<{ error?: string }> }) {
+  const searchParams = await props.searchParams;
   return (
     <>
       <Nav />

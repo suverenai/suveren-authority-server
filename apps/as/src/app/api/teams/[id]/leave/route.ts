@@ -10,7 +10,7 @@ import { TEAM_ONLY, TEAM_ONLY_TEXT } from '@/lib/company-team';
 /** MUST be dynamic: it touches Postgres (see api/as/pubkey/route.ts). */
 export const dynamic = 'force-dynamic';
 
-type Ctx = { params: { id: string } | Promise<{ id: string }> };
+type Ctx = { params: Promise<{ id: string }> };
 
 /**
  * POST /api/teams/:id/leave — { leave, sig }: the member's own signed exit, any active device of the member,

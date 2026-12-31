@@ -17,14 +17,15 @@ import { DeleteButton } from './DeleteButton';
 
 export const dynamic = 'force-dynamic';
 
-export default async function MandatesPage({
-  searchParams,
-}: {
-  searchParams: { status?: string };
-}) {
+export default async function MandatesPage(
+  props: {
+    searchParams: Promise<{ status?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   await ensureInit();
 
-  const token = cookies().get('hap-session')!.value;
+  const token = (await cookies()).get('hap-session')!.value;
   const session = (await validateSession(token))!;
   const user = (await getUserById(session.userId))!;
 

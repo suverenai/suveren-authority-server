@@ -269,7 +269,7 @@ describe('A6-8: the summary of an authorization is for its owner and their team 
     const mallory = await newActor('mallory');
     const profile = await chargeProfile(alice.user.id);
     const id = await grant(alice, profile, { bounds: { amount_max: 100 } });
-    const get = (a: Actor) => call(authzGET(new NextRequest(`${BASE}/api/authorizations/${id}`, { headers: { 'X-API-Key': a.apiKey } }), { params: { id } }));
+    const get = (a: Actor) => call(authzGET(new NextRequest(`${BASE}/api/authorizations/${id}`, { headers: { 'X-API-Key': a.apiKey } }), { params: Promise.resolve({ id }) }));
     expect((await get(mallory)).status).toBe(404);
     const own = await get(alice);
     expect(own.status).toBe(200);
@@ -343,7 +343,7 @@ describe('A6-5: a write on the dashboard cookie comes from this server\'s own pa
     const cookie = `hap-session=${await createSession(alice.user.id, 'browser')}`;
     const post = (headers: Record<string, string>) => call(revokePOST(new NextRequest(`${BASE}/api/authorizations/${id}/revoke`, {
       method: 'POST', headers: { 'Content-Type': 'text/plain', cookie, ...headers }, body: '{}',
-    }), { params: { id } }));
+    }), { params: Promise.resolve({ id }) }));
     return { alice, id, post };
   }
 
@@ -400,7 +400,7 @@ describe('A6-5: a write on the dashboard cookie comes from this server\'s own pa
     const id = await grant(alice, profile, { bounds: { amount_max: 100 } });
     const r = await call(revokePOST(new NextRequest(`${BASE}/api/authorizations/${id}/revoke`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': alice.apiKey, origin: 'https://elsewhere.example' }, body: '{}',
-    }), { params: { id } }));
+    }), { params: Promise.resolve({ id }) }));
     expect(r.status).toBeLessThan(300);
   });
 });

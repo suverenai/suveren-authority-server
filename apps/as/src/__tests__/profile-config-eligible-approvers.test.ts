@@ -39,7 +39,7 @@ describe('profile-config GET: eligible_approvers', () => {
     await setProfileConfig(group.id, profile.id, { approvers: [withDid.actor.user.id, legacy.user.id] });
     const get = async () => {
       const cookie = `hap-session=${await createSession(admin.user.id, 'email-link')}`;
-      const res = await configRoute.GET(req(`/api/groups/${group.id}/profile-config/${profile.id}`, { method: 'GET', headers: { cookie } }), { params: { id: group.id, profileId: profile.id } });
+      const res = await configRoute.GET(req(`/api/groups/${group.id}/profile-config/${profile.id}`, { method: 'GET', headers: { cookie } }), { params: Promise.resolve({ id: group.id, profileId: profile.id }) });
       expect(res.status).toBe(200);
       return res.json();
     };

@@ -335,11 +335,11 @@ describe('C4 — /api/tickets/:id is scoped', () => {
     const id = await seed();
     const issued = await (await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(id)))).json();
     const ticketId = issued.ticket.id as string;
-    const read = (uid: string) => { mockTeam(uid); return ticketGET(makeRequest(`http://localhost/api/tickets/${ticketId}`, undefined, 'GET'), { params: { id: ticketId } }); };
+    const read = (uid: string) => { mockTeam(uid); return ticketGET(makeRequest(`http://localhost/api/tickets/${ticketId}`, undefined, 'GET'), { params: Promise.resolve({ id: ticketId }) }); };
     expect((await read('alice')).status).toBe(200);
     expect((await read('dave')).status).toBe(200); // an active member of the ticket's group
     mockTeam('mallory', ['alice', 'bob', 'carol', 'dave']);
-    expect((await ticketGET(makeRequest(`http://localhost/api/tickets/${ticketId}`, undefined, 'GET'), { params: { id: ticketId } })).status).toBe(404);
+    expect((await ticketGET(makeRequest(`http://localhost/api/tickets/${ticketId}`, undefined, 'GET'), { params: Promise.resolve({ id: ticketId }) })).status).toBe(404);
   });
 });
 
@@ -473,7 +473,7 @@ describe('review round', () => {
       executionContext: {}, expiresAt: Math.floor(Date.now() / 1000) + 3600, createdBy: 'alice', submittedBy: 'carol', pendingApprovers: ['bob', 'carol'],
     });
     mockTeam('carol');
-    const refused = await approvePOST(makeRequest(`http://localhost/api/proposals/${p.id}/approve`, {}), { params: { id: p.id } });
+    const refused = await approvePOST(makeRequest(`http://localhost/api/proposals/${p.id}/approve`, {}), { params: Promise.resolve({ id: p.id }) });
     expect(refused.status).toBe(403);
     // had her approval been recorded (a row from before this rule), the ticket route still does not count it
     expect((await casApprove(p.id, 'carol', 'rcpt', 1)).ok).toBe(true);
@@ -504,7 +504,7 @@ describe('review round', () => {
     process.env.SUVEREN_DEVICE_KEYS = 'on';
     process.env.SUVEREN_TEAM_CONFIG_SIGNED = 'on';
     try {
-      const res = await limitsPUT(makeRequest(`http://localhost/api/groups/${GROUP_ID}/limits`, { limits: {} }, 'PUT'), { params: { id: GROUP_ID } });
+      const res = await limitsPUT(makeRequest(`http://localhost/api/groups/${GROUP_ID}/limits`, { limits: {} }, 'PUT'), { params: Promise.resolve({ id: GROUP_ID }) });
       expect(res.status).toBe(410);
     } finally {
       delete process.env.SUVEREN_DEVICE_KEYS;
@@ -598,7 +598,7 @@ describe('a team read from its real row (filer check, late decision)', () => {
       executionContext: {}, expiresAt: Math.floor(Date.now() / 1000) + 3600, createdBy: 'alice', submittedBy: 'carol', pendingApprovers: ['bob', 'carol'],
     });
     mockTeamMembersOnly('carol');
-    const refused = await approvePOST(makeRequest(`http://localhost/api/proposals/${p.id}/approve`, {}), { params: { id: p.id } });
+    const refused = await approvePOST(makeRequest(`http://localhost/api/proposals/${p.id}/approve`, {}), { params: Promise.resolve({ id: p.id }) });
     expect(refused.status).toBe(403);
     expect(await errCode(refused)).toBe('APPROVER_IS_PROPOSER');
     expect((await getProposal(p.id))?.approvedBy ?? {}).toEqual({});
@@ -628,7 +628,7 @@ describe('a team read from its real row (filer check, late decision)', () => {
     await sql`update proposals set pending_approvers = '[]'::jsonb where id = ${p.id}`.execute(getDb());
     expect((await getProposal(p.id))?.pendingApprovers ?? []).toEqual([]);
     mockTeamMembersOnly('carol');
-    const late = await approvePOST(makeRequest(`http://localhost/api/proposals/${p.id}/approve`, { proposalContentHash: p.contentHash }), { params: { id: p.id } });
+    const late = await approvePOST(makeRequest(`http://localhost/api/proposals/${p.id}/approve`, { proposalContentHash: p.contentHash }), { params: Promise.resolve({ id: p.id }) });
     expect(late.status).toBe(409);
     expect(await errCode(late)).toBe('PROPOSAL_ALREADY_DECIDED');
   });

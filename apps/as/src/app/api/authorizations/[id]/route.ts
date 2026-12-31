@@ -16,10 +16,8 @@ import { isValidAuthorizationId, getAuthorization } from '@/lib/authz-store';
 import { getGroupMember, memberStatus } from '@/lib/groups-store';
 import { cumulativeUsageFor } from '@/lib/proposal-room';
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {

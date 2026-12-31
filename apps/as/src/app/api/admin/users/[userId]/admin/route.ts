@@ -23,7 +23,8 @@ function refusal(r: AdminChangeRefusal): NextResponse {
   return adminJson({ error: r === 'LAST_ADMIN' ? ADMIN_UI.lastAdmin : ADMIN_UI.setOnServer, code: r }, 409);
 }
 
-export async function POST(request: NextRequest, { params }: { params: { userId: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ userId: string }> }) {
+  const params = await props.params;
   if (!isOneCompany) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   await ensureInit();
   const admin = await adminInPerson(request);
@@ -32,7 +33,8 @@ export async function POST(request: NextRequest, { params }: { params: { userId:
   return r.ok ? adminJson({ admin: true, changed: r.changed }) : refusal(r.refusal);
 }
 
-export async function DELETE(request: NextRequest, { params }: { params: { userId: string } }) {
+export async function DELETE(request: NextRequest, props: { params: Promise<{ userId: string }> }) {
+  const params = await props.params;
   if (!isOneCompany) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   await ensureInit();
   const admin = await adminInPerson(request);

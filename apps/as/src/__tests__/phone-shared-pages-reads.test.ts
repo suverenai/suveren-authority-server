@@ -38,7 +38,7 @@ describe('GET /api/authorizations/:id for a phone session', () => {
     const call = async (userId: string, member: unknown) => {
       vi.spyOn(authModule, 'requireAuth').mockResolvedValue({ userId, authMode: 'device', deviceKind: 'approve-app' } as never);
       vi.spyOn(groupsModule, 'getGroupMember').mockResolvedValue(member as never);
-      return (await GET(new NextRequest(`http://localhost/api/authorizations/${id}`), { params: { id } })).status;
+      return (await GET(new NextRequest(`http://localhost/api/authorizations/${id}`), { params: Promise.resolve({ id }) })).status;
     };
     expect(await call('stranger', null)).toBe(404);
     expect(await call('disabled', { userId: 'disabled', status: 'disabled' })).toBe(404);

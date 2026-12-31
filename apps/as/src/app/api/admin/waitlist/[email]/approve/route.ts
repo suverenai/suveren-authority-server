@@ -9,10 +9,8 @@ import { sendWelcomeEmail, WELCOME_MAIL_FAILED } from '@/lib/email';
 import { sql } from 'kysely';
 import { getDb } from '@/lib/db';
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { email: string } },
-) {
+export async function POST(request: NextRequest, props: { params: Promise<{ email: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   let admin;

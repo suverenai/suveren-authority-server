@@ -3,7 +3,7 @@
  * `http://host`, so a Location built from request.url sent the browser to plain http on the proxy's https port. Every such
  * redirect is now relative; the browser keeps the scheme and host it used.
  */
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { relativeRedirect, localPath } from '../lib/relative-redirect';
 import { GET as welcome } from '../app/api/auth/welcome/route';
@@ -11,6 +11,14 @@ import { GET as verifyEmail } from '../app/api/auth/verify-email/route';
 import { GET as publicReceipt } from '../app/api/as/public-receipt/[id]/route';
 import { GET as receiptByContent } from '../app/api/as/receipts/by-content/[hash]/route';
 import { middleware } from '../middleware';
+
+// Next's edge sandbox provides AsyncLocalStorage as a global before any Next module loads, and Next 15 reads it once,
+// when next/dist/server/app-render/async-local-storage.js is first imported (by next/server above). vi.hoisted runs
+// before the imports, so the middleware wrapper below finds it as it would in the sandbox.
+await vi.hoisted(async () => {
+  const g = globalThis as unknown as { AsyncLocalStorage?: unknown };
+  g.AsyncLocalStorage ??= (await import('node:async_hooks')).AsyncLocalStorage;
+});
 
 /** What Next builds behind the proxy: the forwarded Host with the plain-http scheme of the inner hop. */
 const behindProxy = (path: string, init?: ConstructorParameters<typeof NextRequest>[1]) => new NextRequest(`http://as.example.test:8443${path}`, init);
@@ -66,9 +74,8 @@ describe('the AS\'s own redirects behind a TLS-terminating proxy keep the browse
 describe('the dashboard guard through Next\'s middleware wrapper', () => {
   // The wrapper reads `self` (it runs in the edge sandbox); in node it is globalThis, with no __BUILD_MANIFEST (= middleware, not edge rendering).
   beforeAll(async () => {
-    const g = globalThis as unknown as { self?: unknown; AsyncLocalStorage?: unknown };
+    const g = globalThis as unknown as { self?: unknown };
     g.self ??= globalThis;
-    g.AsyncLocalStorage ??= (await import('node:async_hooks')).AsyncLocalStorage;
   });
   const runThroughAdapter = async (url: string) => {
     // eslint-disable-next-line @typescript-eslint/no-var-requires

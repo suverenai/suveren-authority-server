@@ -220,8 +220,8 @@ async function decide(
   return { decision: d, sig: await signObject(d as never, signer.seed) };
 }
 
-const post = (route: { POST: (r: NextRequest, c: { params: { id: string } }) => Promise<Response> }, id: string, sub: string, body: unknown, headers: Record<string, string>) =>
-  route.POST(req(`/api/proposals/${id}/${sub}`, { body, headers }), { params: { id } });
+const post = (route: { POST: (r: NextRequest, c: { params: Promise<{ id: string }> }) => Promise<Response> }, id: string, sub: string, body: unknown, headers: Record<string, string>) =>
+  route.POST(req(`/api/proposals/${id}/${sub}`, { body, headers }), { params: Promise.resolve({ id }) });
 
 async function storedDecisions(proposalId: string) {
   const { rows } = await sql<{ user_id: string; key_id: string; sig: string; as_chain_seq: number }>`select user_id, key_id, sig, as_chain_seq from proposal_decisions where proposal_id = ${proposalId}`.execute(getDb());
@@ -587,7 +587,7 @@ describe('B: a phone session is default-deny', () => {
     const denied = [
       await mandateRoute.POST(req('/api/as/mandate', { headers: phone, body: {} })),
       await pubkeyRoute.PUT(req('/api/users/me/pubkey', { method: 'PUT', headers: phone, body: { pubkey: Buffer.alloc(32, 9).toString('base64') } })),
-      await revokeRoute.POST(req(`/api/authorizations/${w.authId}/revoke`, { headers: phone, body: {} }), { params: { id: w.authId } }),
+      await revokeRoute.POST(req(`/api/authorizations/${w.authId}/revoke`, { headers: phone, body: {} }), { params: Promise.resolve({ id: w.authId }) }),
       await groupsMeRoute.GET(req('/api/groups/me', { method: 'GET', headers: phone })),
     ];
     for (const res of denied) expect(res.status).toBe(401);

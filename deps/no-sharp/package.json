@@ -1,0 +1,8 @@
+{
+  "name": "sharp",
+  "version": "0.0.0-not-installed",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Stands in for sharp, the image library Next.js 15 lists as an optional dependency. The Authority Server has the image optimiser switched off (images.unoptimized in apps/as/next.config.mjs) and uses no next/image, so sharp is never loaded. The root package.json overrides sharp with this folder so that sharp, its native code and its LGPL-3.0 libvips binaries stay out of package-lock.json, the build and the self-hosted image. Loading it throws. npm ls reports it as invalid (its version is not in Next's range); that is expected.",
+  "main": "index.js"
+}

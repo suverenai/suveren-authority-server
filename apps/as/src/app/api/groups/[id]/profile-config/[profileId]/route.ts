@@ -63,8 +63,9 @@ import { switchOffArea } from '@/lib/member-side-effects';
  */
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string; profileId: string } },
+  props: { params: Promise<{ id: string; profileId: string }> }
 ) {
+  const params = await props.params;
   await ensureInit();
 
   try {
@@ -133,8 +134,9 @@ export async function GET(
  */
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string; profileId: string } },
+  props: { params: Promise<{ id: string; profileId: string }> }
 ) {
+  const params = await props.params;
   await ensureInit();
 
   try {
@@ -292,8 +294,9 @@ export async function PUT(
  */
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string; profileId: string } },
+  props: { params: Promise<{ id: string; profileId: string }> }
 ) {
+  const params = await props.params;
   await ensureInit();
 
   try {

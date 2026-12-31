@@ -4,10 +4,8 @@ import { AuthError, authErrorOr401 } from '@/lib/auth';
 import { adminChange } from '@/lib/admin-in-person';
 import { updateUser } from '@/lib/users';
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { userId: string } },
-) {
+export async function POST(request: NextRequest, props: { params: Promise<{ userId: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   let admin;
