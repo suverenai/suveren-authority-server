@@ -33,6 +33,8 @@ export const CONNECT_SCRIPT = String.raw`(function () {
   var query = new URLSearchParams(location.search);
   var gateway = { port: query.get('port'), state: query.get('state'), code_challenge: query.get('code_challenge') };
   var polling = null;
+  /* true once a start in THIS page load was answered ok: a status of "none" after it means the browser dropped the cookie */
+  var startedHere = false;
 
   /* ---- texts ---- */
   var T = {
@@ -72,6 +74,7 @@ export const CONNECT_SCRIPT = String.raw`(function () {
     failTitle: 'This did not work',
     again: 'Start again',
     start: 'Starting...',
+    cookieLost: 'This browser did not keep your sign-in. Go back to the browser where you pressed Connect.', // approved 2026-12-30
     noNetwork: 'Cannot reach ' + location.hostname + '. Check your internet connection and try again.'
   };
 
@@ -177,7 +180,7 @@ export const CONNECT_SCRIPT = String.raw`(function () {
       ev.preventDefault();
       btn.disabled = true;
       post('/api/connect/signin/start', { email: f.input.value, port: gateway.port, state: gateway.state, code_challenge: gateway.code_challenge }).then(function (res) {
-        if (res.ok) { loadStatus(); return; }
+        if (res.ok) { startedHere = true; loadStatus(); return; }
         viewEmail(f.input.value, say(errorOf(res), 'start'));
       }, function () { viewEmail(f.input.value, T.noNetwork); });
     });
@@ -236,6 +239,8 @@ export const CONNECT_SCRIPT = String.raw`(function () {
       else if (j.stage === 'again') viewAgain(j);
       else if (j.stage === 'done') viewMessage(T.doneTitle, T.done, 'ok', false);
       else if (j.stage === 'waitlisted') viewWaitlisted(j);
+      /* started in this page load and the server sees no request from this browser: its cookie was not kept; say so, never a silent reset */
+      else if (j.stage === 'none' && startedHere) viewEmail('', T.cookieLost);
       else viewEmail('');
     }, function () { viewMessage(T.failTitle, T.noNetwork, 'err', false); });
   }
@@ -290,7 +295,7 @@ export const CONNECT_SCRIPT = String.raw`(function () {
     btn.addEventListener('click', function () {
       btn.disabled = true;
       post('/api/connect/signin/start', { email: j.email, port: gateway.port, state: gateway.state, code_challenge: gateway.code_challenge }).then(function (res) {
-        if (res.ok) { loadStatus(); return; }
+        if (res.ok) { startedHere = true; loadStatus(); return; }
         viewEmail(j.email, say(errorOf(res), 'start'));
       }, function () { viewEmail(j.email, T.noNetwork); });
     });

@@ -59,6 +59,8 @@ let ipCounter = 0;
 // ── a browser: cookie jar + the real routes ─────────────────────────────────
 
 class Browser {
+  /** keepsCookies false: a browser that drops the routes' cookies (Safari drops a Secure cookie on http://localhost). */
+  constructor(private keepsCookies = true) {}
   jar = new Map<string, string>();
   ip = `10.7.${Math.floor(++ipCounter / 250)}.${ipCounter % 250}`;
   challenge = b64uEncode(new Uint8Array(createHash('sha256').update(randomBytes(32)).digest()));
@@ -68,6 +70,7 @@ class Browser {
     return [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
   }
   private absorb(res: Response) {
+    if (!this.keepsCookies) return;
     for (const line of res.headers.getSetCookie()) {
       const [pair, ...attrs] = line.split(';');
       const [k, v] = pair.split('=');
@@ -828,5 +831,41 @@ describe('/connect: the mail limit (walkthrough 0.48)', () => {
     expect(page.text).not.toContain('We sent you a link');
     expect(page.text).toMatch(/We could not send another email right now\. Try again in (a minute|\d+ minutes)\./);
     expect(page.input('email').value).toBe(email);
+  });
+});
+
+describe('/connect: a browser that did not keep the sign-in cookie (walkthrough 2026-12-30)', () => {
+  const LOST = 'This browser did not keep your sign-in. Go back to the browser where you pressed Connect.';
+
+  it('the email went out, the status says none: the page says the browser did not keep the sign-in, never a silent empty form', async () => {
+    const b = new Browser(false);
+    const email = uniqueEmail();
+    const page = await open(b);
+    await page.type('email', email);
+    const sent = mails.filter((m) => m.to === email).length;
+    await page.submitForm();
+    expect(mails.filter((m) => m.to === email).length).toBe(sent + 1);
+    expect(page.text).toContain(LOST);
+    expect(page.has((n) => n.attrs.role === 'alert' && n.textContent === LOST)).toBe(true);
+    expect(page.text).not.toContain('We sent you a link');
+    expect(page.input('email').value).toBe('');
+  });
+
+  it('a fresh page load with no start shows the plain email form, without that sentence', async () => {
+    for (const b of [new Browser(false), new Browser()]) {
+      const page = await open(b);
+      expect(page.text).toContain('Enter your email address. We send you a link. Open the link in this browser.');
+      expect(page.input('email').value).toBe('');
+      expect(page.text).not.toContain(LOST);
+      expect(page.has((n) => n.attrs.role === 'alert')).toBe(false);
+    }
+  });
+
+  it('a browser that keeps its cookie still gets "We sent you a link"', async () => {
+    const page = await open(new Browser());
+    await page.type('email', uniqueEmail());
+    await page.submitForm();
+    expect(page.text).toContain('We sent you a link');
+    expect(page.text).not.toContain(LOST);
   });
 });
