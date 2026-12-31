@@ -3,10 +3,8 @@ import { ensureInit } from '@/lib/init';
 import { requireAuth, AuthError, forbiddenResponse, authErrorOr401 } from '@/lib/auth';
 import { getGroup, regenerateInviteCode } from '@/lib/groups-store';
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {

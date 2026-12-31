@@ -9,7 +9,8 @@ export const dynamic = 'force-dynamic';
 
 // Derived from the route parameter alone — no store lookup, so a metadata pass
 // never costs a second read of a profile the page is about to fetch anyway.
-export function generateMetadata({ params }: { params: { id: string } }): Metadata {
+export async function generateMetadata(props: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const id = decodeURIComponent(params.id);
   return {
     title: `Suveren - ${id} authority profile`,
@@ -18,11 +19,12 @@ export function generateMetadata({ params }: { params: { id: string } }): Metada
   };
 }
 
-export default async function ProfileDetailPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default async function ProfileDetailPage(
+  props: {
+    params: Promise<{ id: string }>;
+  }
+) {
+  const params = await props.params;
   await ensureInit();
 
   const profileId = decodeURIComponent(params.id);

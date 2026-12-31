@@ -19,10 +19,8 @@ import { TEAM_ONLY, TEAM_ONLY_TEXT } from '@/lib/company-team';
  * - Already-disabled members cannot leave again (idempotent 200 is fine, but
  *   we return 409 to surface the state clearly).
  */
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {

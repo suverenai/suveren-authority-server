@@ -16,7 +16,7 @@ import { addBodyWraps, bodiesOf, mandateIdIsValid } from '@/lib/device-keys/mand
  */
 export const dynamic = 'force-dynamic';
 
-type Ctx = { params: { id: string } | Promise<{ id: string }> };
+type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(request: NextRequest, ctx: Ctx) {
   if (!deviceKeysEnabled()) return deviceKeysOff();

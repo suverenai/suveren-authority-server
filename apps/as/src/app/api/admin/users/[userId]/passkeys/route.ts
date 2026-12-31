@@ -15,7 +15,8 @@ import { ADMIN_PASSKEY, MEMBER_API } from '@/lib/member-texts';
  */
 export const dynamic = 'force-dynamic';
 
-export async function DELETE(request: NextRequest, { params }: { params: { userId: string } }) {
+export async function DELETE(request: NextRequest, props: { params: Promise<{ userId: string }> }) {
+  const params = await props.params;
   await ensureInit();
   const admin = await adminInPerson(request);
   if (admin instanceof NextResponse) return admin;

@@ -16,10 +16,8 @@ import { awaitingReconfirmation, reconfirmationMessage } from '@/lib/device-keys
  *
  * Body: { newAdminUserId: string }
  */
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {

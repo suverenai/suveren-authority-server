@@ -251,7 +251,7 @@ describe('Cross-user attest isolation (regression for b228e58)', () => {
     mockAsUser('alice');
     const revokeRes = await revokeByIdPOST(
       makeRequest(`http://localhost/api/authorizations/${alice.authorization_id}/revoke`, 'POST', { reason: 'test' }),
-      { params: { id: alice.authorization_id } },
+      { params: Promise.resolve({ id: alice.authorization_id }) },
     );
     expect(revokeRes.status).toBe(201);
 
@@ -283,7 +283,7 @@ describe('Cross-user attest isolation (regression for b228e58)', () => {
 
     const revokeRes = await revokeByIdPOST(
       makeRequest(`http://localhost/api/authorizations/${first.authorization_id}/revoke`, 'POST', { reason: 'done with it' }),
-      { params: { id: first.authorization_id } },
+      { params: Promise.resolve({ id: first.authorization_id }) },
     );
     expect(revokeRes.status).toBe(201);
 

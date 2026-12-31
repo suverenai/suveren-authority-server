@@ -1025,7 +1025,7 @@ describe('Connect email sign-in: a later waitlist approval for an address that a
       await sql`insert into waitlist_entries (email, name, email_verified_at, status) values (${email}, 'Late', ${Date.now()}, 'pending')`.execute(getDb());
       const res = await approve.POST(
         new NextRequest(`http://localhost/api/admin/waitlist/${encodeURIComponent(email)}/approve`, { method: 'POST', headers: { cookie: `hap-session=${adminSession}` } }),
-        { params: { email: encodeURIComponent(email) } },
+        { params: Promise.resolve({ email: encodeURIComponent(email) }) },
       );
       expect(res.status).toBe(200);
       expect(await userCount(email)).toBe(1);
@@ -1036,7 +1036,7 @@ describe('Connect email sign-in: a later waitlist approval for an address that a
       await sql`insert into waitlist_entries (email, name, email_verified_at, status) values (${fresh}, 'Plain', ${Date.now()}, 'pending')`.execute(getDb());
       const ok = await approve.POST(
         new NextRequest(`http://localhost/api/admin/waitlist/${encodeURIComponent(fresh)}/approve`, { method: 'POST', headers: { cookie: `hap-session=${adminSession}` } }),
-        { params: { email: encodeURIComponent(fresh) } },
+        { params: Promise.resolve({ email: encodeURIComponent(fresh) }) },
       );
       expect(ok.status).toBe(200);
       expect(await userCount(fresh)).toBe(1);
@@ -1354,7 +1354,7 @@ describe('Connect email sign-in: with the flag off nothing else in the AS change
       await sql`insert into waitlist_entries (email, name, email_verified_at, status) values (${email}, 'Late', ${Date.now()}, 'pending')`.execute(getDb());
       const res = await approve.POST(
         new NextRequest(`http://localhost/api/admin/waitlist/${encodeURIComponent(email)}/approve`, { method: 'POST', headers: { cookie: `hap-session=${adminSession}` } }),
-        { params: { email: encodeURIComponent(email) } },
+        { params: Promise.resolve({ email: encodeURIComponent(email) }) },
       );
       expect(res.status).toBe(200);
       const { rows } = await sql<{ status: string }>`select status from waitlist_entries where email = ${email}`.execute(getDb());

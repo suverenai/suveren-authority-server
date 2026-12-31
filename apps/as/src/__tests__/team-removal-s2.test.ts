@@ -39,7 +39,7 @@ describe('a signed removal stays removed', () => {
     await disableMember(group.id, 'bob', 'alice');          // what a signed removal does at the Authority Server
     await storeListRow(group.id);
     mockAuth('alice');
-    const res = await reactivatePOST(req(), { params: { id: group.id, userId: 'bob' } });
+    const res = await reactivatePOST(req(), { params: Promise.resolve({ id: group.id, userId: 'bob' }) });
     expect(res.status).toBe(409);
     expect((await res.json()).code).toBe('LIST_REQUIRED');
     expect(memberStatus((await getGroupMember(group.id, 'bob'))!), 'still removed').toBe('disabled');
@@ -50,7 +50,7 @@ describe('a signed removal stays removed', () => {
     await joinGroup(inviteCode, 'bob');
     await disableMember(group.id, 'bob', 'alice');
     mockAuth('alice');
-    expect((await reactivatePOST(req(), { params: { id: group.id, userId: 'bob' } })).status).toBe(200);
+    expect((await reactivatePOST(req(), { params: Promise.resolve({ id: group.id, userId: 'bob' }) })).status).toBe(200);
   });
 });
 

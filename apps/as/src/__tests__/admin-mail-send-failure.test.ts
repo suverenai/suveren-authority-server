@@ -96,7 +96,7 @@ describe('POST /api/admin/users/:id/send-login — the email cannot be sent', ()
 
     const res = await sendLogin.POST(
       new NextRequest(`http://localhost/api/admin/users/${target.user.id}/send-login`, { method: 'POST', headers: { cookie: `hap-session=${await createSession(admin.user.id, 'browser', 'passkey')}` } }),
-      { params: { userId: target.user.id } },
+      { params: Promise.resolve({ userId: target.user.id }) },
     );
     const body = await res.json();
     expect(res.status).toBe(502);
@@ -117,7 +117,7 @@ describe('POST /api/admin/users/:id/send-login — the email cannot be sent', ()
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const res = await sendLogin.POST(
       new NextRequest(`http://localhost/api/admin/users/${target.user.id}/send-login`, { method: 'POST', headers: { cookie: `hap-session=${await createSession(admin.user.id, 'browser', 'passkey')}` } }),
-      { params: { userId: target.user.id } },
+      { params: Promise.resolve({ userId: target.user.id }) },
     );
     logSpy.mockRestore();
     const body = await res.json();
@@ -141,7 +141,7 @@ describe('POST /api/admin/waitlist/:email/approve — the welcome email cannot b
 
     const res = await approve.POST(
       new NextRequest(`http://localhost/api/admin/waitlist/${encodeURIComponent(email)}/approve`, { method: 'POST', headers: { cookie: `hap-session=${await createSession(admin.user.id, 'browser', 'passkey')}` } }),
-      { params: { email: encodeURIComponent(email) } },
+      { params: Promise.resolve({ email: encodeURIComponent(email) }) },
     );
     const body = await res.json();
     errSpy.mockRestore();

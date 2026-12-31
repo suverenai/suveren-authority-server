@@ -31,7 +31,7 @@ async function expireMandate(authorizationId: string) {
 async function approve(proposalId: string, apiKey: string) {
   const res = await approvePOST(
     new NextRequest(`http://localhost/api/proposals/${proposalId}/approve`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': apiKey } }),
-    { params: { id: proposalId } },
+    { params: Promise.resolve({ id: proposalId }) },
   );
   return { status: res.status, body: await res.json() };
 }

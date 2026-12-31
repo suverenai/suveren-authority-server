@@ -25,11 +25,12 @@ function profilesHref(params: { q?: string; versions?: string }): string {
 
 export const dynamic = 'force-dynamic';
 
-export default async function ProfilesPage({
-  searchParams,
-}: {
-  searchParams: { q?: string; versions?: string };
-}) {
+export default async function ProfilesPage(
+  props: {
+    searchParams: Promise<{ q?: string; versions?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   await ensureInit();
 
   const allProfiles = await listAllProfiles({

@@ -28,11 +28,12 @@ import { isOneCompany } from '@/lib/config';
  * gets the same explicit redirect rather than relying on nothing ever
  * linking here.
  */
-export default function WaitlistedPage({
-  searchParams,
-}: {
-  searchParams: { name?: string; email?: string; flow?: string; phone?: string };
-}) {
+export default async function WaitlistedPage(
+  props: {
+    searchParams: Promise<{ name?: string; email?: string; flow?: string; phone?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   if (isOneCompany) {
     redirect('/login');
   }

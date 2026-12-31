@@ -143,7 +143,7 @@ describe('GET /api/groups/:id/mandates', () => {
     await seedAuthz('authz-member', MEMBER_ID, GROUP_ID);
 
     const req = makeRequest(`http://localhost/api/groups/${GROUP_ID}/mandates`);
-    const res = await teamMandatesGET(req, { params: { id: GROUP_ID } });
+    const res = await teamMandatesGET(req, { params: Promise.resolve({ id: GROUP_ID }) });
     const body = await res.json();
 
     expect(res.status).toBe(200);
@@ -172,7 +172,7 @@ describe('GET /api/groups/:id/mandates', () => {
     });
 
     const req = makeRequest(`http://localhost/api/groups/${GROUP_ID}/mandates`);
-    const res = await teamMandatesGET(req, { params: { id: GROUP_ID } });
+    const res = await teamMandatesGET(req, { params: Promise.resolve({ id: GROUP_ID }) });
 
     expect(res.status).toBe(403);
   });
@@ -194,7 +194,7 @@ describe('GET /api/groups/:id/mandates', () => {
     await seedAuthz('authz-other-group', MEMBER_ID, 'grp-other');
 
     const req = makeRequest(`http://localhost/api/groups/${GROUP_ID}/mandates`);
-    const res = await teamMandatesGET(req, { params: { id: GROUP_ID } });
+    const res = await teamMandatesGET(req, { params: Promise.resolve({ id: GROUP_ID }) });
     const body = await res.json();
 
     expect(res.status).toBe(200);
@@ -213,7 +213,7 @@ describe('GET /api/groups/:id/mandates', () => {
     vi.spyOn(groupsModule, 'getGroup').mockResolvedValue(null);
 
     const req = makeRequest('http://localhost/api/groups/nonexistent/mandates');
-    const res = await teamMandatesGET(req, { params: { id: 'nonexistent' } });
+    const res = await teamMandatesGET(req, { params: Promise.resolve({ id: 'nonexistent' }) });
 
     expect(res.status).toBe(404);
   });
@@ -253,7 +253,7 @@ describe('GET /api/groups/:id/tickets — admin vs non-admin scope', () => {
     vi.spyOn(receiptsModule, 'getGroupReceiptPage').mockResolvedValue({ receipts: allGroupReceipts, nextBefore: null });
 
     const req = makeRequest(`http://localhost/api/groups/${GROUP_ID}/tickets`);
-    const res = await groupTicketsGET(req, { params: { id: GROUP_ID } });
+    const res = await groupTicketsGET(req, { params: Promise.resolve({ id: GROUP_ID }) });
     const body = await res.json();
 
     expect(res.status).toBe(200);
@@ -285,7 +285,7 @@ describe('GET /api/groups/:id/tickets — admin vs non-admin scope', () => {
     });
 
     const req = makeRequest(`http://localhost/api/groups/${GROUP_ID}/tickets`);
-    const res = await groupTicketsGET(req, { params: { id: GROUP_ID } });
+    const res = await groupTicketsGET(req, { params: Promise.resolve({ id: GROUP_ID }) });
     const body = await res.json();
 
     expect(res.status).toBe(200);
@@ -319,7 +319,7 @@ describe('GET /api/groups/:id/tickets — admin vs non-admin scope', () => {
     });
 
     const req = makeRequest(`http://localhost/api/groups/${GROUP_ID}/tickets`);
-    const res = await groupTicketsGET(req, { params: { id: GROUP_ID } });
+    const res = await groupTicketsGET(req, { params: Promise.resolve({ id: GROUP_ID }) });
     const body = await res.json();
 
     expect(res.status).toBe(200);
@@ -337,7 +337,7 @@ describe('GET /api/groups/:id/tickets — admin vs non-admin scope', () => {
     vi.spyOn(groupsModule, 'getGroupMember').mockResolvedValue(null);
 
     const req = makeRequest(`http://localhost/api/groups/${GROUP_ID}/tickets`);
-    const res = await groupTicketsGET(req, { params: { id: GROUP_ID } });
+    const res = await groupTicketsGET(req, { params: Promise.resolve({ id: GROUP_ID }) });
 
     expect(res.status).toBe(403);
   });

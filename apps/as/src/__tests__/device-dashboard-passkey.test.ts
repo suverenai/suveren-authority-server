@@ -347,7 +347,7 @@ describe('an email-link session of an account with a device chain changes nothin
       ['POST /api/groups', await post(groupsRoute, '/api/groups', { name: 'X' }, cookie)],
       ['POST /api/auth/generate-key', await post(generateKeyRoute, '/api/auth/generate-key', undefined, cookie)],
       ['PUT /api/users/me/identity-disclosure', await disclosureRoute.PUT(req('/api/users/me/identity-disclosure', { method: 'PUT', body: { always: true }, headers: cookie }))],
-      ['POST /api/authorizations/:id/revoke', await revokeRoute.POST(req('/api/authorizations/a1/revoke', { body: {}, headers: cookie }), { params: { id: 'a1' } })],
+      ['POST /api/authorizations/:id/revoke', await revokeRoute.POST(req('/api/authorizations/a1/revoke', { body: {}, headers: cookie }), { params: Promise.resolve({ id: 'a1' }) })],
     ];
     for (const [what, res] of writes) {
       expect(res.status, what).toBe(403);

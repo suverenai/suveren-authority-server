@@ -9,7 +9,7 @@ import { getGroup } from '@/lib/groups-store';
 /** MUST be dynamic: it touches Postgres (see api/as/pubkey/route.ts). */
 export const dynamic = 'force-dynamic';
 
-type Ctx = { params: { id: string } | Promise<{ id: string }> };
+type Ctx = { params: Promise<{ id: string }> };
 
 /**
  * POST /api/teams/:id/anchor — { anchor, sig, check }: the member's own "I trust this admin for this team".

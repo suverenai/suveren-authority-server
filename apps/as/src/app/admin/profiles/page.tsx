@@ -6,11 +6,12 @@ import { VersionFilter } from '@/components/VersionFilter';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminProfilesPage({
-  searchParams,
-}: {
-  searchParams: { versions?: string };
-}) {
+export default async function AdminProfilesPage(
+  props: {
+    searchParams: Promise<{ versions?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   await ensureInit();
 
   const profiles = await loadAllProfiles();

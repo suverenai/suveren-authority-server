@@ -18,10 +18,8 @@ import { rateLimit, callerKey, PUBLIC_RECEIPT_LIMIT, PUBLIC_RECEIPT_WINDOW_SECON
  * random UUIDs (122 bits), so they cannot be guessed; the limit stops bulk
  * lookups of leaked or collected ids. The /t/:id page applies the same limit.
  */
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const { ok, retryAfter } = await rateLimit(
     `public-ticket:${callerKey(request)}`,
     PUBLIC_RECEIPT_LIMIT,

@@ -40,7 +40,7 @@ function put(caps: unknown): NextRequest {
   });
 }
 
-const params = { params: { id: GROUP_ID, profileId: PROFILE_ID } };
+const params = { params: Promise.resolve({ id: GROUP_ID, profileId: PROFILE_ID }) };
 
 describe('PUT profile-config — cap kind on cumulative bounds', () => {
   beforeEach(async () => {

@@ -9,10 +9,8 @@ import { ADMIN_UI } from '@/lib/member-texts';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
 import { teamsListingUser } from '@/lib/device-keys/team-trust';
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: { userId: string } },
-) {
+export async function DELETE(request: NextRequest, props: { params: Promise<{ userId: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   let admin;

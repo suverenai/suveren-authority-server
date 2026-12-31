@@ -48,7 +48,7 @@ async function mandateOf(actor: Actor, groupId = actor.group.id): Promise<string
 }
 
 const revoke = (id: string, headers: Record<string, string>) =>
-  revokeRoute.POST(req(`/api/authorizations/${id}/revoke`, { headers, body: { reason: 'test' } }), { params: { id } });
+  revokeRoute.POST(req(`/api/authorizations/${id}/revoke`, { headers, body: { reason: 'test' } }), { params: Promise.resolve({ id }) });
 
 const keyHeaders = (a: Actor) => ({ 'x-api-key': a.apiKey });
 const keyBrowser = async (a: Actor) => ({ cookie: `hap-session=${await createSession(a.user.id, 'browser')}` });

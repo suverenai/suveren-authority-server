@@ -1,6 +1,6 @@
 /**
- * Next.js instrumentation hook (experimental.instrumentationHook in
- * next.config.mjs) — register() runs once at process start, before any
+ * Next.js instrumentation hook (stable in Next 15, no config flag; Next 14
+ * needed experimental.instrumentationHook) — register() runs once at process start, before any
  * request is served, for both `next start` (base-server.js prepareImpl,
  * `!dev` gated) and `next dev` (next-dev-server.js's own
  * runInstrumentationHookIfAvailable — verified against next@14.2.35 in both

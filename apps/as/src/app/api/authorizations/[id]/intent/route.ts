@@ -22,10 +22,8 @@ import { ensureInit } from '@/lib/init';
 import { requireAuth, AuthError, forbiddenResponse, authErrorOr401 } from '@/lib/auth';
 import { isValidAuthorizationId, getAuthorization } from '@/lib/authz-store';
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {

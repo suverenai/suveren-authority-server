@@ -20,16 +20,17 @@ const TEAM_ONLY_ADMIN_TAB = 'Hand over admin';
 
 export const dynamic = 'force-dynamic';
 
-export default async function GroupDetailPage({
-  params,
-  searchParams,
-}: {
-  params: { id: string };
-  searchParams: { tab?: string };
-}) {
+export default async function GroupDetailPage(
+  props: {
+    params: Promise<{ id: string }>;
+    searchParams: Promise<{ tab?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   await ensureInit();
 
-  const token = cookies().get('hap-session')!.value;
+  const token = (await cookies()).get('hap-session')!.value;
   const session = (await validateSession(token))!;
   const user = (await getUserById(session.userId))!;
 

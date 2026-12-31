@@ -393,14 +393,14 @@ async function browserCookie(admin: Admin | null): Promise<Hdr> {
 
 /** Step 1: admin 1 proposes. */
 async function propose(id: string, admin: Admin | null, body: unknown, headers: Hdr = {}): Promise<Response> {
-  return overrideRoute.POST(req(ovUrl(id), { body, headers: { ...(await browserCookie(admin)), ...headers } }), { params: { id } });
+  return overrideRoute.POST(req(ovUrl(id), { body, headers: { ...(await browserCookie(admin)), ...headers } }), { params: Promise.resolve({ id }) });
 }
 /** Step 2: admin 2 confirms, in their own session. */
 async function confirm(id: string, admin: Admin | null, headers: Hdr = {}): Promise<Response> {
-  return confirmRoute.POST(req(`${ovUrl(id)}/confirm`, { headers: { ...(await browserCookie(admin)), ...headers } }), { params: { id } });
+  return confirmRoute.POST(req(`${ovUrl(id)}/confirm`, { headers: { ...(await browserCookie(admin)), ...headers } }), { params: Promise.resolve({ id }) });
 }
 async function withdraw(id: string, admin: Admin | null, headers: Hdr = {}): Promise<Response> {
-  return overrideRoute.DELETE(req(ovUrl(id), { method: 'DELETE', headers: { ...(await browserCookie(admin)), ...headers } }), { params: { id } });
+  return overrideRoute.DELETE(req(ovUrl(id), { method: 'DELETE', headers: { ...(await browserCookie(admin)), ...headers } }), { params: Promise.resolve({ id }) });
 }
 
 /**
@@ -1456,7 +1456,7 @@ describe('through the real /api/as/mandate and approvers routes', () => {
     const keys = async () => {
       const res = await pubkeysRoute.GET(
         new NextRequest(`http://localhost/api/groups/${group.id}/profile-config/${profileId}/approvers/pubkeys`, { method: 'GET', headers: { 'X-API-Key': owner.apiKey } }),
-        { params: { id: group.id, profileId } },
+        { params: Promise.resolve({ id: group.id, profileId }) },
       );
       expect(res.status).toBe(200);
       return (await res.json()).pubkeys as Record<string, string>;
@@ -1669,7 +1669,7 @@ describe('the ticket and proposal routes after a new root DID', () => {
     await setPubkey(t.bob.user.id, 'pk-bob');
     const get = (as: { apiKey: string }, id: string) => userPubkeyRoute.GET(
       new NextRequest(`http://localhost/api/users/${id}/pubkey`, { method: 'GET', headers: { 'X-API-Key': as.apiKey } }),
-      { params: { userId: id } },
+      { params: Promise.resolve({ userId: id }) },
     );
     expect((await get(t.owner, t.bob.user.id)).status).toBe(200);
     await flag(t.bob.user.id, true);
@@ -1701,7 +1701,7 @@ describe('the ticket and proposal routes after a new root DID', () => {
       new NextRequest(`http://localhost/api/proposals/${id}/${route === proposalApproveRoute ? 'approve' : 'reject'}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', cookie: `hap-session=${await createSession(t.bob.user.id, 'email-link')}` }, body: '{}',
       }),
-      { params: { id } },
+      { params: Promise.resolve({ id }) },
     );
     for (const route of [proposalApproveRoute, proposalRejectRoute]) {
       const r = await viaCookie(route);
@@ -1849,10 +1849,10 @@ describe('DEC-62: a team admin with a new root DID is re-confirmed', () => {
   const asBrowser = async (userId: string, extra: Record<string, string> = {}) => ({ cookie: `hap-session=${await createSession(userId, 'browser')}`, ...extra });
   const identityCodeOf = async (userId: string) => identityCode((await userRow(userId)).root_did!);
   const confirmIdentity = (groupId: string, memberId: string, headers: Record<string, string>, body: unknown) => confirmIdentityRoute.POST(
-    req(`/api/groups/${groupId}/members/${memberId}/confirm-identity`, { body, headers }), { params: { id: groupId, userId: memberId } },
+    req(`/api/groups/${groupId}/members/${memberId}/confirm-identity`, { body, headers }), { params: Promise.resolve({ id: groupId, userId: memberId }) },
   );
   const transfer = async (groupId: string, fromUserId: string, toUserId: string) => adminTransferRoute.POST(
-    req(`/api/groups/${groupId}/admin-transfer`, { body: { newAdminUserId: toUserId }, headers: await asBrowser(fromUserId) }), { params: { id: groupId } },
+    req(`/api/groups/${groupId}/admin-transfer`, { body: { newAdminUserId: toUserId }, headers: await asBrowser(fromUserId) }), { params: Promise.resolve({ id: groupId }) },
   );
 
   it('A: the admin hands the role over DURING the wait, the new admin confirms the old one by the identity code, and the old admin is an approver again', async () => {
@@ -1967,7 +1967,7 @@ describe('DEC-62: a team admin with a new root DID is re-confirmed', () => {
 
   describe('C: Suveren support confirms in two steps by two different staff admins', () => {
     const base = (groupId: string, userId: string) => `/api/admin/groups/${groupId}/members/${userId}/identity-confirmation`;
-    const ctx = (groupId: string, userId: string) => ({ params: { id: groupId, userId } });
+    const ctx = (groupId: string, userId: string) => ({ params: Promise.resolve({ id: groupId, userId }) });
     const propose2 = (groupId: string, userId: string, headers: Record<string, string>, body: unknown = { call_attestation: { held_at: nowSec() - HOUR, summary: 'Video call, identity compared with the customer record.' } }) =>
       supportConfirmRoute.POST(req(base(groupId, userId), { body, headers }), ctx(groupId, userId));
     const confirm2 = (groupId: string, userId: string, headers: Record<string, string>) =>

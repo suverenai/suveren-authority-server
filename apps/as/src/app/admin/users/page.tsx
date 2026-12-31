@@ -26,7 +26,7 @@ export default async function AdminUsersPage() {
   // Break-glass: "Remove passkeys" on another administrator who has one (the admin layout already let only a passkey
   // session of an administrator in).
   const withPasskey = await usersWithSignInPasskey();
-  const token = cookies().get('hap-session')?.value;
+  const token = (await cookies()).get('hap-session')?.value;
   const me = token ? (await validateSession(token))?.userId : undefined;
 
   return (

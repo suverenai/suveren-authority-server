@@ -15,7 +15,8 @@ import { confirmOverride } from '@/lib/device-keys/identity-reset';
  */
 export const dynamic = 'force-dynamic';
 
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   if (!deviceKeysEnabled()) return deviceKeysOff();
   await ensureInit();
   try {

@@ -9,10 +9,8 @@ import { deletePendingByEmail } from '@/lib/registration-store';
  * address can register fresh (the pending state otherwise blocks re-registration
  * for 24h and is invisible in the users/waitlist views).
  */
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: { email: string } },
-) {
+export async function DELETE(request: NextRequest, props: { params: Promise<{ email: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   let admin;

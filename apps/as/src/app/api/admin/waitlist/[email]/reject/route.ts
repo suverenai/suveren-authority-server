@@ -4,10 +4,8 @@ import { AuthError, authErrorOr401 } from '@/lib/auth';
 import { adminChange } from '@/lib/admin-in-person';
 import { getWaitlistEntry, updateWaitlistEntry } from '@/lib/registration-store';
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { email: string } },
-) {
+export async function POST(request: NextRequest, props: { params: Promise<{ email: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   let admin;

@@ -45,13 +45,9 @@ const nextConfig = {
   output: 'standalone',
   outputFileTracingRoot: WORKSPACE_ROOT,
 
-  // src/instrumentation.ts's register() — config validation at process start
-  // Off by default in Next 14.2 (verified:
-  // node_modules/next/dist/server/config-shared.js sets `instrumentationHook:
-  // false`), so it must be turned on explicitly.
-  experimental: {
-    instrumentationHook: true,
-  },
+  // src/instrumentation.ts's register() — config validation at process start.
+  // Next 15 runs instrumentation.ts without a flag (the former
+  // `experimental.instrumentationHook` is gone and only produces a warning).
 
   async redirects() {
     if (!WEB_ORIGIN) {
@@ -124,11 +120,15 @@ const nextConfig = {
         ],
       },
       {
-        // Referrer-Policy and X-Frame-Options for every path EXCEPT the device-key pages. Next 14 APPENDS a
-        // route handler's own headers after these, so a page that sets its own (no-referrer, DENY) would
-        // otherwise send both values ("SAMEORIGIN" and "DENY"). Those pages set them themselves
-        // (lib/device-keys/page-shell.ts). Every other path keeps exactly the values it had.
-        source: '/:path((?!connect$|connect/signin$|recover$|recover/link$|api/connect/authorize$).*)',
+        // Referrer-Policy and X-Frame-Options for every path EXCEPT the routes that answer with a device-key page
+        // (lib/device-keys/page-shell.ts, which sets same-origin and DENY itself). On these keys a header from here
+        // and the route's own do not combine safely: Next 14 sent both values ("SAMEORIGIN" and "DENY"), and Next 15
+        // REPLACES the route's value with this one (measured on `next start`, 15.5.31: /recover/app answered
+        // SAMEORIGIN and strict-origin-when-cross-origin). So every such route is listed here; the test
+        // next-config-headers.test.ts finds them by their import and fails when one is missing. Every other path
+        // keeps exactly the values it had.
+        source:
+          '/:path((?!connect$|connect/signin$|recover$|recover/link$|recover/app$|api/connect/authorize$|api/devices/recovery/authorize$|api/devices/recovery/link$).*)',
         headers: [
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'X-Frame-Options', value: 'SAMEORIGIN' },

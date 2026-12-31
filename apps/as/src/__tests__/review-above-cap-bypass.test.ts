@@ -282,7 +282,7 @@ describe('review_above_cap domain-commit bypass — regression fix', () => {
 
     const resolveRes = await resolvePOST(
       makeRequest(`http://localhost/api/proposals/${proposal.id}/resolve`, { action: 'commit', domain: 'alice' }),
-      { params: { id: proposal.id } },
+      { params: Promise.resolve({ id: proposal.id }) },
     );
     expect(resolveRes.status).toBe(200);
     // The proposal names approvers too, so the owner's commit alone leaves it pending (Group roles, rule 7; before that fix it
@@ -333,7 +333,7 @@ describe('review_above_cap domain-commit bypass — regression fix', () => {
     mockAuth('bob');
     const bobApprove = await approvePOST(
       makeRequest(`http://localhost/api/proposals/${proposal.id}/approve`, {}),
-      { params: { id: proposal.id } },
+      { params: Promise.resolve({ id: proposal.id }) },
     );
     expect(bobApprove.status).toBe(200);
     expect((await bobApprove.json()).status).toBe('pending');
@@ -343,7 +343,7 @@ describe('review_above_cap domain-commit bypass — regression fix', () => {
     mockAuth('carol');
     const carolApprove = await approvePOST(
       makeRequest(`http://localhost/api/proposals/${proposal.id}/approve`, {}),
-      { params: { id: proposal.id } },
+      { params: Promise.resolve({ id: proposal.id }) },
     );
     expect(carolApprove.status).toBe(200);
     expect((await carolApprove.json()).status).toBe('committed');
@@ -386,7 +386,7 @@ describe('review_above_cap domain-commit bypass — regression fix', () => {
     mockAuth('alice');
     const selfApprove = await approvePOST(
       makeRequest(`http://localhost/api/proposals/${proposal.id}/approve`, {}),
-      { params: { id: proposal.id } },
+      { params: Promise.resolve({ id: proposal.id }) },
     );
     expect(selfApprove.status).toBe(403);
     expect((await selfApprove.json()).errors[0].code).toBe('APPROVER_IS_PROPOSER');

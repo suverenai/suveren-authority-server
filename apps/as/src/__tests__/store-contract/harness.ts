@@ -245,7 +245,7 @@ export async function ticket(actor: Actor, o: TicketOptions): Promise<RouteResul
 export async function revoke(actor: Actor, authorizationId: string, reason?: string): Promise<RouteResult> {
   return call(
     revokePOST(req(`${BASE}/api/authorizations/${authorizationId}/revoke`, actor.apiKey, { reason }), {
-      params: { id: authorizationId },
+      params: Promise.resolve({ id: authorizationId }),
     }),
   );
 }
@@ -315,7 +315,7 @@ export async function resolve(
 ): Promise<RouteResult> {
   return call(
     resolvePOST(req(`${BASE}/api/proposals/${proposalId}/resolve`, actor.apiKey, { action, domain, ...extra }), {
-      params: { id: proposalId },
+      params: Promise.resolve({ id: proposalId }),
     }),
   );
 }
@@ -323,7 +323,7 @@ export async function resolve(
 export async function approve(actor: Actor, proposalId: string, extra: Record<string, unknown> = {}): Promise<RouteResult> {
   return call(
     approvePOST(req(`${BASE}/api/proposals/${proposalId}/approve`, actor.apiKey, extra), {
-      params: { id: proposalId },
+      params: Promise.resolve({ id: proposalId }),
     }),
   );
 }
@@ -336,7 +336,7 @@ export async function reject(
 ): Promise<RouteResult> {
   return call(
     rejectPOST(req(`${BASE}/api/proposals/${proposalId}/reject`, actor.apiKey, { reason, ...extra }), {
-      params: { id: proposalId },
+      params: Promise.resolve({ id: proposalId }),
     }),
   );
 }
@@ -352,7 +352,7 @@ export async function listProposals(actor: Actor, query: string): Promise<RouteR
 export async function withdraw(actor: Actor, proposalId: string, extra: Record<string, unknown> = {}): Promise<RouteResult> {
   return call(
     withdrawPOST(req(`${BASE}/api/proposals/${proposalId}/withdraw`, actor.apiKey, extra), {
-      params: { id: proposalId },
+      params: Promise.resolve({ id: proposalId }),
     }),
   );
 }
@@ -400,12 +400,12 @@ export async function groupsMe(actor: Actor): Promise<RouteResult> {
 
 /** POST /api/groups/:id/leave through the real route. */
 export async function leaveGroup(actor: Actor, groupId: string): Promise<RouteResult> {
-  return call(leavePOST(req(`${BASE}/api/groups/${groupId}/leave`, actor.apiKey), { params: { id: groupId } }));
+  return call(leavePOST(req(`${BASE}/api/groups/${groupId}/leave`, actor.apiKey), { params: Promise.resolve({ id: groupId }) }));
 }
 
 /** GET /api/groups/:id/requests (admin only) through the real route. */
 export async function listJoinRequests(actor: Actor, groupId: string): Promise<RouteResult> {
-  return call(requestsGET(getReq(`${BASE}/api/groups/${groupId}/requests`, actor.apiKey), { params: { id: groupId } }));
+  return call(requestsGET(getReq(`${BASE}/api/groups/${groupId}/requests`, actor.apiKey), { params: Promise.resolve({ id: groupId }) }));
 }
 
 /** POST /api/groups/:id/requests/:userId { action } (admin only) through the real route. */
@@ -417,7 +417,7 @@ export async function decideJoinRequest(
 ): Promise<RouteResult> {
   return call(
     decideRequestPOST(req(`${BASE}/api/groups/${groupId}/requests/${targetUserId}`, actor.apiKey, { action }), {
-      params: { id: groupId, userId: targetUserId },
+      params: Promise.resolve({ id: groupId, userId: targetUserId }),
     }),
   );
 }

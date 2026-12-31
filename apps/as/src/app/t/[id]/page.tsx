@@ -408,12 +408,13 @@ function NotVerified({ reason }: { reason: string }) {
   );
 }
 
-export default async function VerifyTicketPage({ params }: { params: { id: string } }) {
+export default async function VerifyTicketPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   // Same per-caller limit as the public API (shares its bucket -- the key
   // prefix must match /api/as/public-ticket/[id]/route.ts's): this page
   // reads the same data.
   const { ok } = await rateLimit(
-    `public-ticket:${callerKey(new Request('http://local', { headers: headers() }))}`,
+    `public-ticket:${callerKey(new Request('http://local', { headers: await headers() }))}`,
     PUBLIC_RECEIPT_LIMIT,
     PUBLIC_RECEIPT_WINDOW_SECONDS,
   );

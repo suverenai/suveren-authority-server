@@ -113,7 +113,7 @@ const PROFILE = 'p@0.1';
 const put = (p: Person, groupId: string, body: Record<string, unknown>) =>
   configRoute.PUT(
     new NextRequest(`http://localhost/api/groups/${groupId}/profile-config/${PROFILE}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-API-Key': p.apiKey }, body: JSON.stringify(body) }),
-    { params: { id: groupId, profileId: PROFILE } },
+    { params: Promise.resolve({ id: groupId, profileId: PROFILE }) },
   );
 const change = (p: Person) => ({ approvers: [p.userId], approvals: 1 });
 

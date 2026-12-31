@@ -16,11 +16,12 @@ import { RegisterForm } from '@/shared/components/RegisterForm';
 import { RegisterSplit } from '@/shared/components/RegisterDoors';
 import { ALLOW_REGISTRATION } from '@/lib/config';
 
-export default function RegisterPage({
-  searchParams,
-}: {
-  searchParams: { invite?: string; error?: string };
-}) {
+export default async function RegisterPage(
+  props: {
+    searchParams: Promise<{ invite?: string; error?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   // Self-hosted: no public registration — users
   // are admin-created (create-admin.ts, or the admin UI's send-login link).
   // This page has no other purpose, so redirect rather than render a form
@@ -29,7 +30,7 @@ export default function RegisterPage({
     redirect('/login');
   }
 
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   if (cookieStore.has('hap-session')) {
     redirect('/dashboard');
   }

@@ -153,7 +153,7 @@ describe('POST /api/proposals/[id]/approve', () => {
     await mockValidAttestation(FRAME_HASH, 2);
 
     const req = makeRequest(`http://localhost/api/proposals/${proposal.id}/approve`, 'POST');
-    const res = await approvePOST(req, { params: { id: proposal.id } });
+    const res = await approvePOST(req, { params: Promise.resolve({ id: proposal.id }) });
 
     expect(res.status).toBe(200);
     const data = await res.json();
@@ -171,14 +171,14 @@ describe('POST /api/proposals/[id]/approve', () => {
     mockAuth('approver-1');
     await mockValidAttestation(FRAME_HASH, 2);
     const req1 = makeRequest(`http://localhost/api/proposals/${proposal.id}/approve`, 'POST');
-    await approvePOST(req1, { params: { id: proposal.id } });
+    await approvePOST(req1, { params: Promise.resolve({ id: proposal.id }) });
 
     // Second approver
     vi.restoreAllMocks();
     mockAuth('approver-2');
     await mockValidAttestation(FRAME_HASH, 2);
     const req2 = makeRequest(`http://localhost/api/proposals/${proposal.id}/approve`, 'POST');
-    const res2 = await approvePOST(req2, { params: { id: proposal.id } });
+    const res2 = await approvePOST(req2, { params: Promise.resolve({ id: proposal.id }) });
 
     expect(res2.status).toBe(200);
     const data = await res2.json();
@@ -198,7 +198,7 @@ describe('POST /api/proposals/[id]/approve', () => {
     await mockValidAttestation(FRAME_HASH, 2);
 
     const req = makeRequest(`http://localhost/api/proposals/${proposal.id}/approve`, 'POST');
-    const res = await approvePOST(req, { params: { id: proposal.id } });
+    const res = await approvePOST(req, { params: Promise.resolve({ id: proposal.id }) });
 
     expect(res.status).toBe(403);
   });
@@ -210,14 +210,14 @@ describe('POST /api/proposals/[id]/approve', () => {
 
     // First approval
     const req1 = makeRequest(`http://localhost/api/proposals/${proposal.id}/approve`, 'POST');
-    await approvePOST(req1, { params: { id: proposal.id } });
+    await approvePOST(req1, { params: Promise.resolve({ id: proposal.id }) });
 
     // Duplicate
     vi.restoreAllMocks();
     mockAuth('approver-1');
     await mockValidAttestation(FRAME_HASH, 2);
     const req2 = makeRequest(`http://localhost/api/proposals/${proposal.id}/approve`, 'POST');
-    const res2 = await approvePOST(req2, { params: { id: proposal.id } });
+    const res2 = await approvePOST(req2, { params: Promise.resolve({ id: proposal.id }) });
 
     expect(res2.status).toBe(400);
     const data = await res2.json();
@@ -228,7 +228,7 @@ describe('POST /api/proposals/[id]/approve', () => {
     mockAuth('approver-1');
 
     const req = makeRequest('http://localhost/api/proposals/nonexistent/approve', 'POST');
-    const res = await approvePOST(req, { params: { id: 'nonexistent' } });
+    const res = await approvePOST(req, { params: Promise.resolve({ id: 'nonexistent' }) });
 
     expect(res.status).toBe(404);
   });
@@ -248,7 +248,7 @@ describe('POST /api/proposals/[id]/approve', () => {
     mockAuth('approver-1');
 
     const req = makeRequest(`http://localhost/api/proposals/${legacy.id}/approve`, 'POST');
-    const res = await approvePOST(req, { params: { id: legacy.id } });
+    const res = await approvePOST(req, { params: Promise.resolve({ id: legacy.id }) });
 
     expect(res.status).toBe(400);
   });
@@ -261,7 +261,7 @@ describe('POST /api/proposals/[id]/approve', () => {
     await mockValidAttestation(FRAME_HASH, 2);
     await approvePOST(
       makeRequest(`http://localhost/api/proposals/${proposal.id}/approve`, 'POST'),
-      { params: { id: proposal.id } },
+      { params: Promise.resolve({ id: proposal.id }) },
     );
 
     vi.restoreAllMocks();
@@ -269,7 +269,7 @@ describe('POST /api/proposals/[id]/approve', () => {
     await mockValidAttestation(FRAME_HASH, 2);
     await approvePOST(
       makeRequest(`http://localhost/api/proposals/${proposal.id}/approve`, 'POST'),
-      { params: { id: proposal.id } },
+      { params: Promise.resolve({ id: proposal.id }) },
     );
 
     // Now try a third (non-approver) user — they'd get 403 anyway, but let's
@@ -279,7 +279,7 @@ describe('POST /api/proposals/[id]/approve', () => {
     await mockValidAttestation(FRAME_HASH, 2);
     const res = await approvePOST(
       makeRequest(`http://localhost/api/proposals/${proposal.id}/approve`, 'POST'),
-      { params: { id: proposal.id } },
+      { params: Promise.resolve({ id: proposal.id }) },
     );
 
     // Already committed → status guard fires first
@@ -308,7 +308,7 @@ describe('POST /api/proposals/[id]/reject', () => {
       'POST',
       { reason: 'Not authorized' },
     );
-    const res = await rejectPOST(req, { params: { id: proposal.id } });
+    const res = await rejectPOST(req, { params: Promise.resolve({ id: proposal.id }) });
 
     expect(res.status).toBe(200);
     const data = await res.json();
@@ -334,7 +334,7 @@ describe('POST /api/proposals/[id]/reject', () => {
 
     const res = await rejectPOST(
       makeRequest(`http://localhost/api/proposals/${proposal.id}/reject`, 'POST', { reason: 'cleanup' }),
-      { params: { id: proposal.id } },
+      { params: Promise.resolve({ id: proposal.id }) },
     );
     expect(res.status).toBe(200);
     expect((await res.json()).status).toBe('rejected');
@@ -361,7 +361,7 @@ describe('POST /api/proposals/[id]/reject', () => {
 
     const res = await resolvePOST(
       makeRequest(`http://localhost/api/proposals/${proposal.id}/resolve`, 'POST', { action: 'reject', domain: 'owner-user' }),
-      { params: { id: proposal.id } },
+      { params: Promise.resolve({ id: proposal.id }) },
     );
     expect(res.status).toBe(200);
     expect((await res.json()).status).toBe('rejected');
@@ -375,7 +375,7 @@ describe('POST /api/proposals/[id]/reject', () => {
     await mockValidAttestation(FRAME_HASH, 2);
     await approvePOST(
       makeRequest(`http://localhost/api/proposals/${proposal.id}/approve`, 'POST'),
-      { params: { id: proposal.id } },
+      { params: Promise.resolve({ id: proposal.id }) },
     );
 
     // approver-2 rejects
@@ -388,7 +388,7 @@ describe('POST /api/proposals/[id]/reject', () => {
         'POST',
         { reason: 'Too risky' },
       ),
-      { params: { id: proposal.id } },
+      { params: Promise.resolve({ id: proposal.id }) },
     );
 
     expect(res.status).toBe(200);
@@ -405,7 +405,7 @@ describe('POST /api/proposals/[id]/reject', () => {
 
     const res = await rejectPOST(
       makeRequest(`http://localhost/api/proposals/${proposal.id}/reject`, 'POST'),
-      { params: { id: proposal.id } },
+      { params: Promise.resolve({ id: proposal.id }) },
     );
 
     expect(res.status).toBe(403);
@@ -418,7 +418,7 @@ describe('POST /api/proposals/[id]/reject', () => {
     await mockValidAttestation(FRAME_HASH);
     await approvePOST(
       makeRequest(`http://localhost/api/proposals/${proposal.id}/approve`, 'POST'),
-      { params: { id: proposal.id } },
+      { params: Promise.resolve({ id: proposal.id }) },
     );
 
     // Now proposal is committed; try to reject
@@ -427,7 +427,7 @@ describe('POST /api/proposals/[id]/reject', () => {
     await mockValidAttestation(FRAME_HASH);
     const res = await rejectPOST(
       makeRequest(`http://localhost/api/proposals/${proposal.id}/reject`, 'POST'),
-      { params: { id: proposal.id } },
+      { params: Promise.resolve({ id: proposal.id }) },
     );
 
     expect(res.status).toBe(400);
@@ -455,7 +455,7 @@ describe('getProposalsForApprover', () => {
     await mockValidAttestation(FRAME_HASH, 2);
     await approvePOST(
       makeRequest(`http://localhost/api/proposals/${proposal.id}/approve`, 'POST'),
-      { params: { id: proposal.id } },
+      { params: Promise.resolve({ id: proposal.id }) },
     );
 
     vi.restoreAllMocks();
@@ -475,7 +475,7 @@ describe('getProposalsForApprover', () => {
     await mockValidAttestation(FRAME_HASH);
     await rejectPOST(
       makeRequest(`http://localhost/api/proposals/${proposal.id}/reject`, 'POST'),
-      { params: { id: proposal.id } },
+      { params: Promise.resolve({ id: proposal.id }) },
     );
 
     vi.restoreAllMocks();

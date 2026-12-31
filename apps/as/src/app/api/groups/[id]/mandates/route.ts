@@ -23,10 +23,8 @@ import { computeAttestationStatus } from '@/lib/auth-status';
  *
  * Response shape mirrors /api/mandates/mine plus an `owner` field per row.
  */
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {

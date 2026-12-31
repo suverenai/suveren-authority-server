@@ -37,10 +37,8 @@ async function signedInStrongly(auth: AuthResult): Promise<boolean> {
  * fingerprint was ambiguous whenever two grants shared identical bounds.
  * An id names exactly one decision, so a revoke can never hit the wrong grant.
  */
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {

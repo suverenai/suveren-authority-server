@@ -13,8 +13,9 @@ import { teamHasList } from '@/lib/device-keys/team-trust';
  */
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string; userId: string } },
+  props: { params: Promise<{ id: string; userId: string }> }
 ) {
+  const params = await props.params;
   await ensureInit();
 
   try {

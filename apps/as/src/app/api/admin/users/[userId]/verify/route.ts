@@ -18,7 +18,8 @@ import { VERIFIER_DID } from '@/lib/config';
  */
 const AS_VERIFIER = VERIFIER_DID;
 
-export async function POST(request: NextRequest, { params }: { params: { userId: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ userId: string }> }) {
+  const params = await props.params;
   await ensureInit();
   try {
     const admin = await adminChange(request);
@@ -48,7 +49,8 @@ export async function POST(request: NextRequest, { params }: { params: { userId:
   }
 }
 
-export async function DELETE(request: NextRequest, { params }: { params: { userId: string } }) {
+export async function DELETE(request: NextRequest, props: { params: Promise<{ userId: string }> }) {
+  const params = await props.params;
   await ensureInit();
   try {
     const admin = await adminChange(request);

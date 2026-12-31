@@ -291,16 +291,16 @@ describe('a phone session\'s limits (plan 6.2, DEC-47)', () => {
   it('a route behind requireAuth answers 401 SESSION_EXPIRED too', async () => {
     const p = await phonePerson();
     await setSession(p.token, { last_use_at: now() - 3601 });
-    const res = await approveRoute.POST(req('/api/proposals/p1/approve', { body: {}, headers: p.bearer }), { params: { id: 'p1' } });
+    const res = await approveRoute.POST(req('/api/proposals/p1/approve', { body: {}, headers: p.bearer }), { params: Promise.resolve({ id: 'p1' }) });
     expect(res.status).toBe(401);
     expect(await errCode(res)).toBe('SESSION_EXPIRED');
   });
 
   it('a decision (approve, reject, resolve) past the idle hour or the 12 hours is 401 SESSION_EXPIRED', async () => {
     const routes: Array<[string, (r: NextRequest) => Promise<Response>]> = [
-      ['approve', (r) => approveRoute.POST(r, { params: { id: 'p1' } })],
-      ['reject', (r) => rejectRoute.POST(r, { params: { id: 'p1' } } as never)],
-      ['resolve', (r) => resolveRoute.POST(r, { params: { id: 'p1' } } as never)],
+      ['approve', (r) => approveRoute.POST(r, { params: Promise.resolve({ id: 'p1' }) })],
+      ['reject', (r) => rejectRoute.POST(r, { params: Promise.resolve({ id: 'p1' }) } as never)],
+      ['resolve', (r) => resolveRoute.POST(r, { params: Promise.resolve({ id: 'p1' }) } as never)],
     ];
     for (const how of ['idle', 'twelve'] as const) {
       for (const [name, call] of routes) {
@@ -766,7 +766,7 @@ describe('a phone reads authorizations (GET /api/mandates)', () => {
 
 describe('GET /api/profiles/:id for the app origin', () => {
   it('needs no session, and the app origin\'s preflight (Authorization allowed) is answered for it', async () => {
-    const res = await profileRoute.GET(req('/api/profiles/nope', { method: 'GET' }) as never, { params: { id: 'nope' } });
+    const res = await profileRoute.GET(req('/api/profiles/nope', { method: 'GET' }) as never, { params: Promise.resolve({ id: 'nope' }) });
     expect(res.status).toBe(404); // not 401: served without authentication
     const pre = middleware(new NextRequest('http://localhost/api/profiles/community%2Fa%2Fb%401', { method: 'OPTIONS', headers: { origin: APP, 'access-control-request-headers': 'authorization' } }));
     expect(pre.status).toBe(204);

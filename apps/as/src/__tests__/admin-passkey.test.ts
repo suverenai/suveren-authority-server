@@ -131,16 +131,16 @@ async function passkeySignIn(m: Edition, pk: Passkey, credId: string, userId: st
  */
 async function inPersonAnswers(m: Edition, auth: Auth, target: string, selfHosted: boolean) {
   const calls: Array<[string, () => Promise<Response>]> = [
-    ['send-login', () => m.sendLoginRoute.POST(req('POST', `/api/admin/users/${target}/send-login`, auth), { params: { userId: target } })],
-    ['remove passkeys', () => m.resetRoute.DELETE(req('DELETE', `/api/admin/users/${target}/passkeys`, auth), { params: { userId: target } })],
-    ['identity-reset override', () => m.overrideRoute.POST(req('POST', '/api/admin/identity-resets/nope/override', auth, { call_attestation: {} }), { params: { id: 'nope' } })],
-    ['support identity confirmation', () => m.supportRoute.POST(req('POST', `/api/admin/groups/g/members/${target}/identity-confirmation`, auth, {}), { params: { id: 'g', userId: target } })],
+    ['send-login', () => m.sendLoginRoute.POST(req('POST', `/api/admin/users/${target}/send-login`, auth), { params: Promise.resolve({ userId: target }) })],
+    ['remove passkeys', () => m.resetRoute.DELETE(req('DELETE', `/api/admin/users/${target}/passkeys`, auth), { params: Promise.resolve({ userId: target }) })],
+    ['identity-reset override', () => m.overrideRoute.POST(req('POST', '/api/admin/identity-resets/nope/override', auth, { call_attestation: {} }), { params: Promise.resolve({ id: 'nope' }) })],
+    ['support identity confirmation', () => m.supportRoute.POST(req('POST', `/api/admin/groups/g/members/${target}/identity-confirmation`, auth, {}), { params: Promise.resolve({ id: 'g', userId: target }) })],
   ];
   if (selfHosted) {
     calls.push(
       ['add a member', () => m.membersRoute.POST(req('POST', '/api/admin/members', auth, { name: 'X', email: `x${Math.random().toString(36).slice(2)}@acme.example` }))],
-      ['sign-in code', () => m.codeRoute.POST(req('POST', `/api/admin/users/${target}/signin-code`, auth), { params: { userId: target } })],
-      ['make administrator', () => m.adminRoute.POST(req('POST', `/api/admin/users/${target}/admin`, auth), { params: { userId: target } })],
+      ['sign-in code', () => m.codeRoute.POST(req('POST', `/api/admin/users/${target}/signin-code`, auth), { params: Promise.resolve({ userId: target }) })],
+      ['make administrator', () => m.adminRoute.POST(req('POST', `/api/admin/users/${target}/admin`, auth), { params: Promise.resolve({ userId: target }) })],
     );
   }
   const out: Array<[string, number, string | undefined]> = [];
@@ -239,7 +239,7 @@ for (const selfHosted of [true, false]) {
       expect(await queryDb(url, `select kind, opened_by from sessions where token = $1`, [login.cookie])).toEqual([{ kind: 'browser', opened_by: 'passkey' }]);
       expect(await m.gate.adminGate(ops.id, 'passkey')).toBe('ok');
       // In person now: send-login answers, and on a self-hosted server adding a member works.
-      const sl = await m.sendLoginRoute.POST(req('POST', `/api/admin/users/${member.id}/send-login`, { cookie: login.cookie }), { params: { userId: member.id } });
+      const sl = await m.sendLoginRoute.POST(req('POST', `/api/admin/users/${member.id}/send-login`, { cookie: login.cookie }), { params: Promise.resolve({ userId: member.id }) });
       expect(sl.status).toBe(200);
       if (selfHosted) {
         const add = await m.membersRoute.POST(req('POST', '/api/admin/members', { cookie: login.cookie }, { name: 'Nia', email: 'nia@acme.example' }));
@@ -329,7 +329,7 @@ for (const selfHosted of [true, false]) {
       })()));
       expect(beaLogin.res.status).toBe(200);
       const opsLogin = await passkeySignIn(m, opsPasskey.pk, opsPasskey.credId, ops.id);
-      const del = (target: string, auth: Auth) => m.resetRoute.DELETE(req('DELETE', `/api/admin/users/${target}/passkeys`, auth), { params: { userId: target } });
+      const del = (target: string, auth: Auth) => m.resetRoute.DELETE(req('DELETE', `/api/admin/users/${target}/passkeys`, auth), { params: Promise.resolve({ userId: target }) });
 
       // refused: your own, a non-administrator, an unknown account, a key-opened session
       expect([(await del(ops.id, { cookie: opsLogin.cookie })).status, await codeOf(await del(ops.id, { cookie: opsLogin.cookie }))]).toEqual([409, 'OWN']);

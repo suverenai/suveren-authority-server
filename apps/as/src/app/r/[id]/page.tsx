@@ -8,6 +8,7 @@ import { permanentRedirect } from 'next/navigation';
  * /t/:id. `permanentRedirect` (not `redirect`) is what actually emits 308
  * rather than Next's default temporary 307.
  */
-export default function VerifyAlias({ params }: { params: { id: string } }) {
+export default async function VerifyAlias(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   permanentRedirect(`/t/${params.id}`);
 }

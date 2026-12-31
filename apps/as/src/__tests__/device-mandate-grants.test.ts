@@ -123,7 +123,7 @@ async function signedGrant(w: World, profile: Profile, s: Spec, o: GrantOpts = {
 async function signedOther() { return buildGrant({ op: 'grant', owner_did: 'x', key_id: 'x', chain_seq: 0, chain_head: 'sha256:' + '0'.repeat(64), mandate_id: 'other', mandate_version: 1, granted_at: 1, nonce: 'x' }, {}); }
 
 const bearer = (t: string) => ({ authorization: `Bearer ${t}` });
-const ctx = (id: string) => ({ params: { id } });
+const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const postGrant = (token: string, id: string, env: unknown) => grantsRoute.POST(req(`/api/mandates/${id}/grants`, { body: env, headers: bearer(token) }), ctx(id));
 const getGrants = (token: string, id: string) => grantsRoute.GET(req(`/api/mandates/${id}/grants`, { method: 'GET', headers: bearer(token) }), ctx(id));
 
@@ -790,7 +790,7 @@ describe('the sealed body goes on every path that ends a mandate', () => {
     const profile = await newProfile(w.actor.user.id, PERTX);
     const a = await withBody(w, profile);
     // An account with a device chain revokes through this route with a device session (an API key is refused).
-    const res = await revokeRoute.POST(req(`/api/authorizations/${a.authorizationId}/revoke`, { headers: { authorization: `Bearer ${w.token}` }, body: {} }), { params: { id: a.authorizationId } });
+    const res = await revokeRoute.POST(req(`/api/authorizations/${a.authorizationId}/revoke`, { headers: { authorization: `Bearer ${w.token}` }, body: {} }), { params: Promise.resolve({ id: a.authorizationId }) });
     expect(res.status).toBe(201);
     expect(await bodyRows(a.mandateId)).toBe(0);
     const b = await withBody(w, profile);
@@ -1041,7 +1041,7 @@ describe('review round 2', () => {
     const profile = await newProfile(w.actor.user.id, PERTX);
     const s = spec(w);
     await grantAndIssue(w, profile, s);
-    const call = () => revokeRoute.POST(req(`/api/authorizations/${s.authorizationId}/revoke`, { headers: { authorization: `Bearer ${w.token}` }, body: {} }), { params: { id: s.authorizationId } });
+    const call = () => revokeRoute.POST(req(`/api/authorizations/${s.authorizationId}/revoke`, { headers: { authorization: `Bearer ${w.token}` }, body: {} }), { params: Promise.resolve({ id: s.authorizationId }) });
     await sql`alter table mandate_bodies rename to mandate_bodies_gone`.execute(getDb());
     try {
       const failed = await call().catch(() => null);

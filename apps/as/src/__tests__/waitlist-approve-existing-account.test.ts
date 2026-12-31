@@ -22,7 +22,7 @@ async function approve(email: string, adminId: string) {
       method: 'POST',
       headers: { cookie: `hap-session=${await createSession(adminId, 'browser', 'passkey')}` },
     }),
-    { params: { email: encodeURIComponent(email) } },
+    { params: Promise.resolve({ email: encodeURIComponent(email) }) },
   );
 }
 

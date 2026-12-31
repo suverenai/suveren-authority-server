@@ -6,10 +6,8 @@ import { getUserById, updateUser } from '@/lib/users';
 import { takeOutOfServiceUnlessLastAdmin } from '@/lib/server-admins';
 import { ADMIN_UI } from '@/lib/member-texts';
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { userId: string } },
-) {
+export async function POST(request: NextRequest, props: { params: Promise<{ userId: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   let admin;

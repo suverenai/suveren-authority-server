@@ -27,10 +27,8 @@ import { getGroup } from '@/lib/groups-store';
 import { getAttestationReceipts } from '@/lib/receipts-store';
 import { getProposalsByAuthorization, updateProposal } from '@/lib/proposal-store';
 
-export async function POST(
-  _request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function POST(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {

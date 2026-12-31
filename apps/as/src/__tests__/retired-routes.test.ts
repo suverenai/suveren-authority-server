@@ -67,21 +67,21 @@ describe('Retired v0.7 routes — 410 with the standard refusal envelope', () =>
 
   it('GET /api/groups/:id/attestations -> /api/groups/:id/mandates', async () => {
     await assertEnvelope(
-      await groupAttestationsGET(new NextRequest(url), { params: { id: 'g1' } }),
+      await groupAttestationsGET(new NextRequest(url), { params: Promise.resolve({ id: 'g1' }) }),
       '/api/groups/g1/mandates',
     );
   });
 
   it('GET /api/groups/:id/receipts -> /api/groups/:id/tickets', async () => {
     await assertEnvelope(
-      await groupReceiptsGET(new NextRequest(url), { params: { id: 'g1' } }),
+      await groupReceiptsGET(new NextRequest(url), { params: Promise.resolve({ id: 'g1' }) }),
       '/api/groups/g1/tickets',
     );
   });
 
   it('GET /api/receipts/:id -> /api/tickets/:id', async () => {
     await assertEnvelope(
-      await receiptByIdGET(new NextRequest(url), { params: { id: 'r1' } }),
+      await receiptByIdGET(new NextRequest(url), { params: Promise.resolve({ id: 'r1' }) }),
       '/api/tickets/r1',
     );
   });

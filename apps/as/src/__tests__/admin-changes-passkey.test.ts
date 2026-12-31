@@ -103,16 +103,16 @@ const answer = async (res: Response): Promise<[number, string | undefined, strin
 function changes(m: Edition, auth: Auth, t: Targets): Array<[string, () => Promise<Response>]> {
   const e = encodeURIComponent;
   return [
-    ['suspend', () => m.suspend.POST(req('POST', `/api/admin/users/${t.suspendee}/suspend`, auth), { params: { userId: t.suspendee } })],
-    ['activate', () => m.activate.POST(req('POST', `/api/admin/users/${t.suspended}/activate`, auth), { params: { userId: t.suspended } })],
-    ['verify', () => m.verify.POST(req('POST', `/api/admin/users/${t.verifyee}/verify`, auth, { name: 'Vera Verified' }), { params: { userId: t.verifyee } })],
-    ['unverify', () => m.verify.DELETE(req('DELETE', `/api/admin/users/${t.verified}/verify`, auth), { params: { userId: t.verified } })],
-    ['delete user', () => m.user.DELETE(req('DELETE', `/api/admin/users/${t.deletee}`, auth), { params: { userId: t.deletee } })],
-    ['approve', () => m.approve.POST(req('POST', `/api/admin/waitlist/${e(t.approvee)}/approve`, auth), { params: { email: e(t.approvee) } })],
-    ['reject', () => m.reject.POST(req('POST', `/api/admin/waitlist/${e(t.rejectee)}/reject`, auth), { params: { email: e(t.rejectee) } })],
-    ['remove from waitlist', () => m.waitlistEntry.DELETE(req('DELETE', `/api/admin/waitlist/${e(t.removee)}`, auth), { params: { email: e(t.removee) } })],
+    ['suspend', () => m.suspend.POST(req('POST', `/api/admin/users/${t.suspendee}/suspend`, auth), { params: Promise.resolve({ userId: t.suspendee }) })],
+    ['activate', () => m.activate.POST(req('POST', `/api/admin/users/${t.suspended}/activate`, auth), { params: Promise.resolve({ userId: t.suspended }) })],
+    ['verify', () => m.verify.POST(req('POST', `/api/admin/users/${t.verifyee}/verify`, auth, { name: 'Vera Verified' }), { params: Promise.resolve({ userId: t.verifyee }) })],
+    ['unverify', () => m.verify.DELETE(req('DELETE', `/api/admin/users/${t.verified}/verify`, auth), { params: Promise.resolve({ userId: t.verified }) })],
+    ['delete user', () => m.user.DELETE(req('DELETE', `/api/admin/users/${t.deletee}`, auth), { params: Promise.resolve({ userId: t.deletee }) })],
+    ['approve', () => m.approve.POST(req('POST', `/api/admin/waitlist/${e(t.approvee)}/approve`, auth), { params: Promise.resolve({ email: e(t.approvee) }) })],
+    ['reject', () => m.reject.POST(req('POST', `/api/admin/waitlist/${e(t.rejectee)}/reject`, auth), { params: Promise.resolve({ email: e(t.rejectee) }) })],
+    ['remove from waitlist', () => m.waitlistEntry.DELETE(req('DELETE', `/api/admin/waitlist/${e(t.removee)}`, auth), { params: Promise.resolve({ email: e(t.removee) }) })],
     ['make invite', () => m.invites.POST(req('POST', '/api/admin/invites', auth, { maxUses: 1 }))],
-    ['clear pending', () => m.pending.DELETE(req('DELETE', `/api/admin/pending/${e(t.pendee)}`, auth), { params: { email: e(t.pendee) } })],
+    ['clear pending', () => m.pending.DELETE(req('DELETE', `/api/admin/pending/${e(t.pendee)}`, auth), { params: Promise.resolve({ email: e(t.pendee) }) })],
     ['reload profiles', () => m.profiles.POST(req('POST', '/api/admin/profiles', auth))],
     ['backfill content index', () => m.backfill.POST(req('POST', '/api/admin/backfill-content-index', auth))],
   ];

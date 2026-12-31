@@ -20,7 +20,7 @@ const ID = 'rl-receipt-1';
 
 const call = (ip: string) =>
   GET(new NextRequest(`http://localhost/api/as/public-ticket/${ID}`, { headers: { 'x-forwarded-for': ip } }), {
-    params: { id: ID },
+    params: Promise.resolve({ id: ID }),
   });
 
 beforeAll(async () => {

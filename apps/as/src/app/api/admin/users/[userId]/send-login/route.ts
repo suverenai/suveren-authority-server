@@ -14,10 +14,8 @@ import { sendWelcomeEmail, buildWelcomeUrl, emailDeliversToRecipient, SEND_LOGIN
  * pages. Other callers:
  * 403 `{ error, code: 'ADMIN_SIGNIN_REQUIRED' }` or `{ error, code: 'CROSS_SITE' }`. Every other answer is unchanged.
  */
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { userId: string } },
-) {
+export async function POST(request: NextRequest, props: { params: Promise<{ userId: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {

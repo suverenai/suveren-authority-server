@@ -139,7 +139,7 @@ describe('self-hosted: accounts are team only', () => {
 
   it('leaving the team is refused with TEAM_ONLY; the membership stays active', async () => {
     const [{ id }] = await queryDb<{ id: string }>(url, 'select id from groups');
-    const res = await m.leaveRoute.POST(req('POST', `/api/groups/${id}/leave`, member.apiKey), { params: { id } });
+    const res = await m.leaveRoute.POST(req('POST', `/api/groups/${id}/leave`, member.apiKey), { params: Promise.resolve({ id }) });
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: 'You cannot leave the team yourself. Ask your administrator to remove your account.', code: 'TEAM_ONLY' });
     expect(await queryDb(url, 'select status from group_members where user_id = $1', [member.id])).toEqual([{ status: null }]);
@@ -147,7 +147,7 @@ describe('self-hosted: accounts are team only', () => {
 
   it('deleting the team is refused with TEAM_ONLY, even for its team admin', async () => {
     const [{ id, name }] = await queryDb<{ id: string; name: string }>(url, 'select id, name from groups');
-    const res = await m.groupRoute.DELETE(req('DELETE', `/api/groups/${id}`, admin.apiKey, { confirmation: `Delete team ${name}` }), { params: { id } });
+    const res = await m.groupRoute.DELETE(req('DELETE', `/api/groups/${id}`, admin.apiKey, { confirmation: `Delete team ${name}` }), { params: Promise.resolve({ id }) });
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: 'The company team cannot be deleted. Remove accounts one by one instead.', code: 'TEAM_ONLY' });
     expect(await queryDb(url, 'select 1 from groups')).toHaveLength(1);
@@ -250,10 +250,10 @@ describe('hosted twin: suveren.ai is unchanged', () => {
     await m.team.provisionWorkspace(bob.user.id, bob.user.name);
     const bobKey = await m.users.generateApiKey(bob.user.id);
     await queryDb(url, 'insert into group_members (group_id, user_id, domains, joined_at) values ($1, $2, $3::jsonb, 1)', [group.id, bob.user.id, JSON.stringify([bob.user.id])]);
-    const left = await m.leaveRoute.POST(req('POST', `/api/groups/${group.id}/leave`, bobKey), { params: { id: group.id } });
+    const left = await m.leaveRoute.POST(req('POST', `/api/groups/${group.id}/leave`, bobKey), { params: Promise.resolve({ id: group.id }) });
     expect(left.status).toBe(200);
 
-    const deleted = await m.groupRoute.DELETE(req('DELETE', `/api/groups/${group.id}`, ownerKey, { confirmation: 'Delete team Sales' }), { params: { id: group.id } });
+    const deleted = await m.groupRoute.DELETE(req('DELETE', `/api/groups/${group.id}`, ownerKey, { confirmation: 'Delete team Sales' }), { params: Promise.resolve({ id: group.id }) });
     expect(deleted.status).toBe(200);
 
     // Bob left the team: back in Personal, his lists answer as before.

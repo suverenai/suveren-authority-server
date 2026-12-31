@@ -14,10 +14,8 @@ import { getGroupPathDomains, setGroupPathDomains, type GroupPathDomains } from 
  * on read for backward compatibility.
  */
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await ensureInit();
 
   try {
@@ -44,7 +42,7 @@ export async function GET(
  */
 export async function PUT(
   _request: NextRequest,
-  _context: { params: { id: string } },
+  _context: { params: Promise<{ id: string }> },
 ) {
   return NextResponse.json(
     { error: 'deprecated', use: '/profile-config' },

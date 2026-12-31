@@ -38,7 +38,7 @@ export default async function DashboardLayout({
 }) {
   await ensureInit();
 
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   const token = cookieStore.get('hap-session')?.value;
 
   if (!token) {

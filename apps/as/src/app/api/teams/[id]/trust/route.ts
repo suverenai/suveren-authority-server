@@ -10,7 +10,7 @@ import { TEAM_TRUST_MAX_LEAVES, TEAM_TRUST_MAX_VERSIONS } from '@humanagencyp/ha
 /** MUST be dynamic: it touches Postgres (see api/as/pubkey/route.ts). */
 export const dynamic = 'force-dynamic';
 
-type Ctx = { params: { id: string } | Promise<{ id: string }> };
+type Ctx = { params: Promise<{ id: string }> };
 
 /**
  * GET /api/teams/:id/trust?from=<version> — a device session of an active member, the admin, or a join requester

@@ -8,8 +8,9 @@ import { memberIsListed } from '@/lib/device-keys/team-trust';
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string; userId: string } },
+  props: { params: Promise<{ id: string; userId: string }> }
 ) {
+  const params = await props.params;
   await ensureInit();
 
   try {
@@ -44,8 +45,9 @@ export async function PUT(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string; userId: string } },
+  props: { params: Promise<{ id: string; userId: string }> }
 ) {
+  const params = await props.params;
   await ensureInit();
 
   try {

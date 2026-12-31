@@ -19,9 +19,10 @@ import { proposeSupportConfirmation, withdrawSupportConfirmation } from '@/lib/d
  */
 export const dynamic = 'force-dynamic';
 
-type Ctx = { params: { id: string; userId: string } };
+type Ctx = { params: Promise<{ id: string; userId: string }> };
 
-export async function POST(request: NextRequest, { params }: Ctx) {
+export async function POST(request: NextRequest, props: Ctx) {
+  const params = await props.params;
   if (!deviceKeysEnabled()) return deviceKeysOff();
   await ensureInit();
   try {
@@ -34,7 +35,8 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   }
 }
 
-export async function DELETE(request: NextRequest, { params }: Ctx) {
+export async function DELETE(request: NextRequest, props: Ctx) {
+  const params = await props.params;
   if (!deviceKeysEnabled()) return deviceKeysOff();
   await ensureInit();
   try {

@@ -14,6 +14,6 @@ import { brandLabel } from './brand-shared';
 
 export { brandLabel, withBrand } from './brand-shared';
 
-export function getBrand(): string {
-  return brandLabel(headers().get('host'));
+export async function getBrand(): Promise<string> {
+  return brandLabel((await headers()).get('host'));
 }

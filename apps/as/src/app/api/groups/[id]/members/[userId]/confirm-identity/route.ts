@@ -20,7 +20,11 @@ import { teamHasList } from '@/lib/device-keys/team-trust';
  */
 export const dynamic = 'force-dynamic';
 
-export async function POST(request: NextRequest, { params }: { params: { id: string; userId: string } }) {
+export async function POST(
+  request: NextRequest,
+  props: { params: Promise<{ id: string; userId: string }> }
+) {
+  const params = await props.params;
   if (!deviceKeysEnabled()) return deviceKeysOff();
   await ensureInit();
   try {
