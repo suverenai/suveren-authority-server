@@ -14,10 +14,9 @@
  */
 import { createHash } from 'crypto';
 import { NextResponse } from 'next/server';
+import { escapeHtml } from '../escape-html';
 
-export function escapeHtml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
+export { escapeHtml };
 
 export const PAGE_CSS = `
 @font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(/fonts/Inter-Regular.woff2) format("woff2")}

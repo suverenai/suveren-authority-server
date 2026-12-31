@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import type { EmailProvider, SendEmailParams } from './types';
+import { assertSafeOutgoing } from './outgoing';
 
 /**
  * SMTP provider — self-hosted §8. Works with Microsoft 365/Exchange, Google
@@ -36,10 +37,13 @@ export class SmtpProvider implements EmailProvider {
   private url: string;
 
   async send(params: SendEmailParams): Promise<{ messageId: string }> {
+    assertSafeOutgoing(params);
     const transport = nodemailer.createTransport(this.url);
     const info = await transport.sendMail({
-      from: `"${this.fromName}" <${this.fromEmail}>`,
-      to: params.to.name ? `"${params.to.name}" <${params.to.email}>` : params.to.email,
+      // Structured addresses, never a header string built here: nodemailer encodes the name, so a quote or
+      // comma in it stays part of the name and cannot add a recipient.
+      from: { name: this.fromName, address: this.fromEmail },
+      to: params.to.name ? { name: params.to.name, address: params.to.email } : params.to.email,
       subject: params.subject,
       html: params.htmlContent,
       text: params.textContent,

@@ -3,9 +3,12 @@ import { BrevoProvider } from './brevo';
 import { SmtpProvider } from './smtp';
 import { SITE_URL } from '@/shared/config';
 import { parseAppOrigin } from '../device-keys/app-origin';
+import { escapeHtml } from '../escape-html';
+import { assertSafeOutgoing } from './outgoing';
 
 class ConsoleProvider implements EmailProvider {
   async send(params: { to: EmailRecipient; subject: string; htmlContent: string; textContent?: string }) {
+    assertSafeOutgoing(params);
     console.log(`[Email] To: ${params.to.email} | Subject: ${params.subject}`);
     console.log(`[Email] ${params.textContent ?? params.htmlContent.replace(/<[^>]+>/g, '')}`);
     return { messageId: `console-${Date.now()}` };
@@ -106,7 +109,7 @@ export async function sendVerificationEmail(to: EmailRecipient, token: string) {
         <p style="color: #555; line-height: 1.6; margin-bottom: 1.5rem;">
           Click the button below to confirm your email. We get in touch afterwards.
         </p>
-        <a href="${verifyUrl}" style="display: inline-block; background: #6366f1; color: #fff; text-decoration: none; padding: 0.75rem 1.5rem; border-radius: 6px; font-weight: 600;">
+        <a href="${escapeHtml(verifyUrl)}" style="display: inline-block; background: #6366f1; color: #fff; text-decoration: none; padding: 0.75rem 1.5rem; border-radius: 6px; font-weight: 600;">
           Verify Email
         </a>
         <p style="color: #999; font-size: 0.8rem; margin-top: 2rem; line-height: 1.5;">
@@ -127,9 +130,9 @@ export async function sendWelcomeEmail(to: EmailRecipient, loginToken: string) {
       <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 480px; margin: 0 auto; padding: 2rem;">
         <h2 style="font-size: 1.25rem; margin-bottom: 1rem;">Your account is ready</h2>
         <p style="color: #555; line-height: 1.6; margin-bottom: 1.5rem;">
-          Hi${to.name ? ` ${to.name}` : ''}, your Suveren account has been approved. Click below to sign in and get started.
+          Hi${to.name ? ` ${escapeHtml(to.name)}` : ''}, your Suveren account has been approved. Click below to sign in and get started.
         </p>
-        <a href="${welcomeUrl}" style="display: inline-block; background: #6366f1; color: #fff; text-decoration: none; padding: 0.75rem 1.5rem; border-radius: 6px; font-weight: 600;">
+        <a href="${escapeHtml(welcomeUrl)}" style="display: inline-block; background: #6366f1; color: #fff; text-decoration: none; padding: 0.75rem 1.5rem; border-radius: 6px; font-weight: 600;">
           Get Started
         </a>
         <p style="color: #999; font-size: 0.8rem; margin-top: 2rem; line-height: 1.5;">
@@ -170,9 +173,9 @@ export async function sendConnectSigninEmail(to: EmailRecipient, linkToken: stri
     htmlContent: `
       <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 480px; margin: 0 auto; padding: 2rem;">
         <p>${m.intro}</p>
-        <p><a href="${url}" style="display: inline-block; background: #111; color: #fff; text-decoration: none; padding: 0.75rem 1.5rem; border-radius: 6px; font-weight: 600;">${m.button}</a></p>
+        <p><a href="${escapeHtml(url)}" style="display: inline-block; background: #111; color: #fff; text-decoration: none; padding: 0.75rem 1.5rem; border-radius: 6px; font-weight: 600;">${m.button}</a></p>
         <p>${m.codeIntro}</p>
-        <p style="font-size: 1.5rem; letter-spacing: 0.2em;">${code}</p>
+        <p style="font-size: 1.5rem; letter-spacing: 0.2em;">${escapeHtml(code)}</p>
         <p>${m.expiry}</p>
         <p>${m.ignore}</p>
       </div>
