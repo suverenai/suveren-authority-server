@@ -35,6 +35,13 @@ Security fixes go into the current release only. If you run an older one, please
 - A ticket names the action type the caller sends; Suveren's gateway takes it from the connector's manifest, a raw API client can name another type of the same profile.
 - Under protocol 0.7, a ticket request without an amount is not refused where the mandate sets a sum limit; the connector must refuse it (Mollie does). 0.8 mandates refuse it.
 
+## Known limits for a self-hosting admin
+
+- SUVEREN_SEED_DEV_USERS=1 creates a test account with a fixed key; never set it on a server people use.
+- SUVEREN_TRUSTED_PROXY=vercel trusts X-Forwarded-For; set it only when Vercel is in front, or rate limits can be dodged.
+- A ticket names the action type the caller sends; Suveren's gateway takes it from the connector's manifest, a raw API client can name another type of the same profile.
+- Under protocol 0.7, a ticket request without an amount is not refused where the mandate sets a sum limit; the connector must refuse it (Mollie does). 0.8 mandates refuse it.
+
 ## No bug bounty
 
 There is no paid bug bounty.
