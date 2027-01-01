@@ -45,7 +45,7 @@ export default async function AdminUsersPage() {
       {waiting && (
         <WaitingRecoveries
           items={waiting.map((w) => ({
-            userId: w.userId, name: w.name, email: w.email, entryHash: w.entryHash, startedAt: w.startedAt, codeMade: w.codeMade, number: confirmCodeOf(w.entryHash),
+            userId: w.userId, name: w.name, email: w.email, entryHash: w.entryHash, startedAt: w.startedAt, codeMade: w.codeMade, again: w.replacedAnother, number: confirmCodeOf(w.entryHash),
             change: changeText(w.kind, w.givesMandates),
           }))}
         />

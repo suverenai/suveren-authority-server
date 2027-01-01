@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { RECOVERY_CODE_UI as T, spacedCode } from '@/lib/device-keys/recovery-code-texts';
 
-interface Item { userId: string; name: string; email: string; entryHash: string; startedAt: number; codeMade: boolean; change: string; number: string }
+interface Item { userId: string; name: string; email: string; entryHash: string; startedAt: number; codeMade: boolean; change: string; number: string; again: boolean }
 
 const time = (sec: number): string => new Date(sec * 1000).toLocaleTimeString();
 
@@ -59,7 +59,7 @@ export function WaitingRecoveries({ items }: { items: Item[] }) {
                 <tr key={w.entryHash}>
                   <td>{w.name}<br /><code className="mono" style={{ fontSize: '0.8rem' }}>{w.email}</code></td>
                   <td className="mono" data-testid="recovery-number">{w.number}</td>
-                  <td className="text-sm">{w.change}</td>
+                  <td className="text-sm">{w.change}{w.again && <><br /><strong data-testid="recovery-again">{T.startedAgain}</strong></>}</td>
                   <td className="text-sm">{time(w.startedAt)}</td>
                   <td><button className="btn btn-primary btn-sm" onClick={() => make(w)} disabled={loading}>{loading ? '...' : w.codeMade ? T.again : T.button}</button></td>
                 </tr>

@@ -289,6 +289,7 @@ async function cmdRecoveryCode(args: string[], io: CliIo): Promise<number> {
   io.out(RECOVERY_CODE_CLI.asked(utcMinute(waiting.startedAt)));
   io.out(RECOVERY_CODE_CLI.number(confirmCodeOf(waiting.entryHash)));
   io.out(RECOVERY_CODE_CLI.change(changeText(waiting.kind, waiting.givesMandates)));
+  if (waiting.replacedAnother) io.out(RECOVERY_CODE_CLI.again);
   io.out(RECOVERY_CODE_CLI.code(spacedCode(made.code)));
   io.out(RECOVERY_CODE_CLI.rules(utcMinute(made.expiresAt)));
   io.out(RECOVERY_CODE_CLI.care);

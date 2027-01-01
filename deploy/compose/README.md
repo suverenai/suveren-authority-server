@@ -193,8 +193,9 @@ administrator does it in person:
 2. The person opens their gateway, chooses "Use your master code" and types it. Their browser opens a
    page of this server that asks for an 8-digit code.
 3. The administrator opens the Users page. "Waiting for a code" shows who asked, for which change, and
-   when, with a 6-digit number. The person reads the number out from their gateway page. Only if it is
-   the same, the administrator presses "Make a code".
+   when, with a 6-digit number. The person reads the number out from their gateway page (or from the
+   app on the phone). Only if it is the same, the administrator presses "Make a code". If the list says
+   that the request replaced an earlier one, ask the person whether they started again.
 4. The administrator gives the code to the person, in person or by calling them. The person types it
    and confirms on the next page.
 

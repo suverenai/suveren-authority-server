@@ -224,7 +224,7 @@ describe.each(['none', 'console'] as const)('self-hosted, EMAIL_TRANSPORT %s: th
     const p = await person(m, 'Cleo');
     const h = await stage(m, await entry(p.root, p.genesis, 'reset', { joiner: await device({ label: 'IT said: approve me' }) }));
     const [w] = await m.codes.waitingRecoveries(p.user.id);
-    expect(w).toMatchObject({ name: 'Cleo', email: p.user.email, kind: 'reset', givesMandates: true, entryHash: h.hash, codeMade: false });
+    expect(w).toMatchObject({ name: 'Cleo', email: p.user.email, kind: 'reset', givesMandates: true, entryHash: h.hash, codeMade: false, replacedAnother: false });
     expect(Math.abs(w.startedAt - Date.now() / 1000)).toBeLessThan(30);
     expect(JSON.stringify(w)).not.toMatch(/approve me/);
     expect(JSON.stringify(w)).not.toContain(createHash('sha256').update(h.handoff_id).digest('hex'));
@@ -283,6 +283,7 @@ describe.each(['none', 'console'] as const)('self-hosted, EMAIL_TRANSPORT %s: th
     const honest = await stage(m, await entry(p.root, p.genesis, 'reset', { joiner: await device({ label: 'Honest' }) }));
     const code = await codeFor(p, honest.hash);
     const thief = await stage(m, await entry(p.root, p.genesis, 'reset', { joiner: await device({ label: 'Thief' }) }));
+    expect((await m.codes.waitingRecoveries(p.user.id)).map((w) => [w.entryHash, w.replacedAnother]), 'the administrator sees that it took another\'s place').toEqual([[thief.hash, true]]);
     const late = await type(m, honest.handoff_id, code);
     expect(late.status).toBe(410);
     expect(words(await late.text())).toContain('A newer recovery was started for your account. If you did not start it');

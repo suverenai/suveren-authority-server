@@ -19,7 +19,8 @@
  *  - 8 digits, not 6: the pages already show a 6-digit number to compare, and the two must not be confused.
  *  - Stored as an HMAC under a key derived from the signing key: reading the database does not give the code.
  *  - The administrator compares a 6-digit number (recovery.ts confirmCodeOf) with the one the person reads from their own gateway
- *    page: of two people who started a change for the same account, only the one who asked has it.
+ *    page: of two people who started a change for the same account, only the one who asked has it. Six digits can be ground by
+ *    whoever builds the entry and heard the number, so an entry that replaced another one in its 10 minutes says so to them.
  *  - Bound to one staged entry: the hash covers the hand-off. An entry replaced by a newer one leaves its code worthless.
  *  - One use; it ends with the hand-off (at most 10 minutes); MAX_TRIES typed codes per hand-off, counted in the database
  *    before the comparison, so a database error refuses. A new code gives no new tries.
@@ -64,13 +65,16 @@ export interface WaitingRecovery {
   /** Names the staged entry for the "make a code" request: the code is for what the administrator saw, or refused. */
   entryHash: string;
   codeMade: boolean;
+  /** Another entry of this account was replaced by this one in the last HANDOFF time: the person started twice, or somebody else did. */
+  replacedAnother: boolean;
 }
 
 /** The changes that wait for a code. Never the device's name (free text of whoever staged the entry), never the hand-off's hash. */
 export async function waitingRecoveries(userId?: string): Promise<WaitingRecovery[]> {
   if (!recoveryByAdminCode()) return [];
-  const { rows } = await sql<{ user_id: string; name: string; email: string; op: RecoveryKind; gives: boolean; created_at: string; expires_at: string; entry_hash: string; made: boolean }>`
-    select h.user_id, u.name, u.email, h.entry->>'op' as op, coalesce(jsonb_typeof(h.entry->'device'->'check'), 'null') <> 'null' as gives, h.created_at, h.expires_at, h.entry_hash, (c.handoff_id_hash is not null) as made
+  const { rows } = await sql<{ user_id: string; name: string; email: string; op: RecoveryKind; gives: boolean; created_at: string; expires_at: string; entry_hash: string; made: boolean; again: boolean }>`
+    select h.user_id, u.name, u.email, h.entry->>'op' as op, coalesce(jsonb_typeof(h.entry->'device'->'check'), 'null') <> 'null' as gives, h.created_at, h.expires_at, h.entry_hash, (c.handoff_id_hash is not null) as made,
+           exists (select 1 from recovery_handoffs o where o.user_id = h.user_id and o.status = 'replaced' and o.id_hash <> h.id_hash and o.expires_at > ${nowSec()}) as again
       from recovery_handoffs h join users u on u.id = h.user_id
       left join recovery_admin_codes c on c.handoff_id_hash = h.id_hash
      where h.status = 'staged' and h.link_used_at is null and h.expires_at > ${nowSec()} and h.code_tries < ${MAX_TRIES}
@@ -80,7 +84,7 @@ export async function waitingRecoveries(userId?: string): Promise<WaitingRecover
   `.execute(getDb());
   return rows.map((r) => ({
     userId: r.user_id, name: r.name, email: r.email, kind: r.op, givesMandates: r.gives, startedAt: Number(r.created_at), expiresAt: Number(r.expires_at),
-    entryHash: r.entry_hash, codeMade: r.made,
+    entryHash: r.entry_hash, codeMade: r.made, replacedAnother: r.again,
   }));
 }
 
