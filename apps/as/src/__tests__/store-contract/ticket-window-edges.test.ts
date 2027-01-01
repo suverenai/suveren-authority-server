@@ -11,6 +11,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { AgentProfile, ProfileBoundsField } from '@humanagencyp/hap-core';
 import { newActor, newProfile, grant, ticket, propose, code, type Actor, type BoundDef } from './harness';
+import * as receipts from '../../lib/receipts-store';
 import { storeReceipt, createReceiptId, getCumulativeStateByBound } from '../../lib/receipts-store';
 import { getAuthorization } from '../../lib/authz-store';
 import { cumulativeUsageFor } from '../../lib/proposal-room';
@@ -24,7 +25,7 @@ const startOfUtcMonth = (() => {
 })();
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: NOW * 1000 + 400 }); });
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 async function seed(actor: Actor, profile: AgentProfile, timestamp: number, amount: number): Promise<void> {
   await storeReceipt({
@@ -86,5 +87,26 @@ describe.each([
     expect(r.drawn.status, JSON.stringify(r.drawn.body)).toBe(201);
     expect(r.drawn.body.ticket.timestamp).toBe(NOW);
     expect(r.drawn.body.ticket.cumulativeState[window]).toEqual({ amount: 50, count: 1 });
+  });
+});
+
+describe('one instant per ticket', () => {
+  it('a ticket is stamped with the second its windows were read at, even when the clock moves on before signing', async () => {
+    const alice = await newActor('instant');
+    const profile = await newProfile(alice.user.id, { charge_daily_max: { kind: 'cumulative_count', window: 'daily', appliesTo: ['charge'] } });
+    const authorizationId = await grant(alice, profile, { bounds: { charge_daily_max: 3 } });
+    const real = receipts.getWindowedConsumption;
+    const readAt: (number | undefined)[] = [];
+    vi.spyOn(receipts, 'getWindowedConsumption').mockImplementation(async (g, p, a, at, trx) => {
+      readAt.push(at);
+      const w = await real(g, p, a, at, trx);
+      vi.setSystemTime(Date.now() + 5_000);
+      return w;
+    });
+    const r = await ticket(alice, { authorizationId, profile });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(readAt.length).toBeGreaterThan(0);
+    expect(new Set(readAt)).toEqual(new Set([NOW]));
+    expect(r.body.ticket.timestamp).toBe(NOW);
   });
 });

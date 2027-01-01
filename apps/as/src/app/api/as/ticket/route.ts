@@ -655,7 +655,7 @@ export async function POST(request: NextRequest) {
     // say so in what the owner signs. A teammate's own gateway never asks this (it holds only its person's mandates,
     // GET /api/mandates/mine).
     //
-    // Checked before anything else is said about the record: another person's authorization and one that does not exist
+    // Checked before this route says anything else about the record: another person's authorization and one that does not exist
     // get the same answer (protocol.md, Ticket Issuance stage 2: "names no mandate of the authenticated owner").
     const record = await getAuthorization(authorizationId);
     if (!record || record.createdBy !== auth.userId) {

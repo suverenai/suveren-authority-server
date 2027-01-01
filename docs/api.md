@@ -414,7 +414,7 @@ The shape is `Proposal` in `apps/as/src/lib/proposal-store.ts`.
 
 ### `POST /api/proposals` — file a proposal
 
-Authenticated; the caller must own the mandate or be an active member of its group
+Authenticated; the caller must be the person who gave the mandate
 (`403 NOT_AUTHORIZED_FOR_MANDATE`).
 
 Body: `authorization_id`, `profile_id`, `tool` (required); `execution_context`, `actionType`, `pending_domains`,
