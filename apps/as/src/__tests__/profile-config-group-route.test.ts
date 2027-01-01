@@ -62,6 +62,13 @@ function mockInfra(profilesById: Record<string, AgentProfile>, memberIds: string
     joinedAt: 0,
     status: 'active',
   });
+  vi.spyOn(groupsModule, 'getActiveGroupMember').mockResolvedValue({
+    groupId: GROUP_ID,
+    userId: 'alice',
+    domains: ['alice'],
+    joinedAt: 0,
+    status: 'active',
+  }); // the routes ask for an ACTIVE membership (item 72)
   vi.spyOn(groupsModule, 'getGroupMembers').mockResolvedValue(
     memberIds.map((id) => ({ groupId: GROUP_ID, userId: id, domains: [id], joinedAt: 0, status: 'active' as const })),
   );

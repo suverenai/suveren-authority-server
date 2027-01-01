@@ -4,6 +4,7 @@ import { ensureInit } from '@/lib/init';
 import { validateSession } from '@/lib/session';
 import { getUserById } from '@/lib/users';
 import { getUserGroups, getGroupMember, getActiveTeamMembership } from '@/lib/groups-store';
+import { formerMemberText } from '@/lib/left-team-text';
 import { isOneCompany } from '@/lib/config';
 import { TEAM_ONLY_TEXT } from '@/lib/company-team';
 
@@ -16,22 +17,28 @@ export default async function GroupsPage() {
   const session = (await validateSession(token))!;
   const user = (await getUserById(session.userId))!;
 
+  // Every membership, a team the person left included (text round 2026-12-31, item 12: it stays, marked, never silently gone).
+  // GET /api/groups (what gateways read) lists the same memberships, unmarked and unchanged.
   const groups = await getUserGroups(user.id);
   const enriched = await Promise.all(
     groups.map(async (g) => {
       const member = await getGroupMember(g.id, user.id);
+      // The admin's own team is never shown as left (a disabled admin row must not lock them out, see getActiveGroupMember).
+      const former = g.createdBy === user.id ? null : formerMemberText(member);
       return {
         ...g,
-        myDomains: member?.domains ?? [],
-        isAdmin: g.createdBy === user.id,
+        myDomains: former ? [] : member?.domains ?? [],
+        isAdmin: !former && g.createdBy === user.id,
+        former,
       };
     }),
   );
 
-  // Personal workspaces first, then sorted by creation date
+  // Personal workspaces first, then teams the person is in, then teams they left; each by creation date
   const sorted = enriched.sort((a, b) => {
     if (a.isPersonal && !b.isPersonal) return -1;
     if (!a.isPersonal && b.isPersonal) return 1;
+    if (!a.former !== !b.former) return a.former ? 1 : -1;
     return b.createdAt - a.createdAt;
   });
 
@@ -77,7 +84,15 @@ export default async function GroupsPage() {
           <Link href="/dashboard/groups/join">join with an invite code</Link>.
         </p>
       ) : (
-        sorted.map((g) => (
+        sorted.map((g) => g.former ? (
+          // Item 72: the page of a team the person is no longer in is refused, so this card links nowhere.
+          <div key={g.id} className="card" data-testid="former-team" style={{ opacity: 0.75 }}>
+            <div className="flex items-center gap-1">
+              <h3 style={{ fontSize: '1rem' }}>{g.name}</h3>
+              <span className="badge">{g.former}</span>
+            </div>
+          </div>
+        ) : (
           <Link key={g.id} href={`/dashboard/groups/${g.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
             <div className="card" style={{ cursor: 'pointer' }}>
               <div className="flex items-center gap-1">

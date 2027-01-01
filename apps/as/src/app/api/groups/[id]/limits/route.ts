@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureInit } from '@/lib/init';
 import { requireAuth, AuthError, forbiddenResponse, authErrorOr401 } from '@/lib/auth';
-import { getGroup, getGroupMember } from '@/lib/groups-store';
+import { getGroup, getActiveGroupMember } from '@/lib/groups-store';
 import { getGroupLimits, setGroupLimits, type GroupLimits } from '@/lib/limits-store';
 
 export async function GET(
@@ -16,7 +16,7 @@ export async function GET(
     const group = await getGroup(params.id);
     if (!group) return NextResponse.json({ error: 'Group not found' }, { status: 404 });
 
-    const member = await getGroupMember(params.id, auth.userId);
+    const member = await getActiveGroupMember(params.id, auth.userId);
     if (!member) return forbiddenResponse('Not a member of this group');
 
     const limits = await getGroupLimits(params.id);
