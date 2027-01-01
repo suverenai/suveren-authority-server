@@ -17,8 +17,10 @@
  * read and write.)
  *
  * Windows (receipts-store): daily = rolling 24h, weekly = rolling 7d,
- * monthly = calendar month from the 1st 00:00 UTC. A receipt whose timestamp
- * is exactly `since` counts; one second earlier does not. Prior consumption is
+ * monthly = calendar month from the 1st 00:00 UTC. In daily and weekly a
+ * receipt counts while it is LESS than a window old, so one exactly a window
+ * old does not (protocol.md, window semantics); in monthly the first second of
+ * the month counts. Prior consumption is
  * seeded with storeReceipt at explicit timestamps (an API call cannot backdate
  * a ticket) and then enforced through the real route.
  */
@@ -249,16 +251,18 @@ describe('getWindowedConsumption boundaries (explicit nowSec)', () => {
   const NOW = Math.floor(Date.UTC(2026, 2, 1, 0, 30, 0) / 1000);
   const SOM = Math.floor(Date.UTC(2026, 2, 1) / 1000);
 
-  it('a receipt exactly at the window start counts; one second earlier does not (daily, weekly)', async () => {
+  it('a receipt one second less than a window old counts; one exactly a window old does not (daily, weekly)', async () => {
     const actor = await newActor('w');
     const profile = await newProfile(actor.user.id, COUNT_DAILY);
-    await seed(actor, profile, NOW - DAY, { amount: 1 });
-    await seed(actor, profile, NOW - DAY - 1, { amount: 10 });
-    await seed(actor, profile, NOW - WEEK, { amount: 100 });
-    await seed(actor, profile, NOW - WEEK - 1, { amount: 1000 });
+    await seed(actor, profile, NOW - DAY + 1, { amount: 1 });
+    await seed(actor, profile, NOW - DAY, { amount: 10 });
+    await seed(actor, profile, NOW - DAY - 1, { amount: 100 });
+    await seed(actor, profile, NOW - WEEK + 1, { amount: 1000 });
+    await seed(actor, profile, NOW - WEEK, { amount: 10000 });
+    await seed(actor, profile, NOW - WEEK - 1, { amount: 100000 });
     const w = await getWindowedConsumption(actor.group.id, profile.id, 'charge', NOW);
     expect(w.daily).toEqual({ count: 1, sums: { amount: 1 } });
-    expect(w.weekly).toEqual({ count: 3, sums: { amount: 111 } });
+    expect(w.weekly).toEqual({ count: 4, sums: { amount: 1111 } });
   });
 
   it('monthly is anchored to the 1st 00:00 UTC, not a rolling 30 days', async () => {

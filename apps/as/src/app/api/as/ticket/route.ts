@@ -645,8 +645,20 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Resolve the authorization record ──────────────────────────────────
+    // requireAuth proves identity; this proves the caller is the mandate's owner (the account that created the
+    // authorization). Without it, any authenticated key could post tickets against any authorizationId, consuming
+    // another tenant's bounds and misattributing the record.
+    //
+    // Security review A3-1: any active member of the mandate's team used to pass, so a colleague without the right to
+    // give that mandate drew signed tickets under it with a plain login, used up the owner's limits unseen and drew the
+    // ticket of a proposal they filed on it. A mandate is one person's grant; a mandate shared by a team would have to
+    // say so in what the owner signs. A teammate's own gateway never asks this (it holds only its person's mandates,
+    // GET /api/mandates/mine).
+    //
+    // Checked before anything else is said about the record: another person's authorization and one that does not exist
+    // get the same answer (protocol.md, Ticket Issuance stage 2: "names no mandate of the authenticated owner").
     const record = await getAuthorization(authorizationId);
-    if (!record) {
+    if (!record || record.createdBy !== auth.userId) {
       return errorResponse(404, {
         code: 'MANDATE_NOT_FOUND',
         message: 'No authorization found for the given authorizationId',
@@ -672,23 +684,6 @@ export async function POST(request: NextRequest) {
         field: 'boundsHash',
         expected: record.boundsHash,
         actual: boundsHash,
-      });
-    }
-
-    // ── Authorize the caller against THIS authorization ──────────────
-    // requireAuth proves identity; this proves the caller is the mandate's owner (the account that created the
-    // authorization). Without it, any authenticated key could post tickets against any authorizationId, consuming
-    // another tenant's bounds and misattributing the record.
-    //
-    // Security review A3-1: any active member of the mandate's team used to pass, so a colleague without the right to
-    // give that mandate drew signed tickets under it with a plain login, used up the owner's limits unseen and drew the
-    // ticket of a proposal they filed on it. A mandate is one person's grant; a mandate shared by a team would have to
-    // say so in what the owner signs. Code unchanged (gateways read it); a teammate's own gateway never asks this (it
-    // holds only its person's mandates, GET /api/mandates/mine).
-    if (record.createdBy !== auth.userId) {
-      return errorResponse(403, {
-        code: 'NOT_AUTHORIZED_FOR_MANDATE',
-        message: 'Only the person who gave this mandate can get a ticket under it.', // approved 2026-12-29 (text round item 31.1 A)
       });
     }
 
@@ -1404,10 +1399,12 @@ export async function POST(request: NextRequest) {
 
     const settled = await withTransaction(async (trx) => {
       await lockBudget(trx, groupId, profileId);
-      const consumptionNowSec = Math.floor(Date.now() / 1000);
+      // The one instant of this issuance: the windows are read at it and the ticket is stamped with it, so the signed
+      // `cumulativeState` can be recomputed from the ticket history and the ticket's own timestamp.
+      const nowSec = Math.floor(Date.now() / 1000);
       // This ticket's own (profile, actionType) bucket: what the ticket's
       // `cumulativeState` reports (protocol.md, Cumulative State).
-      const windowed = await getWindowedConsumption(groupId, profileId, actionType, consumptionNowSec, trx);
+      const windowed = await getWindowedConsumption(groupId, profileId, actionType, nowSec, trx);
       // What a cumulative BOUND is checked against: the receipts of every
       // action type that bound governs (its `appliesTo`, or all action types
       // of the profile when it declares none; protocol.md, Cumulative
@@ -1420,7 +1417,7 @@ export async function POST(request: NextRequest) {
         const key = scope === null ? '*' : JSON.stringify([...scope].sort());
         let w = boundWindows.get(key);
         if (!w) {
-          w = await getWindowedConsumption(groupId, profileId, scope, consumptionNowSec, trx);
+          w = await getWindowedConsumption(groupId, profileId, scope, nowSec, trx);
           boundWindows.set(key, w);
         }
         return w;
@@ -1656,7 +1653,6 @@ export async function POST(request: NextRequest) {
       }
 
       const receiptId = createReceiptId();
-      const nowSec = Math.floor(Date.now() / 1000);
       const cumulativeState = buildCumulativeState(windowed, primaryOf, sumAddend, boundsFields);
       // v0.7 Ticket Payload Schema -> `limits`: "the mandate's plaintext
       // bounds object ... exactly as the AS enforced them for this ticket"

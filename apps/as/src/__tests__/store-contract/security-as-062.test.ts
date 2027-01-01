@@ -288,8 +288,8 @@ describe('A3-1: only the mandate\'s owner draws tickets on it and files requests
     expect(m.status, JSON.stringify(m.body)).toBe(201);
     const authorizationId = m.body.authorization_id as string;
     const byCarl = await ticket(carl, { authorizationId, profile, executionContext: { amount: 10 } });
-    expect(byCarl.status).toBe(403);
-    expect(code(byCarl)).toBe('NOT_AUTHORIZED_FOR_MANDATE');
+    expect(byCarl.status).toBe(404);
+    expect(code(byCarl)).toBe('MANDATE_NOT_FOUND');
     const filed = await propose(carl, authorizationId, profile);
     expect(filed.status).toBe(403);
     expect(filed.body.code).toBe('NOT_AUTHORIZED_FOR_MANDATE');

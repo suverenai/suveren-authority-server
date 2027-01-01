@@ -181,8 +181,8 @@ describe('keys are scoped', () => {
     const b = await ticket(bob, { authorizationId, profile, idempotencyKey: key });
     expect(a.status).toBe(201);
     // Security review A3-1: a teammate gets no ticket on alice's mandate (so no replay of hers either).
-    expect(b.status).toBe(403);
-    expect(code(b)).toBe('NOT_AUTHORIZED_FOR_MANDATE');
+    expect(b.status).toBe(404);
+    expect(code(b)).toBe('MANDATE_NOT_FOUND');
     expect(b.body.ticket).toBeUndefined();
     expect((await getWindowedConsumption(team.id, profile.id, 'charge')).daily.count).toBe(1);
   });

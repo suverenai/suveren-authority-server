@@ -348,12 +348,12 @@ authorization and matches the request. On success the proposal moves to `execute
 | 400 | `MALFORMED_TICKET_REQUEST`, `INVALID_ACTION_TYPE`, `MALFORMED_CONTENT_HASH`, `MALFORMED_CONTENT_BINDING`, `IDEMPOTENCY_KEY_REQUIRED`, `PROPOSAL_REQUIRED`, `PROPOSAL_MISMATCH`, `PROPOSAL_CONTENT_MISMATCH` | the request is incomplete or does not match |
 | 403 | `BOUND_EXCEEDED`, `CUMULATIVE_LIMIT_EXCEEDED` | a bound, or a cumulative bound, does not allow the action |
 | 403 | `MANDATE_REVOKED`, `MANDATE_EXPIRED`, `OWNER_IDENTITY_CHANGED` | the mandate no longer holds |
-| 403 | `NOT_AUTHORIZED_FOR_MANDATE`, `NOT_AUTHORIZED_FOR_PROPOSAL` | the caller may not use it |
+| 403 | `NOT_AUTHORIZED_FOR_PROPOSAL` | the caller may not use it |
 | 403 | `COVERAGE_INSUFFICIENT` | not every required domain has signed the mandate yet |
 | 403 | `PROPOSAL_REJECTED`, `PROPOSAL_WITHDRAWN`, `PROPOSAL_EXPIRED`, `PROPOSAL_NOT_APPROVED` | the proposal is not approved |
 | 403 | `APPROVAL_IMPOSSIBLE` | not enough approvers other than the requester exist |
 | 403 | `PROFILE_HASH_MISMATCH` | |
-| 404 | `MANDATE_NOT_FOUND`, `PROPOSAL_NOT_FOUND` | |
+| 404 | `MANDATE_NOT_FOUND`, `PROPOSAL_NOT_FOUND` | no such record; `MANDATE_NOT_FOUND` also when the mandate was given by another person |
 | 409 | `BOUNDS_HASH_MISMATCH`, `IDEMPOTENCY_MISMATCH`, `APPROVAL_REQUIRED`, `PROPOSAL_REFUSED`, `PROPOSAL_ALREADY_EXECUTED` | |
 | 409 | `VERSION_UNSUPPORTED` | the mandate is older than v0.7: grant it again |
 | 422 | `INVALID_ACTION_TYPE` | the profile does not list this action type |
