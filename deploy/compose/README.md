@@ -235,10 +235,9 @@ from what Caddy adds, to count login and approval attempts per caller.
   6. Take away again what was taken away since the dump: administrator keys, passkeys, colleagues. Everybody ends
      again the mandates they had ended.
 
-  *Starting over* is the way back for a person whose computer is locked. It removes
-  every earlier device of their account. They need their master code and their email. If they replaced the
-  master code after the dump, they need the old one. Without the master code we know of no way back into that
-  account.
+  *Starting over* is the way back for a person whose computer is locked. It removes every earlier device of their
+  account. They need their master code and their email. If they replaced the master code after the dump, they need
+  the old one. Without the master code we know of no way back into that account.
 
   Update the gateway first. Gateway 0.58.0 and older show no button for the master code on an empty gateway.
   1. On the computer: `suveren-gateway stop`, then `suveren-gateway reset-data`. It asks to type `reset`, moves the
