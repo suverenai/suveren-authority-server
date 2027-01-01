@@ -38,7 +38,7 @@ export function adminCodePage(view: StagedView, fields: Record<string, string>, 
   const until = startedText(view.startedAt + HANDOFF_TTL).split(' ')[1];
   return recoveryPage(
     CODE_PAGE.title,
-    `${opts.wrong ? `<p class="err" role="alert">${CODE_PAGE.wrong}</p>` : ''}<p>${CODE_PAGE.lead}</p>
+    `${opts.wrong ? `<p class="err" role="alert">${CODE_PAGE.wrong}</p>` : ''}<p>${app ? CODE_PAGE.leadApp : CODE_PAGE.lead}</p>${app ? '' : `<p>${CODE_PAGE.oldGateway}</p>`}
 <form method="post" action="/api/devices/recovery/code">${hidden}
 <div class="field"><label for="code">${CODE_PAGE.label}</label><input type="text" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" required autofocus></div>
 <button type="submit">${CODE_PAGE.button}</button></form>
@@ -47,6 +47,11 @@ export function adminCodePage(view: StagedView, fields: Record<string, string>, 
     opts.wrong ? 403 : 401,
     { code: opts.wrong ? 'ADMIN_CODE_WRONG' : 'ADMIN_CODE_REQUIRED' },
   );
+}
+
+/** A newer one took this one's place: possibly somebody else's, so the page says what to do then. */
+export function replacedPage(): NextResponse {
+  return recoveryPage('A newer recovery replaced this one', '<p>A newer recovery was started for your account. If you did not start it, do not continue with it, and replace your master code. Nothing changed.</p>', 410);
 }
 
 /** The hand-off takes no code any more (too many tries, or it ran out or was used meanwhile). */
@@ -86,7 +91,10 @@ export function confirmBodyHtml(view: StagedView, formHtml: string, app = false)
       '<p><strong>All your mandates stop working.</strong> Your AI can no longer use them. Afterwards you give new ones.</p>';
   // approved 2026-11-30 (no network part; the computer's code line names the Suveren Gateway page and has no hint line).
   // The phone's two code lines are unchanged: the approval covered the computer's page.
-  const codeLine = app
+  // Where the administrator's one-time code was just typed, the 6 digits to compare are called a number: two "codes" confuse.
+  const codeLine = recoveryByAdminCode()
+    ? `<p>${CODE_PAGE.compare(app)}</p>`
+    : app
     ? '<p>Your phone shows a 6-digit code. It must be this one. If it is a different one, do not confirm.</p>'
     : '<p>Your Suveren Gateway page shows a 6-digit code. It must be this one. If it is a different one, do not confirm.</p>';
   const hint = !app ? '' : recoveryByAdminCode()

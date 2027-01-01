@@ -11,6 +11,7 @@ import { isOneCompany } from '@/lib/config';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
 import { openMemberSigninCodes } from '@/lib/member-signin-code';
 import { recoveryByAdminCode, waitingRecoveries } from '@/lib/device-keys/recovery-admin-code';
+import { confirmCodeOf } from '@/lib/device-keys/recovery';
 import { changeShort, changeText, RECOVERY_CODE_UI } from '@/lib/device-keys/recovery-code-texts';
 import { WaitingRecoveries } from './WaitingRecoveries';
 
@@ -44,7 +45,7 @@ export default async function AdminUsersPage() {
       {waiting && (
         <WaitingRecoveries
           items={waiting.map((w) => ({
-            userId: w.userId, name: w.name, email: w.email, entryHash: w.entryHash, startedAt: w.startedAt, codeMade: w.codeMade,
+            userId: w.userId, name: w.name, email: w.email, entryHash: w.entryHash, startedAt: w.startedAt, codeMade: w.codeMade, number: confirmCodeOf(w.entryHash),
             change: changeText(w.kind, w.givesMandates),
           }))}
         />
@@ -141,6 +142,8 @@ export default async function AdminUsersPage() {
                       <td className="text-sm">
                         {e.action === 'recovery-code'
                           ? RECOVERY_CODE_UI.logMade(e.byEmail ?? ADMIN_UI.byCommand, e.userEmail, changeShort(e.detail))
+                          : e.action === 'recovery-code-failed'
+                          ? RECOVERY_CODE_UI.logFailed(e.userEmail, changeShort(e.detail))
                           : e.action === 'recovery-code-used'
                           ? RECOVERY_CODE_UI.logUsed(e.userEmail, changeShort(e.detail))
                           : e.action === 'grant'

@@ -5,8 +5,8 @@
 -- entry reaches nobody. The administrator makes a code for the entry that waits instead and hands it to the person, who
 -- types it on the /recover page their own gateway opened (lib/device-keys/recovery-admin-code.ts).
 --
--- One open code per hand-off (the primary key); a new one replaces it. Only a SHA-256 of the hand-off and the code is
--- stored, never the code. The row goes when the code is used and when the hand-off goes. suveren.ai never writes it.
+-- One open code per hand-off (the primary key); a new one replaces it. Only a keyed hash (HMAC) of the hand-off
+-- and the code is stored, never the code. The row goes when the code is used and when the hand-off goes. suveren.ai never writes it.
 create table recovery_admin_codes (
   handoff_id_hash text primary key references recovery_handoffs(id_hash) on delete cascade,
   code_hash       text not null,
@@ -17,9 +17,9 @@ create table recovery_admin_codes (
 -- Codes typed for this hand-off, right or wrong. Counted here, not on the code: a new code gives no new tries.
 alter table recovery_handoffs add column code_tries integer not null default 0;
 
--- The administrator log (044, 045, 046) also records a code made and a code used; `detail` is the kind of change
+-- The administrator log (044, 045, 046) also records a code made, a code used, and too many wrong codes; `detail` is the kind of change
 -- ('reset', 'rotate-root', 'set'). Additive: only the allowed actions grow.
 alter table server_admin_events add column detail text;
 alter table server_admin_events drop constraint server_admin_events_action_check;
 alter table server_admin_events add constraint server_admin_events_action_check
-  check (action in ('grant', 'remove', 'passkey-add', 'passkey-reset', 'key-rotate', 'recovery-code', 'recovery-code-used'));
+  check (action in ('grant', 'remove', 'passkey-add', 'passkey-reset', 'key-rotate', 'recovery-code', 'recovery-code-used', 'recovery-code-failed'));

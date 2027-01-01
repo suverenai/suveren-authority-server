@@ -240,6 +240,8 @@ describe.each(['none', 'console'] as const)('self-hosted, EMAIL_TRANSPORT %s: th
       const all = JSON.stringify([await queryDb(url, 'select * from recovery_admin_codes'), await queryDb(url, 'select * from recovery_handoffs'), await queryDb(url, 'select * from server_admin_events')]);
       expect(all).not.toContain(code);
       expect(all).not.toContain(createHash('sha256').update(code).digest('hex'));
+      const idHash = createHash('sha256').update(h.handoff_id).digest('hex');
+      for (const plain of [`${idHash}:${code}`, `suveren-recovery-admin-code-v1:${idHash}:${code}`]) expect(all, 'a database reader cannot try the codes through').not.toContain(createHash('sha256').update(plain).digest('hex'));
       await type(m, h.handoff_id, wrongOf(code));
       await type(m, h.handoff_id, code);
       expect(lines.join('\n')).not.toContain(code);
@@ -281,7 +283,9 @@ describe.each(['none', 'console'] as const)('self-hosted, EMAIL_TRANSPORT %s: th
     const honest = await stage(m, await entry(p.root, p.genesis, 'reset', { joiner: await device({ label: 'Honest' }) }));
     const code = await codeFor(p, honest.hash);
     const thief = await stage(m, await entry(p.root, p.genesis, 'reset', { joiner: await device({ label: 'Thief' }) }));
-    expect((await type(m, honest.handoff_id, code)).status).toBe(410);
+    const late = await type(m, honest.handoff_id, code);
+    expect(late.status).toBe(410);
+    expect(words(await late.text())).toContain('A newer recovery was started for your account. If you did not start it');
     expect((await type(m, thief.handoff_id, code)).status).toBe(403);
     // The administrator's list still showed the first one: no code is made for the one that took its place.
     expect((await make(p, honest.hash)).status).toBe(409);
@@ -302,6 +306,7 @@ describe.each(['none', 'console'] as const)('self-hosted, EMAIL_TRANSPORT %s: th
     expect((await make(p, h.hash)).status).toBe(409);
     expect((await open(m, h.handoff_id)).status).toBe(410);
     expect(await ops(url, p)).toEqual(['genesis']);
+    expect((await m.admins.recentAdminEvents()).filter((e) => e.userEmail === p.user.email).map((e) => [e.action, e.detail])).toEqual([['recovery-code-failed', 'reset'], ['recovery-code', 'reset']]);
   });
 
   it('one right code, twelve times at once: one session', async () => {
@@ -365,6 +370,13 @@ describe.each(['none', 'console'] as const)('self-hosted, EMAIL_TRANSPORT %s: th
     expect(await ops(url, p)).toEqual(['genesis']);
   });
 
+  it('a mistyped EMAIL_TRANSPORT stops the start instead of turning the codes on', async () => {
+    const was = process.env.EMAIL_TRANSPORT;
+    const { productionConfigProblems } = await import('../lib/config');
+    process.env.EMAIL_TRANSPORT = 'SMTP';
+    try { expect(productionConfigProblems({ database: false })).toContain('EMAIL_TRANSPORT must be smtp, brevo, none or console.'); } finally { if (was === undefined) delete process.env.EMAIL_TRANSPORT; else process.env.EMAIL_TRANSPORT = was; }
+  });
+
   it('the phone: its own hand-off takes the code on /recover/app, confirms, and says done', async () => {
     const phone = await device({ kind: 'approve-app' });
     const p = await person(m, 'Olga');
@@ -414,6 +426,7 @@ describe.each(['none', 'console'] as const)('self-hosted, EMAIL_TRANSPORT %s: th
     const made = await run('--email', p.user.email.toUpperCase());
     expect(made.status, made.err).toBe(0);
     expect(made.out).toContain('Recover the account on a new computer');
+    expect(made.out).toContain(`Number:  ${m.recovery.confirmCodeOf(h.hash)}`);
     expect(made.out).toMatch(/Asked: +\d{4}-\d\d-\d\d \d\d:\d\d UTC/);
     expect(made.out).not.toContain('approve me');
     const code = /Code: +(\d{4} \d{4})/.exec(made.out)![1];
@@ -454,7 +467,7 @@ describe.each([
     if (o.oneCompany) {
       const c = capture();
       expect(await m.cli.runCli(['recovery-code', '--email', p.user.email], c.io)).toBe(1);
-      expect(c.err.join()).toContain('This server sends email');
+      expect(c.err.join()).toContain('only for a server of one company that sends no email');
     }
   });
 });

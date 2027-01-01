@@ -545,8 +545,8 @@ MOVES it.
   `recoveryByAdminCode` (one company AND a transport that reaches nobody, from
   the server's settings only) replaces the mailed link, nothing else. The stage
   makes no link; `waitingRecoveries` shows the administrator account, kind and
-  time; `issueRecoveryCode` (8 digits, SHA-256 over the hand-off, ends with
-  it, for the `entry_hash` the administrator saw); `redeemRecoveryCode` (five
+  time; `issueRecoveryCode` (8 digits, stored as an HMAC over the hand-off
+  under a key derived from the signing key, ends with it, for the `entry_hash` the administrator saw); `redeemRecoveryCode` (five
   tries per hand-off, counted under the row lock) mints the same
   `hap-recovery` session as `consumeLink`. The root signature is checked as
   before. Routes `api/devices/recovery/code` and

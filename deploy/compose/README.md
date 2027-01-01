@@ -193,11 +193,12 @@ administrator does it in person:
 2. The person opens their gateway, chooses "Use your master code" and types it. Their browser opens a
    page of this server that asks for an 8-digit code.
 3. The administrator opens the Users page. "Waiting for a code" shows who asked, for which change, and
-   when. The administrator makes sure that this person asked, and presses "Make a code".
+   when, with a 6-digit number. The person reads the number out from their gateway page. Only if it is
+   the same, the administrator presses "Make a code".
 4. The administrator gives the code to the person, in person or by calling them. The person types it
    and confirms on the next page.
 
-If nobody asked, someone else has that person's master code. Make no code, and tell the person to
+If nobody asked, or the number is another one, someone else has that person's master code. Make no code, and tell the person to
 replace their master code. Without your code nothing changes.
 
 **An administrator who lost their own devices** may not be able to open the Users page. They start on
@@ -207,7 +208,7 @@ their new gateway in the same way, then run this on the server:
 docker compose exec as suveren-as recovery-code --email <their address>
 ```
 
-It shows what is waiting and prints the code. The command trusts whoever can run Docker on this server,
+It shows what is waiting, with the number their gateway page must show too, and prints the code. The command trusts whoever can run Docker on this server,
 as `create-admin` does. The code is no use without the master code.
 
 Good to know:
@@ -216,7 +217,7 @@ Good to know:
   person starts again.
 - An administrator cannot start a recovery or change what it does: that takes the master code. Whoever
   has both a person's master code and administrator rights can take over that person's account.
-- Every code made and used is in the log on the Users page ("Administrator changes").
+- Every code made and used, and five wrong codes in a row, are in the log on the Users page ("Administrator changes").
 - The code does not replace the master code. Everyone keeps their master code on paper.
 - Keep a second administrator, and make sure someone can reach this server's command line.
 - A gateway of version 0.58.0 or older says "Open the link we send you" at this point. No link comes. The

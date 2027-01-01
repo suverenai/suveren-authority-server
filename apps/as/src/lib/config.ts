@@ -258,6 +258,12 @@ export function productionConfigProblems(opts: { database: boolean }): string[] 
     }
   }
 
+  // A mistyped value falls back to the development transport (mail only in the log), and on a one-company server the
+  // administrator's codes then replace the mailed links: that must be a choice, never a typo.
+  const transport = process.env.EMAIL_TRANSPORT;
+  if (isOneCompany && transport && !['smtp', 'brevo', 'none', 'console'].includes(transport)) {
+    problems.push('EMAIL_TRANSPORT must be smtp, brevo, none or console.');
+  }
   if (getEmailTransportName() === 'smtp' && !(process.env.SMTP_URL && process.env.EMAIL_FROM)) {
     problems.push('EMAIL_TRANSPORT=smtp requires both SMTP_URL and EMAIL_FROM.');
   }

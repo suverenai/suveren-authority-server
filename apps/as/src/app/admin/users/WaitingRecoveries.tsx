@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { RECOVERY_CODE_UI as T, spacedCode } from '@/lib/device-keys/recovery-code-texts';
 
-interface Item { userId: string; name: string; email: string; entryHash: string; startedAt: number; codeMade: boolean; change: string }
+interface Item { userId: string; name: string; email: string; entryHash: string; startedAt: number; codeMade: boolean; change: string; number: string }
 
 const time = (sec: number): string => new Date(sec * 1000).toLocaleTimeString();
 
@@ -49,13 +49,16 @@ export function WaitingRecoveries({ items }: { items: Item[] }) {
       {items.length === 0 ? (
         <p className="text-sm text-secondary">{T.empty}</p>
       ) : (
+        <>
+        <p className="text-sm" style={{ fontWeight: 600, marginBottom: '0.5rem' }}>{T.check}</p>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>{T.who}</th><th>{T.what}</th><th>{T.when}</th><th /></tr></thead>
+            <thead><tr><th>{T.who}</th><th>{T.number}</th><th>{T.what}</th><th>{T.when}</th><th /></tr></thead>
             <tbody>
               {items.map((w) => (
                 <tr key={w.entryHash}>
                   <td>{w.name}<br /><code className="mono" style={{ fontSize: '0.8rem' }}>{w.email}</code></td>
+                  <td className="mono" data-testid="recovery-number">{w.number}</td>
                   <td className="text-sm">{w.change}</td>
                   <td className="text-sm">{time(w.startedAt)}</td>
                   <td><button className="btn btn-primary btn-sm" onClick={() => make(w)} disabled={loading}>{loading ? '...' : w.codeMade ? T.again : T.button}</button></td>
@@ -64,6 +67,7 @@ export function WaitingRecoveries({ items }: { items: Item[] }) {
             </tbody>
           </table>
         </div>
+        </>
       )}
       {shown && (
         <div className="card" role="status" style={{ marginTop: '0.75rem' }}>

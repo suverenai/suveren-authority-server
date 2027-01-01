@@ -276,6 +276,7 @@ async function cmdRecoveryCode(args: string[], io: CliIo): Promise<number> {
   }
   const { deviceKeysEnabled } = await import('../lib/device-keys/flag');
   const { recoveryByAdminCode, waitingRecoveries, issueRecoveryCode } = await import('../lib/device-keys/recovery-admin-code');
+  const { confirmCodeOf } = await import('../lib/device-keys/recovery');
   if (!deviceKeysEnabled()) { io.err(RECOVERY_CODE_CLI.deviceKeysOff); return 1; }
   if (!recoveryByAdminCode()) { io.err(RECOVERY_CODE_CLI.hasEmail); return 1; }
   const { getUserByEmailCaseInsensitive } = await import('../lib/users');
@@ -286,6 +287,7 @@ async function cmdRecoveryCode(args: string[], io: CliIo): Promise<number> {
   if (!waiting || !made) { io.err(RECOVERY_CODE_CLI.none(email)); return 1; }
   io.out(RECOVERY_CODE_CLI.request(user.email));
   io.out(RECOVERY_CODE_CLI.asked(utcMinute(waiting.startedAt)));
+  io.out(RECOVERY_CODE_CLI.number(confirmCodeOf(waiting.entryHash)));
   io.out(RECOVERY_CODE_CLI.change(changeText(waiting.kind, waiting.givesMandates)));
   io.out(RECOVERY_CODE_CLI.code(spacedCode(made.code)));
   io.out(RECOVERY_CODE_CLI.rules(utcMinute(made.expiresAt)));

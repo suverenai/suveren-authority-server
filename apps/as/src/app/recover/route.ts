@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { ensureInit } from '@/lib/init';
 import { deviceKeysEnabled, deviceKeysOff } from '@/lib/device-keys/flag';
-import { adminCodePage, codeGonePage, confirmActionText, confirmBodyHtml, escapeHtml, recoveryPage } from '@/lib/device-keys/recovery-page';
+import { adminCodePage, codeGonePage, confirmActionText, confirmBodyHtml, escapeHtml, recoveryPage, replacedPage } from '@/lib/device-keys/recovery-page';
 import { matchesStaged, recoveryCsrfToken, stagedView, recoveryCookieName, RECOVERY_WARNING } from '@/lib/device-keys/recovery';
 import { recoveryByAdminCode, takesRecoveryCode } from '@/lib/device-keys/recovery-admin-code';
 import { sql } from 'kysely';
@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
 
   // The AS cannot know who started the newer one: it says only what it knows.
   if (view.status === 'replaced') {
-    return recoveryPage('A newer recovery replaced this one', '<p>A newer recovery was started for your account. If you did not start it, do not continue with it, and replace your master code. Nothing changed.</p>', 410);
+    return replacedPage();
   }
   if (view.status === 'failed') return recoveryPage('This recovery did not go through', '<p>Nothing changed. Start again on your computer if you still need it.</p>', 409);
   if (view.status !== 'staged') return recoveryPage('This recovery was already used', '<p>Nothing changes now. Start again on your computer if you need to.</p>', 409);

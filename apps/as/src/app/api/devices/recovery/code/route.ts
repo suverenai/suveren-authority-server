@@ -4,7 +4,7 @@ import { callerKey, rateLimit } from '@/lib/rate-limit';
 import { deviceKeysEnabled, deviceKeysOff } from '@/lib/device-keys/flag';
 import { deviceErrorResponse, refuse } from '@/lib/device-keys/errors';
 import { refuseCrossSite } from '@/lib/device-keys/enrolment';
-import { adminCodePage, codeGonePage } from '@/lib/device-keys/recovery-page';
+import { adminCodePage, codeGonePage, replacedPage } from '@/lib/device-keys/recovery-page';
 import { redeemRecoveryCode, recoveryByAdminCode, takesRecoveryCode } from '@/lib/device-keys/recovery-admin-code';
 import {
   APP_RETURN_PORT, HANDOFF_ID_PATTERN, matchesStaged, recoveryCookieName, stagedView, RECOVERY_LIMIT_PER_CALLER, RECOVERY_WINDOW_SECONDS,
@@ -44,8 +44,11 @@ export async function POST(request: NextRequest) {
     // The same address the gateway opened: port and state are fixed at stage time and are not for the form to choose.
     if (!app && !matchesStaged(view, port, state)) return refuse(400, 'MALFORMED', 'port and state are not the ones this recovery was started with');
 
+    if (view.status === 'replaced') return replacedPage();
     const r = await redeemRecoveryCode(handoff, form.get('code'), { app });
     if (!r.ok) {
+      // Replaced between the look above and the try: the same warning.
+      if ((await stagedView(handoff))?.status === 'replaced') return replacedPage();
       return r.why === 'wrong' && (await takesRecoveryCode(handoff))
         ? adminCodePage(view, { handoff, ...(app ? {} : { port: String(view.port), state: state as string }) }, { wrong: true })
         : codeGonePage();

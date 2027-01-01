@@ -80,7 +80,7 @@ async function emailOf(trx: Executor, userId: string | null): Promise<string | n
 }
 
 /** What the administrator log records: rights granted or removed (044), a passkey registered or reset (045), a new API key (046), a code made or used for a change with the master code (049; `detail` = its kind). */
-export type AdminEventAction = 'grant' | 'remove' | 'passkey-add' | 'passkey-reset' | 'key-rotate' | 'recovery-code' | 'recovery-code-used';
+export type AdminEventAction = 'grant' | 'remove' | 'passkey-add' | 'passkey-reset' | 'key-rotate' | 'recovery-code' | 'recovery-code-used' | 'recovery-code-failed';
 
 /** One line in `server_admin_events`. Self-hosted only (suveren.ai never writes the table). */
 export async function logAdminEvent(trx: Executor, action: AdminEventAction, userId: string, userEmail: string, by: string | null, detail: string | null = null): Promise<void> {
