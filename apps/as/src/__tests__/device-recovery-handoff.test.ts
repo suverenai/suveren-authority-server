@@ -814,6 +814,9 @@ describe('authorise: GET /recover and POST /api/devices/recovery/authorize', () 
     expect(html).toContain('removes <strong>all</strong> devices');
     expect(html).toContain(first.record.label);
     expect(html).toContain('makes a <strong>new</strong> device the only one');
+    // Every mandate stands on a device this removes, so none of them goes on (a stored grant of a removed device is NOT_ACTIVE).
+    expect(html).toContain('All your mandates stop working.');
+    expect(html).not.toContain('mandates stay');
     expect(html).toContain('Anna laptop');
     expect(html).toContain('the name the new device gave itself');
     expect(html).toContain(`name="csrf" value="${recoveryCsrfToken(h.session, h.handoff_id)}"`);

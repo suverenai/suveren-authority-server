@@ -47,7 +47,9 @@ export function confirmBodyHtml(view: StagedView, formHtml: string, app = false)
       // DRAFT wording
       ? `<p>This turns on Touch ID on <strong>${escapeHtml(view.targetLabel ?? 'one of your computers')}</strong>, so it can give mandates and confirm changes. Your other devices and your mandates stay as they are.</p>`
       : `<p>This removes <strong>all</strong> devices from your account:</p><ul>${view.devices.map((d) => `<li>${escapeHtml(d.label)} (${escapeHtml(d.kind)})</li>`).join('')}</ul>` +
-      `<p>Then it makes a <strong>new</strong> device the only one: ${own(view.deviceLabel)}. Your mandates stay.</p>`;
+      `<p>Then it makes a <strong>new</strong> device the only one: ${own(view.deviceLabel)}.</p>` +
+      // True for every account: a mandate counts only while the device that gave it is in the account, and this removes them all.
+      '<p><strong>All your mandates stop working.</strong> Your AI can no longer use them. Afterwards you give new ones.</p>';
   // approved 2026-11-30 (no network part; the computer's code line names the Suveren Gateway page and has no hint line).
   // The phone's two code lines are unchanged: the approval covered the computer's page.
   const codeLine = app
