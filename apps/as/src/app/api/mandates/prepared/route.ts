@@ -9,7 +9,8 @@ import { preparedFor, storePrepared } from '@/lib/device-keys/mandate-bodies';
  * POST /api/mandates/prepared — a gateway of the owner stores a prepared mandate for
  *      the owner's other devices: `{ mandate_id, mandate_version, ciphertext, device_keys }`,
  *      ciphertext and one wrap per active device only. The
- *      AS never sees scope or intent in the clear.
+ *      AS never sees scope or intent in the clear. With `grant_members_hash` (the objectHash of the
+ *      members the grant of this body carries) it replaces a waiting one nobody granted yet.
  * GET  /api/mandates/prepared — a device of the owner fetches the waiting ones (no grant
  *      stored yet), each with its own wrap only.
  *

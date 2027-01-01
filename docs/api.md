@@ -276,10 +276,26 @@ Device sessions only. The Authority Server carries these objects; the reader ver
 | `GET /api/mandates/:id/grants` | owner or a member of its team | `{ grants: [{ mandate_id, mandate_version, op, grant, sig, check, grant_hash, as_chain_seq, stored_at }] }` |
 | `POST /api/mandates/:id/receipts` | owner's gateway | `{ receipt, sig }` — the gateway's signed confirmation that it received a grant (wire type `suveren-mandate-receipt`; not a ticket). `{ stored, mandate_id, mandate_version, key_id }` |
 | `GET /api/mandates/:id/receipts` | as for grants | `{ receipts: [{ mandate_id, mandate_version, key_id, grant_hash, receipt, sig, stored_at }] }` |
-| `POST /api/mandates/prepared` | owner's gateway | `{ mandate_id, mandate_version, ciphertext, device_keys }` — a prepared mandate, sealed, one wrap per active device. `201 { mandate_id, mandate_version, expires_at }` |
+| `POST /api/mandates/prepared` | owner's gateway | `{ mandate_id, mandate_version, ciphertext, device_keys }` — a prepared mandate, sealed, one wrap per active device. `201 { mandate_id, mandate_version, expires_at }`. Optional fifth member `grant_members_hash`: see below |
 | `GET /api/mandates/prepared` | owner's devices | `{ prepared: [{ mandate_id, mandate_version, submitted_by_key_id, ciphertext, device_key, stored_at, expires_at }] }` — each device gets only its own wrap |
 | `GET /api/mandates/:id/body` | owner's devices | `{ bodies: [{ mandate_id, mandate_version, submitted_by_key_id, ciphertext, device_key, granted, stored_at, expires_at }] }` — deleted on revoke and at expiry |
 | `POST /api/mandates/:id/body` | owner's devices | exactly `{ mandate_version, device_keys }` — adds wraps for other active devices; a wrap is never replaced. `201 { added }` |
+
+**Replacing a prepared mandate.** Without `grant_members_hash` a second body for the same id and version is refused
+(`409 PREPARED_EXISTS`). With it (`sha256:<hex>`, hap-core's `objectHash` of the members the grant will carry, without the
+fixed ones such as `op`, `key_id` and `nonce`):
+
+- No grant of that version is stored: the new body replaces the waiting one.
+- A grant is stored: the body is taken only if the hash is that grant's (`409 PREPARED_GRANTED` otherwise), in the same
+  10 minutes as any late body, and only in place of a body that names no hash (`409 PREPARED_EXISTS` otherwise: the right one is there).
+- `409 CHAIN_HEAD_MOVED`: the device chain moved while the request was checked; fetch it and send again. `403 NOT_ACTIVE`: the calling device is not an active computer.
+
+When a body names its hash, a grant **signed on a phone** must match it: `409 GRANT_VERSION_REFUSED` with
+`reason: "PREPARED_REPLACED"` means the phone signed a version that was replaced while it was open; nothing is stored. A grant
+**signed on a computer** that does not match is stored and drops that body; the computer sends its own within the 10 minutes, otherwise
+the grant has no body.
+A server from before this rule answers the fifth member with `400 MALFORMED` and stores nothing; send the four members then. Every instance of a
+server must run this rule before a gateway sends the fifth member: an older instance would not hold a phone's grant against it.
 
 `:id` must be a mandate id (`400 MALFORMED` otherwise). Code: `apps/as/src/lib/device-keys/mandate-*.ts`.
 

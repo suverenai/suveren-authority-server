@@ -8,6 +8,16 @@
  * chain and for nothing else. Any other member (a field that could carry plaintext) is
  * refused.
  *
+ * Which body belongs to which grant: a gateway may send `grant_members_hash` with the body, the
+ * `objectHash` of the members the grant of this body carries (everything but the fixed members,
+ * `mandateMembersOf`). Only a body sent with it may take the place of a stored one:
+ * - no grant of that version yet: it replaces the waiting body, whichever gateway of the owner sent it;
+ * - a grant is stored: only when the hash is that grant's own, and only a body that names no hash.
+ * The grant side (`settleBodyForGrant`) is what makes a replacement safe: a phone that still shows the
+ * replaced version cannot store a grant of it. Both sides run under the lock on the owner's row.
+ * A body can be replaced, never withdrawn: with no row left, a grant the phone signs at that moment
+ * would be stored without its body.
+ *
  * Lifetime:
  * - Prepared (no grant stored at that version yet): seven days.
  * - Once the grant is stored: until the mandate's signed expiry (set by the grant).
@@ -15,10 +25,11 @@
  *   at the start of every operation on these rows, on the application clock.
  */
 import { sql } from 'kysely';
-import { activeDevices, b64uBytes } from '@humanagencyp/hap-core/device-keys';
+import { activeDevices, b64uBytes, objectHash } from '@humanagencyp/hap-core/device-keys';
 import { getDb, type Executor } from '../db';
 import { verifiedStateOf } from './chain-store';
 import { refuse } from './errors';
+import { mandateMembersOf } from './grant-members';
 
 export const PREPARED_TTL = 7 * 24 * 3600;
 export const MAX_PREPARED_PER_USER = 50;
@@ -30,6 +41,7 @@ export const GRANT_BODY_WINDOW = 10 * 60;
 export const MAX_CIPHERTEXT_CHARS = 128 * 1024;
 const MAX_WRAP_CHARS = 512;
 const B64U = /^[A-Za-z0-9_-]+$/;
+const SHA256 = /^sha256:[0-9a-f]{64}$/;
 
 function nowSec(): number {
   return Math.floor(Date.now() / 1000);
@@ -68,6 +80,33 @@ export async function deleteBodiesBelowVersion(trx: Executor, mandateId: string,
 /** The grant is stored: the body now lives until the mandate's signed expiry. */
 export async function setBodyExpiry(trx: Executor, mandateId: string, version: number, expiresAt: number): Promise<void> {
   await sql`update mandate_bodies set expires_at = ${expiresAt} where mandate_id = ${mandateId} and mandate_version = ${version}`.execute(trx);
+}
+
+/**
+ * A `grant` or `change` is about to be stored for this version (same transaction, owner's row locked): does
+ * the waiting body belong to it? A body that names no grant (older gateways) is taken as it is.
+ * - Signed on a phone: refused when the body is another one. The phone signed a version that was replaced
+ *   while it was open; stored, it would stand without its body. The code is one every phone app knows.
+ * - Signed on a computer: the body of the other version is dropped. The computer sends its own right after.
+ */
+export async function settleBodyForGrant(
+  trx: Executor,
+  args: { userId: string; mandateId: string; version: number; members: Record<string, unknown>; signedOnComputer: boolean },
+): Promise<void> {
+  const { rows } = await sql<{ grant_members_hash: string | null }>`
+    select grant_members_hash from mandate_bodies
+    where mandate_id = ${args.mandateId} and mandate_version = ${args.version} and user_id = ${args.userId}
+  `.execute(trx);
+  const named = rows[0]?.grant_members_hash ?? null;
+  if (named === null || named === (await objectHash(args.members))) return;
+  if (!args.signedOnComputer) {
+    refuse(409, 'GRANT_VERSION_REFUSED', 'this version was replaced by another one on a computer of the owner', { reason: 'PREPARED_REPLACED' });
+  }
+  await deleteOwnBody(trx, args.userId, args.mandateId, args.version);
+}
+
+async function deleteOwnBody(trx: Executor, userId: string, mandateId: string, version: number): Promise<void> {
+  await sql`delete from mandate_bodies where mandate_id = ${mandateId} and mandate_version = ${version} and user_id = ${userId}`.execute(trx);
 }
 
 function plainObject(x: unknown, what: string): Record<string, unknown> {
@@ -115,10 +154,11 @@ export const mandateIdIsValid = (x: unknown): x is string => typeof x === 'strin
 /** `POST /api/mandates/prepared`: a gateway of the owner stores a sealed mandate body. */
 export async function storePrepared(args: { userId: string; keyId: string; body: Record<string, unknown> }): Promise<{ mandateId: string; mandateVersion: number; expiresAt: number }> {
   const { body } = args;
-  const members = Object.keys(body).sort();
+  const grantMembersHash = body.grant_members_hash === undefined ? null : body.grant_members_hash;
+  const members = Object.keys(body).filter((k) => k !== 'grant_members_hash').sort();
   const allowed = ['ciphertext', 'device_keys', 'mandate_id', 'mandate_version'];
   if (members.length !== allowed.length || members.some((m, i) => m !== allowed[i])) {
-    refuse(400, 'MALFORMED', 'a prepared mandate is exactly { mandate_id, mandate_version, ciphertext, device_keys }: ciphertext and wraps only');
+    refuse(400, 'MALFORMED', 'a prepared mandate is exactly { mandate_id, mandate_version, ciphertext, device_keys } and optionally grant_members_hash: ciphertext and wraps only');
   }
   const mandateId = mandateIdOf(body.mandate_id);
   const version = versionOf(body.mandate_version);
@@ -126,6 +166,9 @@ export async function storePrepared(args: { userId: string; keyId: string; body:
     refuse(400, 'MALFORMED', 'ciphertext must be a base64url string');
   }
   const deviceKeys = deviceKeysOf(body.device_keys);
+  if ('grant_members_hash' in body && (typeof grantMembersHash !== 'string' || !SHA256.test(grantMembersHash))) {
+    refuse(400, 'MALFORMED', 'grant_members_hash must be sha256:<64 hex>');
+  }
 
   const verified = await verifiedStateOf(args.userId);
   if (!verified) refuse(403, 'NOT_ACTIVE', 'this account has no device chain');
@@ -143,8 +186,15 @@ export async function storePrepared(args: { userId: string; keyId: string; body:
       union select user_id from mandate_bodies where mandate_id = ${mandateId}
     `.execute(trx);
     if (others.some((r) => r.user_id !== args.userId)) refuse(409, 'MANDATE_ID_TAKEN', 'this mandate id belongs to another account');
-    const { rows: g } = await sql<{ op: string; mandate_version: number; stored_at: string | number; expires_at: string | null }>`
-      select op, mandate_version, stored_at, "grant"->>'expires_at' as expires_at from mandate_grants where mandate_id = ${mandateId}
+    if (grantMembersHash !== null) {
+      // No chain entry lands while the owner's row is locked: a device removed meanwhile replaces nothing, and the
+      // new body carries a wrap for every device active now.
+      const { rows: head } = await sql<{ seq: number }>`select max(seq) as seq from device_chain_entries where user_id = ${args.userId}`.execute(trx);
+      if (head[0]?.seq !== verified.state.head.seq) refuse(409, 'CHAIN_HEAD_MOVED', 'the chain has moved on; fetch it and send again', { head: verified.state.head });
+      if (verified.state.devices[args.keyId]?.kind !== 'gateway' || !active.includes(args.keyId)) refuse(403, 'NOT_ACTIVE', 'this device is not an active computer of the owner');
+    }
+    const { rows: g } = await sql<{ op: string; mandate_version: number; stored_at: string | number; grant: Record<string, unknown>; expires_at: string | null }>`
+      select op, mandate_version, stored_at, "grant" as grant, "grant"->>'expires_at' as expires_at from mandate_grants where mandate_id = ${mandateId}
     `.execute(trx);
     if (g.some((r) => r.op === 'revoke')) refuse(409, 'MANDATE_REVOKED', 'this mandate was revoked; a revocation is final');
     const newest = Math.max(0, ...g.map((r) => r.mandate_version));
@@ -153,6 +203,9 @@ export async function storePrepared(args: { userId: string; keyId: string; body:
     const granted = g.find((r) => r.mandate_version === version);
     let lateExpiry: number | null = null;
     if (granted) {
+      if (grantMembersHash !== null && grantMembersHash !== (await objectHash(mandateMembersOf(granted.grant)))) {
+        refuse(409, 'PREPARED_GRANTED', 'this version is already granted, and this body does not belong to that grant', { current_version: newest });
+      }
       if (version !== newest || now - Number(granted.stored_at) > GRANT_BODY_WINDOW) {
         refuse(409, 'GRANT_VERSION_REFUSED', `a body for version ${version} came more than ${GRANT_BODY_WINDOW} seconds after its grant`, { current_version: newest });
       }
@@ -160,6 +213,12 @@ export async function storePrepared(args: { userId: string; keyId: string; body:
     } else if (version !== newest + 1) {
       refuse(409, 'GRANT_VERSION_REFUSED', `the next version of this mandate is ${newest + 1}`, { current_version: newest });
     }
+    const { rows: waiting } = await sql<{ grant_members_hash: string | null }>`
+      select grant_members_hash from mandate_bodies where mandate_id = ${mandateId} and mandate_version = ${version} and user_id = ${args.userId}
+    `.execute(trx);
+    // The body of a stored grant that says so itself stays: it is never replaced.
+    const replaces = waiting.length > 0 && grantMembersHash !== null && (!granted || waiting[0].grant_members_hash === null);
+    if (replaces) await deleteOwnBody(trx, args.userId, mandateId, version); // delete and insert, so the live event of a new body fires
     const { rows: n } = await sql<{ n: string }>`
       select count(*)::text as n from mandate_bodies b
       where b.user_id = ${args.userId}
@@ -170,8 +229,8 @@ export async function storePrepared(args: { userId: string; keyId: string; body:
     if (lateExpiry !== null && lateExpiry <= now) refuse(409, 'MANDATE_EXPIRED', 'the mandate has expired');
     try {
       await sql`
-        insert into mandate_bodies (mandate_id, mandate_version, user_id, submitted_by_key_id, ciphertext, device_keys, stored_at, expires_at)
-        values (${mandateId}, ${version}, ${args.userId}, ${args.keyId}, ${body.ciphertext as string}, ${JSON.stringify(deviceKeys)}::jsonb, ${now}, ${expiresAt})
+        insert into mandate_bodies (mandate_id, mandate_version, user_id, submitted_by_key_id, ciphertext, device_keys, stored_at, expires_at, grant_members_hash)
+        values (${mandateId}, ${version}, ${args.userId}, ${args.keyId}, ${body.ciphertext as string}, ${JSON.stringify(deviceKeys)}::jsonb, ${now}, ${expiresAt}, ${grantMembersHash as string | null})
       `.execute(trx);
     } catch (err) {
       if ((err as { code?: string })?.code === '23505') refuse(409, 'PREPARED_EXISTS', 'a body is already stored for this version');
