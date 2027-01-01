@@ -79,19 +79,19 @@ async function emailOf(trx: Executor, userId: string | null): Promise<string | n
   return rows[0]?.email ?? null;
 }
 
-/** What the administrator log records: rights granted or removed (044), a passkey registered or reset (045), a new API key (046). */
-export type AdminEventAction = 'grant' | 'remove' | 'passkey-add' | 'passkey-reset' | 'key-rotate';
+/** What the administrator log records: rights granted or removed (044), a passkey registered or reset (045), a new API key (046), a code made or used for a change with the master code (049; `detail` = its kind). */
+export type AdminEventAction = 'grant' | 'remove' | 'passkey-add' | 'passkey-reset' | 'key-rotate' | 'recovery-code' | 'recovery-code-used' | 'recovery-code-failed';
 
 /** One line in `server_admin_events`. Self-hosted only (suveren.ai never writes the table). */
-export async function logAdminEvent(trx: Executor, action: AdminEventAction, userId: string, userEmail: string, by: string | null): Promise<void> {
+export async function logAdminEvent(trx: Executor, action: AdminEventAction, userId: string, userEmail: string, by: string | null, detail: string | null = null): Promise<void> {
   if (!isOneCompany) return;
-  await log(trx, action, userId, userEmail, by);
+  await log(trx, action, userId, userEmail, by, detail);
 }
 
-async function log(trx: Executor, action: AdminEventAction, userId: string, userEmail: string, by: string | null): Promise<void> {
+async function log(trx: Executor, action: AdminEventAction, userId: string, userEmail: string, by: string | null, detail: string | null = null): Promise<void> {
   await sql`
-    insert into server_admin_events (action, user_id, user_email, by_user_id, by_email, at)
-    values (${action}, ${userId}, ${userEmail}, ${by}, ${await emailOf(trx, by)}, ${nowSec()})
+    insert into server_admin_events (action, user_id, user_email, by_user_id, by_email, at, detail)
+    values (${action}, ${userId}, ${userEmail}, ${by}, ${await emailOf(trx, by)}, ${nowSec()}, ${detail})
   `.execute(trx);
 }
 
@@ -169,13 +169,15 @@ export interface AdminEvent {
   userEmail: string;
   byEmail: string | null;
   at: number;
+  /** The kind of change a recovery code was for; null otherwise. */
+  detail: string | null;
 }
 
 /** The latest grants and removals, newest first. Self-hosted only (master: none). */
 export async function recentAdminEvents(limit = 50): Promise<AdminEvent[]> {
   if (!isOneCompany) return [];
-  const { rows } = await sql<{ action: AdminEventAction; user_email: string; by_email: string | null; by_user_id: string | null; at: string }>`
-    select action, user_email, by_email, by_user_id, at from server_admin_events order by at desc, id desc limit ${limit}
+  const { rows } = await sql<{ action: AdminEventAction; user_email: string; by_email: string | null; by_user_id: string | null; at: string; detail: string | null }>`
+    select action, user_email, by_email, by_user_id, at, detail from server_admin_events order by at desc, id desc limit ${limit}
   `.execute(getDb());
-  return rows.map((r) => ({ action: r.action, userEmail: r.user_email, byEmail: r.by_email, at: Number(r.at) }));
+  return rows.map((r) => ({ action: r.action, userEmail: r.user_email, byEmail: r.by_email, at: Number(r.at), detail: r.detail }));
 }

@@ -213,6 +213,11 @@ esac
 
 choose EMAIL_TRANSPORT "Email" "none/smtp" "$(envget EMAIL_TRANSPORT)" none
 [ -n "$EMAIL_TRANSPORT" ] || EMAIL_TRANSPORT=none
+if [ "$EMAIL_TRANSPORT" = none ]; then
+  say "NOTE: without email the server cannot send anyone a link or a code. An administrator gives people their codes in person:"
+  say "      to sign in, and whenever someone uses their master code (a lost computer, a new master code). See the README:"
+  say "      'A server without email'."
+fi
 SMTP_URL=${SMTP_URL:-$(envget SMTP_URL)}   # an older .env may still hold it: it moves to secrets/smtp_url
 EMAIL_FROM=${EMAIL_FROM:-$(envget EMAIL_FROM)}
 if [ "$EMAIL_TRANSPORT" = smtp ]; then
@@ -533,6 +538,12 @@ say " Signing public key     : $PUBHEX"
 say " Key fingerprint (SHA-256): $FPR"
 say " Write the fingerprint down. A gateway shows the same text as \"Key fingerprint\" when it pairs with this"
 say " server; compare the two over a second channel (a call, not the same email)."
+if [ "$EMAIL_TRANSPORT" = none ]; then
+  say ""
+  say " This server sends NO EMAIL. Whoever uses their master code needs a one-time code from an administrator"
+  say " within 10 minutes (Users page, or on this server: docker compose exec as suveren-as recovery-code --email <address>)."
+  say " Without an administrator nobody gets back in after losing their devices. README: 'A server without email'."
+fi
 say ""
 say " DO NOW:"
 say "  1. Copy ./secrets/signing_key to a safe place that is NOT the database backup."

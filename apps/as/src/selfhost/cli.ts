@@ -5,7 +5,7 @@
  * The container's own environment applies (SUVEREN_DB_URL, SUVEREN_SIGNING_KEY_FILE, ...), so a command sees
  * exactly what the running server sees. Secret key material is never printed: key commands print the public key
  * and its fingerprint only. The secrets shown, once each: a new admin's API key (as scripts/create-admin.ts does) and a new
- * member's one-time sign-in code (create-user), and an administrator's new API key (rotate-admin-key).
+ * member's one-time sign-in code (create-user), an administrator's new API key (rotate-admin-key), and a one-time recovery code (recovery-code).
  *
  * `runCli` returns the exit code and writes through `io`, so tests run it without a child process.
  */
@@ -20,6 +20,7 @@ import { getPublicKeyHex } from '../lib/keys';
 import { vapidKeys } from '../lib/device-keys/web-push';
 import { pushFetch, selectProxyUrl } from '../lib/device-keys/push-dispatch';
 import { createAdmin, teamLine } from '../../scripts/create-admin';
+import { changeText, RECOVERY_CODE_CLI, spacedCode } from '../lib/device-keys/recovery-code-texts';
 import { ADMIN_CLI, ADMIN_KEY_CLI, ADMIN_PASSKEY_CLI, MEMBER_CLI } from '../lib/member-texts';
 
 export interface CliIo {
@@ -49,6 +50,9 @@ const USAGE = `Usage: suveren-as <command>
                                 their API key and register a new passkey
   rotate-admin-key --email <email>
                                 a new API key for an administrator, printed once; the old key stops working at once
+  recovery-code --email <email>
+                                only on a server without email: a one-time code for the change that person just started
+                                with their master code (recovery, new master code, letting a computer give mandates)
   admin-key-status              read an API key on stdin; print 'passkey: yes', 'passkey: no' or 'key: unknown'
                                 (install.sh removes the key file once its administrator has a passkey)
   key-fingerprint               fingerprint of the signing public key (what a gateway shows when it pairs)
@@ -253,6 +257,45 @@ async function cmdRotateAdminKey(args: string[], io: CliIo): Promise<number> {
   return 0;
 }
 
+/**
+ * A server without email: the one-time code for the change `--email` just started with the master code, for an administrator who
+ * lost their devices and cannot open the dashboard (lib/device-keys/recovery-admin-code.ts). It trusts whoever can run a command
+ * in this container, as create-admin does: they can read the signing key and the database anyway. The code alone does nothing:
+ * the entry was signed with the master code, and only the page the person's own gateway opened takes it. Logged as the command.
+ */
+async function cmdRecoveryCode(args: string[], io: CliIo): Promise<number> {
+  const email = flag(args, '--email')?.trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    io.err(RECOVERY_CODE_CLI.usage);
+    return 2;
+  }
+  const state = await assertNoUnknownMigrations(getDb());
+  if (state.pending.length > 0) {
+    io.err(`The database is not migrated (${state.pending.length} pending). Run: suveren-as migrate`);
+    return 1;
+  }
+  const { deviceKeysEnabled } = await import('../lib/device-keys/flag');
+  const { recoveryByAdminCode, waitingRecoveries, issueRecoveryCode } = await import('../lib/device-keys/recovery-admin-code');
+  const { confirmCodeOf } = await import('../lib/device-keys/recovery');
+  if (!deviceKeysEnabled()) { io.err(RECOVERY_CODE_CLI.deviceKeysOff); return 1; }
+  if (!recoveryByAdminCode()) { io.err(RECOVERY_CODE_CLI.hasEmail); return 1; }
+  const { getUserByEmailCaseInsensitive } = await import('../lib/users');
+  const user = await getUserByEmailCaseInsensitive(email);
+  if (!user) { io.err(ADMIN_PASSKEY_CLI.notFound(email)); return 1; }
+  const [waiting] = await waitingRecoveries(user.id); // at most one open hand-off per account
+  const made = waiting ? await issueRecoveryCode(user.id, waiting.entryHash, null) : null;
+  if (!waiting || !made) { io.err(RECOVERY_CODE_CLI.none(email)); return 1; }
+  io.out(RECOVERY_CODE_CLI.request(user.email));
+  io.out(RECOVERY_CODE_CLI.asked(utcMinute(waiting.startedAt)));
+  io.out(RECOVERY_CODE_CLI.number(confirmCodeOf(waiting.entryHash)));
+  io.out(RECOVERY_CODE_CLI.change(changeText(waiting.kind, waiting.givesMandates)));
+  if (waiting.replacedAnother) io.out(RECOVERY_CODE_CLI.again);
+  io.out(RECOVERY_CODE_CLI.code(spacedCode(made.code)));
+  io.out(RECOVERY_CODE_CLI.rules(utcMinute(made.expiresAt)));
+  io.out(RECOVERY_CODE_CLI.care);
+  return 0;
+}
+
 /** For install.sh: an API key on stdin; one line, never the key: 'passkey: yes', 'passkey: no' or 'key: unknown'. */
 async function cmdAdminKeyStatus(io: CliIo): Promise<number> {
   const key = (await (io.stdin ?? readProcessStdin)()).trim();
@@ -357,6 +400,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       case 'create-admin': return await cmdCreateUser(args, io, true);
       case 'reset-admin-passkey': return await cmdResetAdminPasskey(args, io);
       case 'rotate-admin-key': return await cmdRotateAdminKey(args, io);
+      case 'recovery-code': return await cmdRecoveryCode(args, io);
       case 'admin-key-status': return await cmdAdminKeyStatus(io);
       case 'key-fingerprint': return await cmdKeyFingerprint(io);
       case 'generate-signing-key': return cmdGenerateSigningKey(args, io);

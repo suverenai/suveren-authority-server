@@ -540,6 +540,21 @@ MOVES it.
   `src/lib/device-keys/connect-page.ts` (suveren.ai gets `CONNECT_SCRIPT`
   unchanged). Texts: `src/lib/member-texts.ts`. Table `member_signin_codes`
   (migration `043_member_signin_codes.sql`).
+- **Self-hosted without email: the administrator's code for a change made with
+  the master code.** `src/lib/device-keys/recovery-admin-code.ts`:
+  `recoveryByAdminCode` (one company AND a transport that reaches nobody, from
+  the server's settings only) replaces the mailed link, nothing else. The stage
+  makes no link; `waitingRecoveries` shows the administrator account, kind and
+  time; `issueRecoveryCode` (8 digits, stored as an HMAC over the hand-off
+  under a key derived from the signing key, ends with it, for the `entry_hash` the administrator saw); `redeemRecoveryCode` (five
+  tries per hand-off, counted under the row lock) mints the same
+  `hap-recovery` session as `consumeLink`. The root signature is checked as
+  before. Routes `api/devices/recovery/code` and
+  `api/admin/users/[userId]/recovery-code` (administrator in person), page
+  `app/admin/users/WaitingRecoveries.tsx`, command `suveren-as recovery-code`
+  (trusts whoever can run a command in the container). Made and used codes are
+  in `server_admin_events`. Texts: `src/lib/device-keys/recovery-code-texts.ts`.
+  Table `recovery_admin_codes` (migration `049_recovery_admin_codes.sql`).
 - **Administrators** (owner decision 2026-12-11). `src/lib/server-admins.ts`:
   `isServerAdmin` is what every admin check calls (`requireAdmin` in
   `src/lib/auth.ts`, `requireBrowserAdmin` in
