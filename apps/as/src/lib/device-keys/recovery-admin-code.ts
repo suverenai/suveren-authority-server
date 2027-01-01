@@ -65,7 +65,7 @@ export interface WaitingRecovery {
   /** Names the staged entry for the "make a code" request: the code is for what the administrator saw, or refused. */
   entryHash: string;
   codeMade: boolean;
-  /** Another entry of this account was replaced by this one in the last HANDOFF time: the person started twice, or somebody else did. */
+  /** Another entry of this account was still waiting when this one came: the person started twice, or somebody else did. Stays as long as this one waits. */
   replacedAnother: boolean;
 }
 
@@ -74,7 +74,7 @@ export async function waitingRecoveries(userId?: string): Promise<WaitingRecover
   if (!recoveryByAdminCode()) return [];
   const { rows } = await sql<{ user_id: string; name: string; email: string; op: RecoveryKind; gives: boolean; created_at: string; expires_at: string; entry_hash: string; made: boolean; again: boolean }>`
     select h.user_id, u.name, u.email, h.entry->>'op' as op, coalesce(jsonb_typeof(h.entry->'device'->'check'), 'null') <> 'null' as gives, h.created_at, h.expires_at, h.entry_hash, (c.handoff_id_hash is not null) as made,
-           exists (select 1 from recovery_handoffs o where o.user_id = h.user_id and o.status = 'replaced' and o.id_hash <> h.id_hash and o.expires_at > ${nowSec()}) as again
+           exists (select 1 from recovery_handoffs o where o.user_id = h.user_id and o.status = 'replaced' and o.id_hash <> h.id_hash and o.expires_at > h.created_at) as again
       from recovery_handoffs h join users u on u.id = h.user_id
       left join recovery_admin_codes c on c.handoff_id_hash = h.id_hash
      where h.status = 'staged' and h.link_used_at is null and h.expires_at > ${nowSec()} and h.code_tries < ${MAX_TRIES}

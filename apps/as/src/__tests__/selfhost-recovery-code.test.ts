@@ -284,6 +284,10 @@ describe.each(['none', 'console'] as const)('self-hosted, EMAIL_TRANSPORT %s: th
     const code = await codeFor(p, honest.hash);
     const thief = await stage(m, await entry(p.root, p.genesis, 'reset', { joiner: await device({ label: 'Thief' }) }));
     expect((await m.codes.waitingRecoveries(p.user.id)).map((w) => [w.entryHash, w.replacedAnother]), 'the administrator sees that it took another\'s place').toEqual([[thief.hash, true]]);
+    // The warning stays as long as the request waits, also when the replaced one has run out meanwhile (staged 8 minutes earlier).
+    await queryDb(url, 'update recovery_handoffs set created_at = created_at - 480 where user_id = $1', [p.user.id]);
+    await queryDb(url, 'update recovery_handoffs set expires_at = extract(epoch from now())::bigint - 1 where entry_hash = $1', [honest.hash]);
+    expect((await m.codes.waitingRecoveries(p.user.id))[0].replacedAnother).toBe(true);
     const late = await type(m, honest.handoff_id, code);
     expect(late.status).toBe(410);
     expect(words(await late.text())).toContain('A newer recovery was started for your account. If you did not start it');
