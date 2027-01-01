@@ -299,8 +299,9 @@ describe.each(['none', 'console'] as const)('self-hosted, EMAIL_TRANSPORT %s: th
     const code = await codeFor(p, h.hash);
     for (const junk of ['', 'abc', '1234567', '123456789']) expect((await type(m, h.handoff_id, junk)).status).toBe(403); // no guess, no try
     const rs = await Promise.all(Array.from({ length: 12 }, () => type(m, h.handoff_id, wrongOf(code))));
-    expect(rs.filter((r) => r.status === 403)).toHaveLength(4);
-    expect(rs.filter((r) => r.status === 410)).toHaveLength(8);
+    // Four may still say "wrong"; the rest say that nothing helps any more (a wrong one that answers after the fifth says so too).
+    expect(rs.every((r) => r.status === 403 || r.status === 410)).toBe(true);
+    expect(rs.filter((r) => r.status === 403).length).toBeLessThanOrEqual(4);
     expect((await queryDb<{ code_tries: number }>(url, 'select code_tries from recovery_handoffs where entry_hash = $1', [h.hash]))[0].code_tries).toBe(5);
     expect((await type(m, h.handoff_id, code)).status).toBe(410);
     expect((await make(p, h.hash)).status).toBe(409);
