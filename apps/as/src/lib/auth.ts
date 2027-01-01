@@ -81,7 +81,7 @@ export async function resolveAuth(request: NextRequest): Promise<AuthResult | nu
     try {
       device = await resolveDeviceAuth(request);
     } catch (e) {
-      // A phone session past its limit, on a write: the same answer the device routes give (401 SESSION_EXPIRED).
+      // A phone session past its limit (a write, or any call after the idle hour): the same answer the device routes give (401 SESSION_EXPIRED).
       if (e instanceof DeviceRouteError && e.code === 'SESSION_EXPIRED') throw new AuthError(e.message, 'SESSION_EXPIRED');
       throw e;
     }
@@ -220,10 +220,11 @@ export function authErrorResponse(error: AuthError): NextResponse {
 
 /**
  * The answer of the routes that turn every AuthError into a 401: still 401, with the same body, except the
- * email-link refusal (`403 EMAIL_LINK_READ_ONLY`, switch on only), so no other caller's status changes.
+ * email-link refusal (`403 EMAIL_LINK_READ_ONLY`, switch on only), so no other caller's status changes. A phone session past
+ * its idle hour keeps its 401 and carries its code (`SESSION_EXPIRED`), as on every other route; only a phone ever gets it.
  */
 export function authErrorOr401(error: AuthError, message?: string): NextResponse {
-  return error.code === 'EMAIL_LINK_READ_ONLY' || error.code === 'CROSS_SITE' ? authErrorResponse(error) : unauthorizedResponse(message);
+  return error.code === 'EMAIL_LINK_READ_ONLY' || error.code === 'CROSS_SITE' || error.code === 'SESSION_EXPIRED' ? authErrorResponse(error) : unauthorizedResponse(message);
 }
 
 export function unauthorizedResponse(message = 'Authentication required'): NextResponse {
