@@ -28,6 +28,10 @@
  * What the Authority Server does NOT do here: tell the person anything the staged entry did not
  * say. The effect text on the page is made from the stored entry, never from the URL.
  *
+ * WITHOUT EMAIL (self-hosted, a transport that reaches nobody): no link is made or sent. The administrator's one-time code for
+ * this one entry, typed on /recover, mints the same session (recovery-admin-code.ts). The stage answers `confirm: "admin_code"`
+ * so the gateway and the phone can say so; an older gateway ignores it, and the page it opens says what to do.
+ *
  * THE PHONE (`return: "app"`): a phone replaces the recovery code after it joined. It has no loopback
  * address and needs no redeem: it holds a device session and reads the chain itself. So a phone stages with
  * `{ entry, return: "app" }` (no port, no state, no PKCE), only a `rotate-root` co-signed by a device of kind
@@ -63,6 +67,7 @@ import { appendEntry, refuseRootSetUnlessAdd, refusePasskeyOnComputer, refuseTak
 import { applyDueResets, openResetOf } from './identity-reset';
 import { notifyDevicesOfStagedRecovery } from './device-notices';
 import { DeviceRouteError, refuse } from './errors';
+import { recoveryByAdminCode } from './recovery-admin-code';
 import { installDeviceNoticeChannel } from './device-notice-channel';
 
 // The notice seams go to the real channel in production (a test that sets its own sink replaces it).
@@ -342,7 +347,7 @@ function rootKeyInForce(rootDid: string, entries: ChainEntry[]): Uint8Array {
 /** The `port` of a handoff staged by a phone (`return: "app"`): no loopback. */
 export const APP_RETURN_PORT = 0;
 
-export async function stageHandoff(body: Record<string, unknown>, ctx: { ip: string }): Promise<{ handoff_id: string; expires_at: number }> {
+export async function stageHandoff(body: Record<string, unknown>, ctx: { ip: string }): Promise<{ handoff_id: string; expires_at: number; confirm?: 'admin_code' }> {
   const appMode = body.return === 'app';
   if (body.return !== undefined && !appMode) refuse(400, 'MALFORMED', 'return must be "app" or absent');
   // A phone needs neither a loopback port and state nor a code to redeem (see the top of this file).
@@ -425,7 +430,9 @@ export async function stageHandoff(body: Record<string, unknown>, ctx: { ip: str
 
   const now = nowSec();
   const id = b64uEncode(new Uint8Array(randomBytes(32)));
-  const linkToken = b64uEncode(new Uint8Array(randomBytes(32)));
+  // Without email there is no link at all: the administrator's code confirms (recovery-admin-code.ts).
+  const byAdminCode = recoveryByAdminCode();
+  const linkToken = byAdminCode ? null : b64uEncode(new Uint8Array(randomBytes(32)));
   const expiresAt = now + HANDOFF_TTL;
   const network = coarseNetwork(ctx.ip);
   await getDb().transaction().execute(async (trx) => {
@@ -436,12 +443,12 @@ export async function stageHandoff(body: Record<string, unknown>, ctx: { ip: str
     await sql`update recovery_handoffs set status = 'replaced' where user_id = ${user.id} and status = 'staged'`.execute(trx);
     await sql`
       insert into recovery_handoffs (id_hash, user_id, entry, entry_hash, code_challenge, port, state_hash, created_at, expires_at, link_hash, requested_from)
-      values (${sha256Hex(id)}, ${user.id}, ${JSON.stringify(entry)}::jsonb, ${entryHash}, ${challenge}, ${port}, ${stateHash}, ${now}, ${expiresAt}, ${sha256Hex(linkToken)}, ${network})
+      values (${sha256Hex(id)}, ${user.id}, ${JSON.stringify(entry)}::jsonb, ${entryHash}, ${challenge}, ${port}, ${stateHash}, ${now}, ${expiresAt}, ${linkToken === null ? null : sha256Hex(linkToken)}, ${network})
     `.execute(trx);
   });
 
   // The account is told by mail (the link IS the way to continue). No device label in it.
-  try {
+  if (linkToken !== null) try {
     await sendRecoveryMail({
       kind: 'link',
       to: { email: account.email, name: account.name },
@@ -461,7 +468,7 @@ export async function stageHandoff(body: Record<string, unknown>, ctx: { ip: str
     select key_id from devices where user_id = ${user.id} and removed_seq is null
   `.execute(getDb());
   await notifyDevicesOfStagedRecovery({ userId: user.id, op: entry.op, entryHash, recipientKeyIds: active.map((r) => r.key_id) });
-  return { handoff_id: id, expires_at: expiresAt };
+  return { handoff_id: id, expires_at: expiresAt, ...(byAdminCode ? { confirm: 'admin_code' as const } : {}) };
 }
 
 // ─── the mailed link (3a) ────────────────────────────────────────────────────

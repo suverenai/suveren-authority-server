@@ -4,7 +4,8 @@ import { rateLimit } from '@/lib/rate-limit';
 import { deviceKeysEnabled, deviceKeysOff } from '@/lib/device-keys/flag';
 import { DeviceRouteError, deviceErrorResponse, refuse } from '@/lib/device-keys/errors';
 import { refuseCrossSite } from '@/lib/device-keys/enrolment';
-import { appDonePage, recoveryPage } from '@/lib/device-keys/recovery-page';
+import { appDonePage, codeFirstPage, recoveryPage } from '@/lib/device-keys/recovery-page';
+import { recoveryByAdminCode } from '@/lib/device-keys/recovery-admin-code';
 import {
   appRefusalStatus,
   authorizeAppHandoff,
@@ -54,6 +55,7 @@ export async function POST(request: NextRequest) {
       session = await requireRecoverySession(sessionValue, handoff);
     } catch (e) {
       if (e instanceof DeviceRouteError && (e.code === 'EMAIL_LINK_SESSION_REQUIRED' || e.code === 'HANDOFF_OTHER')) {
+        if (recoveryByAdminCode()) return codeFirstPage(e.status, e.code);
         return recoveryPage(
           e.code === 'HANDOFF_OTHER' ? 'This link is outdated' : 'Check your email', // HANDOFF_OTHER: approved 2026-11-30
           e.code === 'HANDOFF_OTHER'
@@ -91,6 +93,7 @@ async function authorizeApp(request: NextRequest, form: FormData, sessionValue: 
     session = await requireAppRecoverySession(sessionValue);
   } catch (e) {
     if (e instanceof DeviceRouteError && (e.code === 'EMAIL_LINK_SESSION_REQUIRED' || e.code === 'HANDOFF_OTHER')) {
+      if (recoveryByAdminCode()) return codeFirstPage(e.status, e.code);
       return recoveryPage('Check your email', '<p>Nothing changed. Open the link from your newest email on your phone, then confirm again.</p>', e.status, { code: e.code });
     }
     throw e;

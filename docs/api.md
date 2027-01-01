@@ -592,8 +592,9 @@ For a person who lost their devices but holds the recovery code. Every step is r
 | Route | Body → answer |
 |---|---|
 | `POST /api/devices/recovery/chain` | no session: `{ lookup, sig }` signed by the root key → `{ root_did, entries, head, pending_identity_reset? }`. Every failure is the same `404 NO_CHAIN`. |
-| `POST /api/devices/recovery/handoffs` | no session: `{ entry, code_challenge, port, state_hash }` — stages a root-signed entry; the account gets a single-use 10-minute email link → `201 { handoff_id, expires_at }` |
+| `POST /api/devices/recovery/handoffs` | no session: `{ entry, code_challenge, port, state_hash }` — stages a root-signed entry; the account gets a single-use 10-minute email link → `201 { handoff_id, expires_at }`. On a self-hosted server without email no link is made; the answer also holds `confirm: "admin_code"` |
 | `POST /api/devices/recovery/link` | form post from the emailed page: `token` → sets the `hap-recovery` cookie for this recovery only |
+| `POST /api/devices/recovery/code` | self-hosted without email only (`404` elsewhere): form post `handoff, port, state, code` (phone: `mode=app, handoff, code`) with the administrator's one-time code → the same cookie, `303` back to the confirm page; `403` wrong code, `410` used, replaced, run out or five codes typed |
 | `POST /api/devices/recovery/authorize` | form post `handoff, port, state, csrf` with that cookie → `302` to the gateway's loopback `/recover/callback?code&state` (or `?error=`) |
 | `POST /api/devices/recovery/redeem` | no session: `{ code, code_verifier }` → `{ head, entry_hash }`; single use |
 | `POST /api/identity/reset` | email-link session alone: asks for a new root DID without the recovery code; takes effect after 72 hours → `201 { request }` |
@@ -710,7 +711,10 @@ administrator); `POST`/`DELETE /api/admin/users/:userId/admin` grants or removes
 when no other active administrator would remain, `409 SET_ON_SERVER` for an id in `ADMIN_USER_IDS`; logged); `POST`/`DELETE
 /api/admin/users/:userId/signin-code` makes (`201 { code, expires_at }`, shown once) or cancels the one-time sign-in
 code a member types on the Connect page instead of the emailed code (device keys on only). See
-`apps/as/src/lib/member-signin-code.ts`.
+`apps/as/src/lib/member-signin-code.ts`. Without email only (`404` on every server that sends email): `POST
+/api/admin/users/:userId/recovery-code` with `{ entry_hash }` makes the one-time code for that waiting change made with a
+master code (`201 { code, expires_at }`, shown once; `409` when that entry does not wait any more; logged). See
+`apps/as/src/lib/device-keys/recovery-admin-code.ts`.
 
 **Administrator passkey** (both editions; device keys on and `SUVEREN_DASHBOARD_ORIGIN` set, else `404` / `503
 DASHBOARD_ORIGIN_NOT_CONFIGURED`): an administrator's `browser` dashboard session from this site, opened with the API key

@@ -177,6 +177,53 @@ from what Caddy adds, to count login and approval attempts per caller.
   with one in front of Caddy the kit needs `SUVEREN_TRUSTED_PROXY=2` and `trusted_proxies` in
   the Caddyfile. This is not tested; you do it on your own.
 
+## A server without email
+
+`EMAIL_TRANSPORT=none` is the default. The server then sends nobody a link, a code or a warning. An
+administrator does it in person:
+
+- **Signing in:** "Sign-in code" on the Users page.
+- **Using the master code:** a person uses it to recover after losing their devices, to replace the
+  master code, or to let a computer give mandates. Each time they also need a one-time code from an
+  administrator. On a server with email, a link in an email does that job.
+
+**How a recovery goes:**
+
+1. The person talks to an administrator first. From the start they have 10 minutes.
+2. The person opens their gateway, chooses "Use your master code" and types it. Their browser opens a
+   page of this server that asks for an 8-digit code.
+3. The administrator opens the Users page. "Waiting for a code" shows who asked, for which change, and
+   when. The administrator makes sure that this person asked, and presses "Make a code".
+4. The administrator gives the code to the person, in person or by calling them. The person types it
+   and confirms on the next page.
+
+If nobody asked, someone else has that person's master code. Make no code, and tell the person to
+replace their master code. Without your code nothing changes.
+
+**An administrator who lost their own devices** may not be able to open the Users page. They start on
+their new gateway in the same way, then run this on the server:
+
+```sh
+docker compose exec as suveren-as recovery-code --email <their address>
+```
+
+It shows what is waiting and prints the code. The command trusts whoever can run Docker on this server,
+as `create-admin` does. The code is no use without the master code.
+
+Good to know:
+
+- The code works once, for that one request, and only on the page that asked. After five wrong codes the
+  person starts again.
+- An administrator cannot start a recovery or change what it does: that takes the master code. Whoever
+  has both a person's master code and administrator rights can take over that person's account.
+- Every code made and used is in the log on the Users page ("Administrator changes").
+- The code does not replace the master code. Everyone keeps their master code on paper.
+- Keep a second administrator, and make sure someone can reach this server's command line.
+- A gateway of version 0.58.0 or older says "Open the link we send you" at this point. No link comes. The
+  page that opens in the browser says what to do.
+- On a phone, an app that is not updated yet says that an email was sent. Replace the master code on a
+  computer then.
+
 ## Everyday work
 
 - **State:** `docker compose ps`. **Logs:** `docker compose logs -f as`.

@@ -12,7 +12,9 @@
  */
 import type { NextResponse } from 'next/server';
 import { escapeHtml, shell } from './page-shell';
-import { RECOVERY_WARNING, RECOVERY_WARNING_APP, appHandoffAppended, recoveryCsrfToken, stagedViewByHash, startedOnLine, type StagedView } from './recovery';
+import { APP_RETURN_PORT, RECOVERY_WARNING, RECOVERY_WARNING_APP, appHandoffAppended, recoveryCsrfToken, stagedViewByHash, startedOnLine, startedText, HANDOFF_TTL, type StagedView } from './recovery';
+import { recoveryByAdminCode } from './recovery-admin-code';
+import { CODE_PAGE } from './recovery-code-texts';
 
 export { escapeHtml };
 
@@ -23,6 +25,38 @@ export function recoveryPage(title: string, bodyHtml: string, status = 200, extr
     refreshSeconds: extra.refreshSeconds,
     headers: { ...(extra.code ? { 'X-Recovery-Error': extra.code } : {}), ...(extra.headers ?? {}) },
   });
+}
+
+/**
+ * A server without email: the page that takes the administrator's one-time code (recovery-admin-code.ts). Like "Check your
+ * email" it shows nothing of the entry. No automatic reload: it would clear what the person is typing.
+ */
+export function adminCodePage(view: StagedView, fields: Record<string, string>, opts: { wrong?: boolean } = {}): NextResponse {
+  const app = view.port === APP_RETURN_PORT;
+  const hidden = Object.entries({ ...fields, ...(app ? { mode: 'app' } : {}) })
+    .map(([k, v]) => `<input type="hidden" name="${escapeHtml(k)}" value="${escapeHtml(v)}">`).join('');
+  const until = startedText(view.startedAt + HANDOFF_TTL).split(' ')[1];
+  return recoveryPage(
+    CODE_PAGE.title,
+    `${opts.wrong ? `<p class="err" role="alert">${CODE_PAGE.wrong}</p>` : ''}<p>${CODE_PAGE.lead}</p>
+<form method="post" action="/api/devices/recovery/code">${hidden}
+<div class="field"><label for="code">${CODE_PAGE.label}</label><input type="text" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" required autofocus></div>
+<button type="submit">${CODE_PAGE.button}</button></form>
+<p>${CODE_PAGE.until(until)} ${CODE_PAGE.nothingYet}</p><p class="warn">${escapeHtml(app ? RECOVERY_WARNING_APP : RECOVERY_WARNING)}</p>
+<p class="hint">${CODE_PAGE.ownServer}<br><code>${escapeHtml(CODE_PAGE.command)}</code></p>`,
+    opts.wrong ? 403 : 401,
+    { code: opts.wrong ? 'ADMIN_CODE_WRONG' : 'ADMIN_CODE_REQUIRED' },
+  );
+}
+
+/** The hand-off takes no code any more (too many tries, or it ran out or was used meanwhile). */
+export function codeGonePage(): NextResponse {
+  return recoveryPage(CODE_PAGE.goneTitle, `<p>${CODE_PAGE.gone}</p>`, 410, { code: 'ADMIN_CODE_GONE' });
+}
+
+/** The confirm button was pressed without this hand-off's session: what the person does first. */
+export function codeFirstPage(status: number, code: string): NextResponse {
+  return recoveryPage(CODE_PAGE.sessionTitle, `<p>${CODE_PAGE.session}</p>`, status, { code });
 }
 
 /**
@@ -55,7 +89,9 @@ export function confirmBodyHtml(view: StagedView, formHtml: string, app = false)
   const codeLine = app
     ? '<p>Your phone shows a 6-digit code. It must be this one. If it is a different one, do not confirm.</p>'
     : '<p>Your Suveren Gateway page shows a 6-digit code. It must be this one. If it is a different one, do not confirm.</p>';
-  const hint = app ? '<p class="hint">The code only checks that this page and your phone show the same recovery. The email link is what protects your account.</p>' : '';
+  const hint = !app ? '' : recoveryByAdminCode()
+    ? `<p class="hint">${CODE_PAGE.appHint}</p>`
+    : '<p class="hint">The code only checks that this page and your phone show the same recovery. The email link is what protects your account.</p>';
   return `<p class="warn">${escapeHtml(app ? RECOVERY_WARNING_APP : RECOVERY_WARNING)}</p><p>${escapeHtml(startedOnLine(view.startedAt))}</p>${effect}${codeLine}<p class="code">${escapeHtml(view.confirmCode)}</p>${hint}${formHtml}`;
 }
 
@@ -73,7 +109,7 @@ export async function appConfirmPage(sessionValue: string, idHash: string): Prom
   const view = await stagedViewByHash(idHash);
   if (!view) return recoveryPage('This link does not work', '<p>Nothing changed. Start again in the Suveren app on your phone.</p>', 404, { code: 'HANDOFF_UNKNOWN' });
   if (await appHandoffAppended(idHash)) return appDonePage();
-  if (view.status === 'replaced') return recoveryPage('A newer recovery replaced this one', '<p>Nothing changed. Open the link from your newest email.</p>', 410, { code: 'HANDOFF_EXPIRED' });
+  if (view.status === 'replaced') return recoveryPage('A newer recovery replaced this one', recoveryByAdminCode() ? `<p>${CODE_PAGE.appReplaced}</p>` : '<p>Nothing changed. Open the link from your newest email.</p>', 410, { code: 'HANDOFF_EXPIRED' });
   if (view.status !== 'staged') return recoveryPage('This recovery did not go through', '<p>Nothing changed. Start again in the Suveren app on your phone.</p>', 409, { code: 'HANDOFF_USED' });
   if (view.expired) return recoveryPage('This recovery has run out', '<p>A recovery lasts 10 minutes. Nothing changed. Start again in the Suveren app on your phone.</p>', 410, { code: 'HANDOFF_EXPIRED' });
   const form = `<form method="post" action="/api/devices/recovery/authorize">

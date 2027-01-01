@@ -1,8 +1,9 @@
 import { NextRequest } from 'next/server';
 import { ensureInit } from '@/lib/init';
 import { deviceKeysEnabled, deviceKeysOff } from '@/lib/device-keys/flag';
-import { confirmActionText, confirmBodyHtml, escapeHtml, recoveryPage } from '@/lib/device-keys/recovery-page';
+import { adminCodePage, codeGonePage, confirmActionText, confirmBodyHtml, escapeHtml, recoveryPage } from '@/lib/device-keys/recovery-page';
 import { matchesStaged, recoveryCsrfToken, stagedView, recoveryCookieName, RECOVERY_WARNING } from '@/lib/device-keys/recovery';
+import { recoveryByAdminCode, takesRecoveryCode } from '@/lib/device-keys/recovery-admin-code';
 import { sql } from 'kysely';
 import { createHash } from 'crypto';
 import { getDb } from '@/lib/db';
@@ -17,6 +18,8 @@ import { getDb } from '@/lib/db';
  * It shows the form ONLY in the browser session that the single-use link mailed to the account
  * minted for THIS handoff. Without it the page says to open the mailed link, and shows nothing of
  * the entry. `port` and `state` must be the ones the gateway fixed when it staged the entry.
+ *
+ * A server without email (recovery-admin-code.ts) asks for the administrator's one-time code here instead of the link.
  *
  * A route handler rather than a React page: a few lines of static HTML, no script, nothing to
  * hydrate. Wording: RECOVERY_WARNING is reviewed; the other texts are drafts (listed in the work report).
@@ -58,6 +61,10 @@ export async function GET(request: NextRequest) {
   if (view.status === 'failed') return recoveryPage('This recovery did not go through', '<p>Nothing changed. Start again on your computer if you still need it.</p>', 409);
   if (view.status !== 'staged') return recoveryPage('This recovery was already used', '<p>Nothing changes now. Start again on your computer if you need to.</p>', 409);
   if (view.expired) return recoveryPage('This recovery has run out', '<p>A recovery lasts 10 minutes. Nothing changed. Start again on your computer.</p>', 410);
+  if (!mine && recoveryByAdminCode()) {
+    // Also with a cookie of an earlier change (a recovery, then the next step within its 10 minutes): this one needs its own code.
+    return (await takesRecoveryCode(handoff)) ? adminCodePage(view, { handoff, port: port!, state: state! }) : codeGonePage();
+  }
   if (bound !== null && !mine) {
     // approved 2026-11-30
     return recoveryPage('This link is outdated', '<p>Nothing changed. Open the link from your newest email.</p>', 403, { code: 'HANDOFF_OTHER' });

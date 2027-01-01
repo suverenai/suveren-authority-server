@@ -10,6 +10,9 @@ import { validateSession } from '@/lib/session';
 import { isOneCompany } from '@/lib/config';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
 import { openMemberSigninCodes } from '@/lib/member-signin-code';
+import { recoveryByAdminCode, waitingRecoveries } from '@/lib/device-keys/recovery-admin-code';
+import { changeShort, changeText, RECOVERY_CODE_UI } from '@/lib/device-keys/recovery-code-texts';
+import { WaitingRecoveries } from './WaitingRecoveries';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +26,8 @@ export default async function AdminUsersPage() {
   const sorted = users.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
   // Self-hosted: add a person; with Connect on, the one-time sign-in code. suveren.ai renders neither.
   const codes = isOneCompany && deviceKeysEnabled() ? await openMemberSigninCodes() : null;
+  // Self-hosted without email: the changes made with a master code that wait for the administrator's code.
+  const waiting = deviceKeysEnabled() && recoveryByAdminCode() ? await waitingRecoveries() : null;
   // Break-glass: "Remove passkeys" on another administrator who has one (the admin layout already let only a passkey
   // session of an administrator in).
   const withPasskey = await usersWithSignInPasskey();
@@ -35,6 +40,15 @@ export default async function AdminUsersPage() {
         <h1>Users</h1>
         <p>{users.length} registered</p>
       </div>
+
+      {waiting && (
+        <WaitingRecoveries
+          items={waiting.map((w) => ({
+            userId: w.userId, name: w.name, email: w.email, entryHash: w.entryHash, startedAt: w.startedAt, codeMade: w.codeMade,
+            change: changeText(w.kind, w.givesMandates),
+          }))}
+        />
+      )}
 
       {isOneCompany && <AddMemberForm />}
 
@@ -125,7 +139,11 @@ export default async function AdminUsersPage() {
                     <tr key={i}>
                       <td className="text-sm text-secondary">{new Date(e.at * 1000).toLocaleString()}</td>
                       <td className="text-sm">
-                        {e.action === 'grant'
+                        {e.action === 'recovery-code'
+                          ? RECOVERY_CODE_UI.logMade(e.byEmail ?? ADMIN_UI.byCommand, e.userEmail, changeShort(e.detail))
+                          : e.action === 'recovery-code-used'
+                          ? RECOVERY_CODE_UI.logUsed(e.userEmail, changeShort(e.detail))
+                          : e.action === 'grant'
                           ? ADMIN_UI.logGrant(e.userEmail, e.byEmail ?? ADMIN_UI.byCommand)
                           : e.action === 'remove'
                             ? ADMIN_UI.logRemove(e.userEmail, e.byEmail ?? ADMIN_UI.byCommand)
