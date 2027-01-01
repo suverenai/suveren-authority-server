@@ -20,7 +20,7 @@ Do not test against accounts or data that are not yours.
 
 ## What happens next
 
-We read every report and fix confirmed problems in a new version. We do not promise a time for an answer or a fix.
+Confirmed problems are fixed in a new version. We do not promise a time for an answer or a fix.
 
 We agree the publication date with you. With your consent, we name you in the release notes.
 
