@@ -60,14 +60,13 @@ import { resolveProfile } from '../profiles-store';
 import { computeProfileHash } from '@humanagencyp/hap-core';
 import { verifiedStateOf } from './chain-store';
 import { refuse } from './errors';
-import { deleteBodiesOfMandate, deleteBodiesBelowVersion, setBodyExpiry } from './mandate-bodies';
+import { mandateMembersOf } from './grant-members';
+import { deleteBodiesOfMandate, deleteBodiesBelowVersion, setBodyExpiry, settleBodyForGrant } from './mandate-bodies';
 
 /** Members the projection and the grant both name, or that only an owner signature carries. */
 const NOT_FROM_PROJECTION = new Set(['typ', 'owner_did', 'nonce', 'binding', 'signing_surface']);
 /** Members the AS adds to the projection's (see the header). */
 const EXTRA_MEMBERS = ['authorization_id', 'group_id', 'chain_dids', 'replaces'] as const;
-/** The fixed members of every grant (hap-core `buildGrant`); `sig`, `sigs` and `checks` are never members. */
-const FIXED_MEMBERS = new Set(['typ', 'v', 'op', 'owner_did', 'key_id', 'chain_seq', 'chain_head', 'mandate_id', 'mandate_version', 'granted_at', 'nonce']);
 
 type ProjectionEntry = Parameters<typeof buildMandateProjection>[1];
 function dummyEntry(did = 'did:key:z'): ProjectionEntry {
@@ -163,13 +162,6 @@ export async function grantFieldsOf(
   fields.chain_dids = await chainDidsOf(ownerDid, payload.above_cap_approvers);
   fields.replaces = context.replaces ?? null;
   return fields;
-}
-
-/** The members of a grant that are not fixed ones: what it says about the mandate. */
-export function mandateMembersOf(grant: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(grant)) if (!FIXED_MEMBERS.has(k)) out[k] = v;
-  return out;
 }
 
 /** The grant's own members must be exactly the expected set, the always-present ones not null. */
@@ -410,6 +402,9 @@ export async function storeGrant(userId: string, mandateId: string, env: { grant
           refuse(409, 'CHANGE_NOT_ISSUABLE', 'bounds, scope, the intent gate, the mode and the profile of an authorization never change: name a new authorization_id (and replaces) for a change of any of them');
         }
       }
+      // A waiting body that belongs to another version of this give: see mandate-bodies.ts.
+      const signedOnComputer = chain.devices[verifiedGrant.key_id]?.kind === 'gateway';
+      await settleBodyForGrant(trx, { userId, mandateId, version, members: mandateFields, signedOnComputer });
     }
 
     try {

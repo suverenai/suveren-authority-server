@@ -543,7 +543,7 @@ describe('sealed bodies', () => {
     expect([mine[0].ciphertext, mine[0].device_key]).toEqual([ciphertext, wraps[second.dev.record.key_id]]);
     expect(JSON.stringify(mine)).not.toContain(wraps[w.first.record.key_id].ct);
     const { rows } = await sql<Record<string, unknown>>`select * from mandate_bodies where mandate_id = ${id}`.execute(getDb());
-    expect(Object.keys(rows[0]).sort()).toEqual(['ciphertext', 'device_keys', 'expires_at', 'mandate_id', 'mandate_version', 'stored_at', 'submitted_by_key_id', 'user_id']);
+    expect(Object.keys(rows[0]).sort()).toEqual(['ciphertext', 'device_keys', 'expires_at', 'grant_members_hash', 'mandate_id', 'mandate_version', 'stored_at', 'submitted_by_key_id', 'user_id']);
     // not another account's, not a legacy credential's
     const other = await world('peek');
     expect((await (await prepared(other.token)).json()).prepared).toEqual([]);
