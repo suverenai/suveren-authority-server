@@ -187,8 +187,8 @@ from what Caddy adds, to count login and approval attempts per caller.
   ticket and account in it. Copy dumps to a protected place off this machine.
   A dump cut off in the middle (`.suveren-*.dump.part`) is removed by the next backup after an hour.
 - **Restore** (bundled database). The signing key is not in the dump: `./secrets` must be the one
-  this database was made with. A restore also brings back what was revoked after the dump was
-  made: restore the newest dump, then revoke again what was revoked since.
+  this database was made with. Everything that happened after the dump is gone on the server. A lost phone
+  that was removed since then is let in again. Read *What a restore does to people* below before you start.
   1. Stop the server: `docker compose stop as`.
   2. Recreate the database: `docker compose exec db dropdb -U suveren --if-exists suveren_as`, then
      `docker compose exec db createdb -U suveren suveren_as` (user and name are `POSTGRES_USER`
@@ -204,6 +204,54 @@ from what Caddy adds, to count login and approval attempts per caller.
      with the same number twice; `docker compose ps` must show `as` healthy; sign in.
   A restore into a scratch database (`createdb restore_check`, same `pg_restore` with
   `-d restore_check`, then `dropdb restore_check`) tests a dump without touching the server. Do it once.
+- **What a restore does to people.** The server goes back to the moment of the dump. People's computers and
+  phones don't: they remember what came after.
+
+  | Since the dump, the person ... | After the restore |
+  |---|---|
+  | changed nothing | They go on working. |
+  | added a computer or phone | The new device can't sign in. The computer it was added from locks: "Your list of devices of this account does not match what this computer remembers." |
+  | removed a device | **The removed device is let in again**, also a lost or stolen one. The phone they removed it with is refused: "Your list of devices does not match what this phone remembers." A computer that had read the newer list locks. One that had not goes on working and says nothing. |
+  | gave a mandate | The server doesn't know it. It is on hold and the AI can't use it. They give a new one and press "Remove from this computer" on the old card. |
+  | ended a mandate | The server lists it as active again. The computer it was ended on still refuses it. They press End again. |
+
+  Tickets from after the dump are gone on the server. What was done stays done, but the server no longer counts
+  it: an AI can use up the same daily limit a second time that day.
+
+  *Lose as little as possible:*
+  1. Does the old database still answer? Make a dump now and restore that one.
+  2. Tell everybody before you start. Ask them not to add or remove a device and not to give or end a mandate
+     until you say so.
+  3. Ask who has removed a device, added one or ended a mandate since the dump. Start with lost and stolen
+     devices.
+  4. Restore the newest dump (steps above).
+  5. At once: everybody who had removed a lost or stolen device starts over (below), even if their computer still
+     works. That removes every earlier device of their account. Until then the lost device can use the account.
+  6. Everybody ends again what they ended since the dump.
+
+  *Starting over* is the way back for a person whose computer is locked or whose removed device is back. They need their master code and their email. Without the
+  master code we know of no way back into that account.
+  1. On that computer: `suveren-gateway stop`, then `suveren-gateway reset-data`. This moves the gateway's data
+     folder aside and deletes nothing; the gateway keeps which server it uses. If the command says that the login
+     service runs the gateway, do first what it prints.
+  2. `suveren-gateway start --detach`, then `suveren-gateway open`. On the start page: "Use your master code". The
+     page then asks for a new unlock password, the master code, and the link from the email. (Gateway 0.58.0 and
+     older do not show this button on a new gateway. Update the gateway first.)
+  3. Under Mandates: give the earlier mandates again, or end them.
+  4. Enter the logins of the connected systems again.
+  5. Add the phone again. If it was added after the dump, delete the Suveren app from it first and install it new.
+
+  What they lose: every earlier mandate stops and is given again, the text of each is written again, and the
+  logins are entered again. Data that a connector keeps on that computer (Records, for example) stays in the
+  moved folder; the gateway no longer shows it.
+
+  *Teams.* We found no safe way back in two cases. Both start with a change of devices after the dump, so a
+  newer dump is worth the effort.
+  - **A colleague changed devices since the dump.** Computers in the team that saw the newer list refuse this
+    person as an approver. That does not end when the person starts over.
+  - **The team's administrator starts over.** The team's member list was signed by a device that is gone. On the new
+    computer it can't be checked: nobody can be added or removed, and the administrator can give no mandate that
+    needs an approver. Members' own work goes on.
 - **API_KEY_RETIRE** (in `.env`, default `on`): a person's API key stops working once they approve
   their first dashboard passkey on a device; after that only devices and passkeys sign in. A second
   gateway, a Docker gateway or a script that still signs in with that account's API key stops working
