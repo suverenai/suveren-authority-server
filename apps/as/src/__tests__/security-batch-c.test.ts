@@ -183,9 +183,9 @@ describe('C0b — a capability switch set to its most restrictive value turns th
     mockTeam('bob');
     const id = await seed();
     const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', holdTicket(id)));
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
     // Security review A3-1: a teammate is refused earlier, as not the mandate's owner; still no ticket.
-    expect(await errCode(res)).toBe('NOT_AUTHORIZED_FOR_MANDATE');
+    expect(await errCode(res)).toBe('MANDATE_NOT_FOUND');
   });
 
   it('C0b: a proposal for a switched-off action is refused when it is filed, nothing is stored', async () => {
@@ -390,9 +390,9 @@ describe('C7 — proposals are for the proposer and the people who decide them',
     const draw = await ticketPOST(makeRequest('http://localhost/api/as/ticket', {
       authorizationId: id, profileId: PROFILE_ID, action: 'bk__do', actionType: 'book', executionContext: {}, proposalId: proposal.id, toolArgs: {},
     }));
-    expect(draw.status).toBe(403);
+    expect(draw.status).toBe(404);
     // Security review A3-1: refused already as not the mandate's owner (C7's own check stays behind it).
-    expect(await errCode(draw)).toBe('NOT_AUTHORIZED_FOR_MANDATE');
+    expect(await errCode(draw)).toBe('MANDATE_NOT_FOUND');
   });
 });
 
