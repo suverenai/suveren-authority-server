@@ -66,6 +66,7 @@
     "github.com/humanagencyprotocol/hap-profiles/calendar@0.7": "calendar/0.7.profile.json",
     "github.com/humanagencyprotocol/hap-profiles/publish@0.10": "publish/0.10.profile.json",
     "github.com/humanagencyprotocol/hap-profiles/email@0.12": "email/0.12.profile.json",
-    "github.com/humanagencyprotocol/hap-profiles/deploy@0.13": "deploy/0.13.profile.json"
+    "github.com/humanagencyprotocol/hap-profiles/deploy@0.13": "deploy/0.13.profile.json",
+    "github.com/humanagencyprotocol/hap-profiles/delegation@0.7": "delegation/0.7.profile.json"
   }
 }
