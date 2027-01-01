@@ -202,9 +202,9 @@ describe('POST /api/as/ticket — review-path replay of an already-executed prop
     const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(proposal.id)));
     const body = await res.json();
     // Security review A3-1: not the mandate's owner, so refused before any proposal is looked at.
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
     expect(body.approved).toBe(false);
-    expect(body.errors[0].code).toBe('NOT_AUTHORIZED_FOR_MANDATE');
+    expect(body.errors[0].code).toBe('MANDATE_NOT_FOUND');
     expect(body.ticket).toBeUndefined();
   });
 

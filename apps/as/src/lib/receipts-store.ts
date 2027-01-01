@@ -197,7 +197,9 @@ export async function lockBudget(trx: Executor, groupId: string, profileId: stri
 // destructive counter — so it is recomputable and auditable. Window semantics:
 //   - daily   → rolling, the trailing 24h from now
 //   - weekly  → rolling, the trailing 7 days from now
-//   - monthly → CALENDAR month, anchored to the 1st at 00:00 UTC
+//     A ticket counts while `now − timestamp` is less than the window's length;
+//     one exactly a window old no longer counts (protocol.md, window semantics).
+//   - monthly → CALENDAR month, anchored to the 1st at 00:00 UTC (that second included)
 
 const DAY_SECONDS = 86_400;
 const WEEK_SECONDS = 7 * 86_400;
@@ -263,10 +265,10 @@ function startOfUtcMonthSeconds(nowSec: number): number {
   return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000);
 }
 
-function aggregate(receipts: ExecutionReceipt[], sinceSec: number): WindowAgg {
+function aggregate(receipts: ExecutionReceipt[], inWindow: (timestamp: number) => boolean): WindowAgg {
   const agg: WindowAgg = { count: 0, sums: {} };
   for (const r of receipts) {
-    if (r.timestamp < sinceSec) continue;
+    if (!inWindow(r.timestamp)) continue;
     agg.count += 1;
     for (const [k, v] of Object.entries(r.executionContext ?? {})) {
       // Security review A6-3: a stored string counts only as a plain decimal ('' is not 0, '0x64' is not 100).
@@ -330,16 +332,15 @@ export async function getWindowedConsumption(
   nowSec: number = Math.floor(Date.now() / 1000),
   trx: Executor = getDb(),
 ): Promise<WindowedConsumption> {
-  const sinceDaily = nowSec - DAY_SECONDS;
-  const sinceWeekly = nowSec - WEEK_SECONDS;
-  const sinceMonthly = startOfUtcMonthSeconds(nowSec);
-  const earliest = Math.min(sinceDaily, sinceWeekly, sinceMonthly);
+  const monthStart = startOfUtcMonthSeconds(nowSec);
+  // The read is broad (it may include tickets exactly a window old); each window's edge is decided in `aggregate`.
+  const earliest = Math.min(nowSec - WEEK_SECONDS, monthStart);
 
   const receipts = await getReceiptsSince(groupId, profileId, actionType, earliest, trx);
   return {
-    daily: aggregate(receipts, sinceDaily),
-    weekly: aggregate(receipts, sinceWeekly),
-    monthly: aggregate(receipts, sinceMonthly),
+    daily: aggregate(receipts, (t) => nowSec - t < DAY_SECONDS),
+    weekly: aggregate(receipts, (t) => nowSec - t < WEEK_SECONDS),
+    monthly: aggregate(receipts, (t) => t >= monthStart),
   };
 }
 
