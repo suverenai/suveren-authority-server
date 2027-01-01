@@ -12,6 +12,7 @@ import { sql } from 'kysely';
 import { getDb } from '../db';
 import { getEmailProvider } from '../email';
 import type { EmailRecipient } from '../email/types';
+import { escapeHtml } from '../escape-html';
 import { deviceKeysEnabled } from './flag';
 import { DEVICE_EVENT_MAIL as M } from './device-event-mail-texts';
 
@@ -45,10 +46,6 @@ export function setDeviceEventMailSenderForTests(next: Sender | null): void { se
 const sent = new Map<string, number[]>();
 /** Tests reset the per-account limit between cases. */
 export function resetDeviceEventMailLimitForTests(): void { sent.clear(); }
-
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
 
 /** "20 Nov 2026, 16:52 UTC": a date nobody misreads, independent of the server's locale. */
 export function formatWhen(epochSec: number): string {
