@@ -187,8 +187,9 @@ from what Caddy adds, to count login and approval attempts per caller.
   ticket and account in it. Copy dumps to a protected place off this machine.
   A dump cut off in the middle (`.suveren-*.dump.part`) is removed by the next backup after an hour.
 - **Restore** (bundled database). The signing key is not in the dump: `./secrets` must be the one
-  this database was made with. A restore also brings back what was revoked after the dump was
-  made: restore the newest dump, then revoke again what was revoked since.
+  this database was made with. **Everything taken away since the dump is valid again**: a removed (lost or
+  stolen) phone or computer, a replaced administrator key, a removed passkey, a removed colleague. Read *What a
+  restore does to people* below before you start.
   1. Stop the server: `docker compose stop as`.
   2. Recreate the database: `docker compose exec db dropdb -U suveren --if-exists suveren_as`, then
      `docker compose exec db createdb -U suveren suveren_as` (user and name are `POSTGRES_USER`
@@ -204,6 +205,70 @@ from what Caddy adds, to count login and approval attempts per caller.
      with the same number twice; `docker compose ps` must show `as` healthy; sign in.
   A restore into a scratch database (`createdb restore_check`, same `pg_restore` with
   `-d restore_check`, then `dropdb restore_check`) tests a dump without touching the server. Do it once.
+- **What a restore does to people.** The server goes back to the moment of the dump. People's computers and
+  phones don't: they remember what came after.
+
+  | Since the dump, the person ... | After the restore |
+  |---|---|
+  | changed nothing | They go on working. |
+  | added a phone or computer | The new device can't sign in. The computer it was added from locks: "Your list of devices of this account does not match what this computer remembers." |
+  | removed a phone or computer | **The removed device is let in again.** The phone they removed it with is refused. Their computer may lock too. |
+  | gave a mandate | The server doesn't know it. It is on hold and the AI can't use it. They give a new one and press "Remove from this computer" on the old card. |
+  | ended a mandate | The server lists it as active again. The computer it was ended on still refuses it. They end it again. |
+
+  Tickets from after the dump are gone on the server. What was done stays done, but the server no longer counts
+  it: that part of a limit per day, week or month can be used a second time.
+
+  *Lose as little as possible:*
+  1. Tell everybody: from now on no changes to devices, mandates or the team until you say so.
+  2. Ask who since the dump removed a device (lost or stolen ones first), added one, replaced a master code, gave
+     or ended a mandate, or changed a team.
+  3. Stop the server (`docker compose stop as`). If the old database still answers, make a dump now
+     (*Backup now*) and restore that one. Then nothing is lost.
+  4. Otherwise restore the newest dump (steps above), at a time when everybody whose lost or stolen device would be
+     let in sits at their computer, with their gateway updated and their master code at hand. Until they are done, the
+     lost device can use their account.
+  5. These people shut the lost device out at once:
+     - **Their computer still opens:** on its page, under Devices, they add a phone. It must be a new one, or the
+       old one after the Suveren app was deleted and installed new. On that phone, under Devices, they remove the
+       lost device and the old entry of their own phone. Nothing else is lost on that computer. In a team, see *Teams*.
+     - **Their computer is locked, is the lost device itself, or a newer one can't sign in:** they start over (below)
+       on the computer they have now.
+  6. Take away again what was taken away since the dump: administrator keys, passkeys, colleagues (we have not run
+     these three). Everybody ends again the mandates they had ended.
+  7. Tell everybody that they can change things again.
+
+  *Starting over* is the way back for a person whose computer is locked. It removes every earlier device of their
+  account. They need their master code and their email. If they replaced the master code after the dump, they need
+  the old one (not run). Without the right master code we know of no way back into that account.
+
+  **It needs email.** A server set up without email (`EMAIL_TRANSPORT=none`) never delivers the link, so nobody can start
+  over there. Set up email first and send yourself a test mail.
+
+  Update the gateway first. Gateway 0.58.0 and older show no button for the master code on an empty gateway.
+  1. On the computer: `suveren-gateway stop`, then `suveren-gateway reset-data`. It asks to type `reset`, moves the
+     gateway's data folder aside and deletes nothing. The gateway keeps which server it uses. If a command says that
+     the login service runs the gateway, run `suveren-gateway service uninstall`, then `suveren-gateway stop` again.
+  2. `suveren-gateway start --detach`, then `suveren-gateway open`. Press "Use your master code". The page asks for
+     a new unlock password, the master code, and the link from the email. Was the login service on before? Then
+     run `suveren-gateway service install` (the login service steps we have not run).
+  3. Under Mandates: give the earlier mandates again, or end them.
+  4. Enter the logins of the connected systems again.
+  5. Delete the Suveren app from every phone of the account, install it new, and add the phone again.
+
+  What they lose: every earlier mandate stops and is given again, the text of each is written again, and the
+  logins are entered again. Data that a connector keeps on that computer (Records, for example) stays in the
+  moved folder. The gateway no longer shows it, and we have not tested bringing it back.
+
+  *Teams.* Starting over and device changes after the dump can break a team, and some of it can't be repaired today:
+  - **The administrator starts over.** The team's member list was signed by a device that is gone, and the new computer
+    can't check it. Nobody can be added or removed, and the administrator can give no mandate that needs an approver. We
+    know of no repair today. Weigh it: starting over unlocks the administrator's computer and
+    freezes the team.
+  - **A member starts over.** Their new computer accepts no colleague, neither as an approver nor as an owner. The page
+    shows no step that repairs it.
+  - **A colleague changed devices since the dump.** Computers in the team that saw the newer device list refuse this
+    person as an approver. That does not end when the person starts over.
 - **API_KEY_RETIRE** (in `.env`, default `on`): a person's API key stops working once they approve
   their first dashboard passkey on a device; after that only devices and passkeys sign in. A second
   gateway, a Docker gateway or a script that still signs in with that account's API key stops working
