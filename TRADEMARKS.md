@@ -43,9 +43,5 @@ version it names. No permission is required to make the claim; it is simply
 expected to hold. Compliance is demonstrated by verifiable tickets, not by
 displaying a mark.
 
-## Questions
-
-Ask: service@suveren.ai
-
 *This file is a plain-language statement of intent, not a legal instrument, and
 it may be superseded by a published trademark policy.*

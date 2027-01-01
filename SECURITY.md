@@ -20,22 +20,13 @@ Do not test against accounts or data that are not yours.
 
 ## What happens next
 
-We aim to confirm your report within 3 working days and to tell you within 14 days whether we accept it and when a fix will ship.
+We read every report and fix confirmed problems in a new version. We do not promise a time for an answer or a fix.
 
 We agree the publication date with you. With your consent, we name you in the release notes.
 
 ## Supported versions
 
-Security fixes go into the current release and the one before it.
-
-Versions are numbered 0.MINOR.PATCH. Each release raises MINOR; a fix to a release raises PATCH.
-For example: when 0.3.x is current, 0.2.x is the previous release.
-
-| Version | Security fixes |
-|---|---|
-| current release | yes |
-| previous release | yes |
-| older | no — please update |
+Security fixes go into the current release only. If you run an older one, please update.
 
 ## Known limits for a self-hosting admin
 
