@@ -37,7 +37,16 @@ describe('the card of a version that waits for the admin', () => {
   });
 });
 
-it('an older version limited by newer settings says so', () => {
-  const t = card({ config: { approvers: [], grantors: ['u'] }, limitedBy: 'x/garden@0.9' });
-  expect(t).toContain('The newer settings of 0.9 count here too: only people named there can give, its approvers decide, and the lower cap applies.');
+describe('an older version while newer settings are saved', () => {
+  const only = 'The newer settings of 0.9 count here too: only people named there can give, its approvers decide, and the lower cap applies. To change something, edit 0.9.';
+  it('says what counts and where to change it, and cannot be edited', () => {
+    const t = card({ config: { approvers: [], grantors: ['u'] }, limitedBy: 'x/garden@0.9', copySource: { version: '0.6', config: { approvers: [], grantors: 'all' }, fields: {}, additions: [] } });
+    expect(t).toContain(only);
+    expect(t).not.toMatch(/Edit |Remove|Configure|Copy settings/);
+  });
+  it('a cap it cannot keep: says so, and cannot be edited', () => {
+    const t = card({ limitedBy: 'x/garden@0.9', capsNotKept: ['Per week'] });
+    expect(t).toContain('Nobody can give a mandate under this version: it cannot keep the limit for "Per week" from the newer settings of 0.9. Mandates are given under 0.9.');
+    expect(t).not.toMatch(/Not enabled for this team|Configure|Copy settings/);
+  });
 });

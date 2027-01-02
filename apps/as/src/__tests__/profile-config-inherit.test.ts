@@ -254,14 +254,14 @@ describe('resolveProfileConfig', () => {
       'customers@0.7': profile('customers@0.7', { x_max: count, y_max: count, z_max: other, access }),
     });
     await setProfileConfig(GROUP_ID, 'customers@0.5', { approvers: ['a', 'd'], grantors: ['a', 'b'], caps: { x_max: { value: 100, kind: 'hard' }, access: { value: 'some', kind: 'hard' }, z_max: { value: 7, kind: 'hard' } } });
-    await setProfileConfig(GROUP_ID, 'customers@0.7', { approvers: ['c'], grantors: ['b', 'c'], approvals: 1, caps: { x_max: { value: 50, kind: 'hard' }, y_max: { value: 5, kind: 'hard' }, z_max: { value: 1, kind: 'hard' }, access: { value: 'all', kind: 'hard' } } });
+    await setProfileConfig(GROUP_ID, 'customers@0.7', { approvers: ['c'], grantors: ['b', 'c'], approvals: 1, caps: { x_max: { value: 50, kind: 'hard' }, y_max: { value: 5, kind: 'hard' }, access: { value: 'all', kind: 'hard' } } });
 
     const r = expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.5'));
     expect(r).toEqual({
       inheritedFrom: null, limitedBy: 'customers@0.7',
       config: {
         grantors: ['b'], approvers: ['c'], approvals: 1,
-        caps: { x_max: { value: 50, kind: 'hard' }, y_max: { value: 5, kind: 'hard' }, access: { value: 'some', kind: 'hard' }, z_max: { value: 7, kind: 'hard' } }, // z counts something else in 0.7
+        caps: { x_max: { value: 50, kind: 'hard' }, y_max: { value: 5, kind: 'hard' }, access: { value: 'some', kind: 'hard' }, z_max: { value: 7, kind: 'hard' } },
       },
     });
     // The newest version itself and everything above it are not limited by anything.
@@ -269,6 +269,27 @@ describe('resolveProfileConfig', () => {
     // "Everyone" on one side leaves the list of the other.
     await setProfileConfig(GROUP_ID, 'customers@0.7', { approvers: [], grantors: 'all' });
     expect(expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.5')).config.grantors).toEqual(['a', 'b']);
+  });
+
+  it('a cap of the newest settings that an older version cannot keep: nothing is given under that version', async () => {
+    const weekly = { type: 'number', unit: 'count', displayName: 'Per week', boundType: { kind: 'cumulative_count', window: 'weekly' } } as never;
+    const monthly = { type: 'number', unit: 'count', displayName: 'Per week', boundType: { kind: 'cumulative_count', window: 'monthly' } } as never;
+    const access = { type: 'string', boundType: { kind: 'enum', values: ['all', 'none'] } } as never;
+    mockMembers(['a']);
+    mockProfiles({
+      'customers@0.5': profile('customers@0.5', {}),
+      'customers@0.6': profile('customers@0.6', { week_max: monthly }),
+      'customers@0.7': profile('customers@0.7', { week_max: weekly, access }),
+    });
+    for (const v of ['0.5', '0.6']) await setProfileConfig(GROUP_ID, `customers@${v}`, { approvers: ['a'] });
+    await setProfileConfig(GROUP_ID, 'customers@0.7', { approvers: ['a'], caps: { week_max: { value: 3, kind: 'hard' } } });
+    for (const v of ['0.5', '0.6']) { // the limit is missing there; it counts another window there
+      expect(expectGap(await resolveProfileConfig(GROUP_ID, `customers@${v}`)), v).toEqual({ reason: 'cap_not_kept', newestId: 'customers@0.7', capLabels: ['Per week'] });
+      expect(areaIsOn(await settingsInUse(GROUP_ID, `customers@${v}`)), v).toBe(true); // a mandate in use goes on
+    }
+    // A cap that allows everything takes nothing away, so there is nothing to keep.
+    await setProfileConfig(GROUP_ID, 'customers@0.7', { approvers: ['a'], caps: { access: { value: 'all', kind: 'hard' } } });
+    expect(expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.5')).limitedBy).toBe('customers@0.7');
   });
 
   it('does not block on a field that already has a cap carried over from the source', async () => {

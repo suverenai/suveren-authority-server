@@ -78,7 +78,14 @@ export async function GET(
     if (!member) return forbiddenResponse('Not a member of this group.');
 
     const resolved = await resolveProfileConfig(groupId, profileId);
-    if (!resolved.config) return NextResponse.json({ error: 'No config set for this profile' }, { status: 404 });
+    if (!resolved.config) {
+      const { reason, newestId, capLabels } = resolved.gap;
+      return NextResponse.json({
+        error: 'No config set for this profile',
+        // Additive: an older version that cannot keep a cap of the team's newest settings.
+        ...(reason === 'cap_not_kept' ? { limitedBy: newestId, capsNotKept: capLabels } : {}),
+      }, { status: 404 });
+    }
 
     let fields: Record<string, CapFieldShape> | undefined;
     if (resolved.config.caps && Object.keys(resolved.config.caps).length > 0) {

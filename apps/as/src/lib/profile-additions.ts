@@ -107,7 +107,8 @@ export function profileAdditions(older: ComparableProfile, newer: ComparableProf
       default: out.push({ kind: 'rule', field: key, label: null });
     }
   }
-  return out;
+  // `enum` repeats the choices of a switch: the same finding is kept once.
+  return out.filter((x, i) => out.findIndex((y) => same(x, y)) === i);
 }
 
 function compareDuration(was: Json, now: Json, out: ProfileAddition[]): void {
@@ -186,9 +187,7 @@ function compareField(field: string, was: Json, now: Json, actions: string[] | n
         const { values, requiredFor, ...kindWas } = obj(was.boundType);
         const { values: valuesNow, requiredFor: requiredNow, ...kindNow } = obj(now.boundType);
         rule ||= !same(kindWas, kindNow);
-        // `enum` repeats the choices of a switch; they are said once.
-        if (same(was.enum, now.enum) || !list(was.enum)) compareChoices(field, label, values, valuesNow, true, out);
-        else rule ||= !inOrder(values, valuesNow);
+        compareChoices(field, label, values, valuesNow, true, out);
         for (const value of list(requiredFor) ?? []) if (!(list(requiredNow) ?? []).includes(value)) out.push({ kind: 'limit_skips', field, label, value });
         break;
       }
@@ -251,6 +250,25 @@ function durationText(seconds: number): string {
   return `${shown} ${unit}${shown === 1 ? '' : 's'}`;
 }
 
+/** The first one found for a field is the one worth saying. */
+const IMPORTANCE: readonly ProfileAddition['kind'][] = ['limit_gone', 'choice', 'limit_optional', 'maximum', 'limit_skips', 'scope_new', 'rule'];
+
+/** The additions in plain words: one sentence part per field (the most important), and one for all parts without a field. */
+export function additionTexts(additions: readonly ProfileAddition[], olderVersion: string): string[] {
+  const texts: string[] = [];
+  const said = new Set<string>();
+  for (const a of additions) {
+    if (!('field' in a) || a.label === null) { texts.push(additionText(a, olderVersion)); continue; }
+    if (said.has(a.field)) continue;
+    said.add(a.field);
+    const here = additions.filter((x) => 'field' in x && x.label !== null && x.field === a.field);
+    const top = here.reduce((x, y) => (IMPORTANCE.indexOf(y.kind) < IMPORTANCE.indexOf(x.kind) ? y : x));
+    const choices = here.flatMap((x) => (x.kind === 'choice' && x.value !== null ? [`"${x.value}"`] : []));
+    texts.push(top.kind === 'choice' && top.value !== null && choices.length > 1 ? `new choices for "${a.label}": ${choices.join(', ')}` : additionText(top, olderVersion));
+  }
+  return [...new Set(texts)];
+}
+
 /** One addition in plain words, for the refusal and the dashboard. DRAFT wording. */
 export function additionText(a: ProfileAddition, olderVersion: string): string {
   switch (a.kind) {
@@ -275,6 +293,6 @@ export function additionText(a: ProfileAddition, olderVersion: string): string {
     case 'signature':
       return "the person's own signature is no longer needed";
     case 'rule':
-      return a.label === null ? `another rule changed (${a.field})` : `the rule for "${a.label}" changed`;
+      return a.label === null ? 'another rule of this area changed' : `the rule for "${a.label}" changed`;
   }
 }

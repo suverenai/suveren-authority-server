@@ -54,7 +54,7 @@ import {
   type ProfileConfig,
   type CapFieldShape,
 } from '@/lib/profile-config-store';
-import { additionText } from '@/lib/profile-additions';
+import { additionTexts } from '@/lib/profile-additions';
 import { teamConfigSignedEnabled } from '@/lib/device-keys/flag';
 import { resolveProfileConfig, carryOverUnreadable, gapFromNewestEnabled, type ProfileConfigGap } from '@/lib/profile-config-inherit';
 import { withAreaLock, AREA_SWITCHED_OFF_REASON } from '@/lib/member-side-effects';
@@ -116,11 +116,23 @@ function profileNotEnabledError(
   const version = versionOf(profileId);
   const askAdmin = `Ask an admin of "${group.name}" to enable ${displayName}${version ? ` ${version}` : ''}.`;
 
+  if (gap?.reason === 'cap_not_kept' && gap.newestId) {
+    // DRAFT wording.
+    const newest = versionOf(gap.newestId);
+    return {
+      code: 'PROFILE_NOT_ENABLED_FOR_GROUP',
+      message:
+        `"${group.name}" has a limit for ${(gap.capLabels ?? []).map((l) => `"${l}"`).join(', ')} that ${displayName} ${version} cannot keep. Nothing was given. ` +
+        `Give the mandate under ${newest} instead. If your gateway does not offer ${newest}, update the gateway.`,
+      field: 'profile_id',
+    };
+  }
+
   if (gap?.reason === 'allows_more' && gap.sourceId && gap.additions) {
     // DRAFT wording.
     const older = versionOf(gap.sourceId);
     const adds = [
-      ...gap.additions.map((a) => additionText(a, older)),
+      ...additionTexts(gap.additions, older),
       ...(gap.newFieldLabels ?? gap.newFields ?? []).map((f) => `a new limit: "${f}"`),
     ].join('; ');
     return {

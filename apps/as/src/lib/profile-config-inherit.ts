@@ -8,7 +8,8 @@
  *      (`profile-config-copy.ts`), but only when the new version allows no more (`profile-additions.ts`), adds no limit, and drops
  *      no cap the team set. Otherwise the admin confirms the version with a save;
  *   3. and never more than the NEWEST saved settings of the area allow (`limitTo`): a person taken out there cannot give under an
- *      older version whose own settings still name them, and its approvers and caps count there too.
+ *      older version whose own settings still name them, and its approvers and caps count there too. A cap an older version
+ *      cannot keep (it has no such limit, or counts it differently) means nothing is given under that version.
  * Settings that name nobody are the admin's word "off": nothing older comes back.
  *
  * A mandate in use is another question. A change of settings applies to mandates given from then on, so a ticket asks only whether
@@ -35,8 +36,10 @@ export interface ProfileConfigGap {
    * 'new_fields_need_values' — the new version adds limits the admin has not put a value to; carrying the settings over would be
    * guessing a limit nobody set.
    * 'allows_more' — the new version allows more than the one the admin decided on, or drops a cap the team set.
+   * 'cap_not_kept' — this is an older version, and the newest settings cap a limit it does not have, or counts differently. The cap
+   * cannot be kept under it, so nothing is given under it.
    */
-  reason: 'no_older_config' | 'new_fields_need_values' | 'allows_more';
+  reason: 'no_older_config' | 'new_fields_need_values' | 'allows_more' | 'cap_not_kept';
   /** The older version the settings would come from (`gapFromNewestEnabled`: the one to copy from). Absent for 'no_older_config'. */
   sourceId?: string;
   /** The new version's limits the source version does not have, when there are any. */
@@ -45,6 +48,9 @@ export interface ProfileConfigGap {
   newFieldLabels?: string[];
   /** What the new version allows beyond the source version. Present only for 'allows_more'. */
   additions?: ProfileAddition[];
+  /** For 'cap_not_kept': the newest saved version, and its caps this version cannot keep, in words. */
+  newestId?: string;
+  capLabels?: string[];
 }
 
 export type ResolvedProfileConfig =
@@ -59,7 +65,9 @@ export async function resolveProfileConfig(groupId: string, profileId: string): 
   const rows = await getProfileConfigsForGroup(groupId);
   const newest = newestRow(profileId, rows);
   if (newest === null || !isOlder(profileId, newest)) return own;
-  return { ...own, config: await limitTo(own.config, profileId, rows[newest], newest), limitedBy: newest };
+  const limited = await limitTo(own.config, profileId, rows[newest], newest);
+  if ('notKept' in limited) return { config: null, gap: { reason: 'cap_not_kept', newestId: newest, capLabels: limited.notKept } };
+  return { ...own, config: limited.config, limitedBy: newest };
 }
 
 async function resolveUnlimited(groupId: string, profileId: string): Promise<ResolvedProfileConfig> {
@@ -119,33 +127,37 @@ function newestRow(profileId: string, rows: Readonly<Record<string, ProfileConfi
  * Settings of an older version, never more than the newest saved ones allow:
  *   - who may give: only people both name;
  *   - who approves, and how many: the newest settings, so nobody taken out there approves here;
- *   - caps: the stricter of the two, for a limit both versions declare alike.
+ *   - caps: the stricter of the two. A cap the older version cannot keep is reported (`notKept`).
  */
-async function limitTo(older: ProfileConfig, olderId: string, newest: ProfileConfig, newestId: string): Promise<ProfileConfig> {
+async function limitTo(older: ProfileConfig, olderId: string, newest: ProfileConfig, newestId: string): Promise<{ config: ProfileConfig } | { notKept: string[] }> {
   const mine = effectiveGrantors(older);
   const theirs = effectiveGrantors(newest);
   const grantors = mine === 'all' ? theirs : theirs === 'all' ? mine : mine.filter((id) => theirs.includes(id));
-  const caps = Object.keys(newest.caps ?? {}).length === 0 ? older.caps : await stricterCaps(older, olderId, newest, newestId);
-  return { approvers: newest.approvers, grantors, approvals: effectiveApprovals(newest), ...(caps && Object.keys(caps).length > 0 ? { caps } : {}) };
+  const { caps, notKept } = await stricterCaps(older, olderId, newest, newestId);
+  if (notKept.length > 0) return { notKept };
+  return { config: { approvers: newest.approvers, grantors, approvals: effectiveApprovals(newest), ...(Object.keys(caps).length > 0 ? { caps } : {}) } };
 }
 
-async function stricterCaps(older: ProfileConfig, olderId: string, newest: ProfileConfig, newestId: string): Promise<Record<string, CapConfig>> {
-  const [a, b] = (await Promise.all([resolveProfile(olderId), resolveProfile(newestId)])).map(
-    (p) => p && (capFieldsOf(p) as Record<string, CapFieldShape>),
-  );
+async function stricterCaps(older: ProfileConfig, olderId: string, newest: ProfileConfig, newestId: string): Promise<{ caps: Record<string, CapConfig>; notKept: string[] }> {
   const caps: Record<string, CapConfig> = { ...older.caps };
+  const notKept: string[] = [];
+  if (Object.keys(newest.caps ?? {}).length === 0) return { caps, notKept };
+  const [a, b] = (await Promise.all([resolveProfile(olderId), resolveProfile(newestId)])).map(
+    (p) => p && (capFieldsOf(p) as Record<string, CapFieldShape & { displayName?: string }>),
+  );
   for (const [field, cap] of Object.entries(newest.caps ?? {})) {
     // A profile that cannot be read right now: the newest cap counts as it stands (the stricter answer).
-    if (a && !a[field]) continue;
-    if (a && b && !sameLimit(a[field], b[field])) continue;
+    const values = b?.[field]?.boundType?.values;
+    if (b && (!b[field] || (values !== undefined && values[0] === cap.value))) continue; // no limit in its own version, or one that allows everything
+    if (a && b && !sameLimit(a[field], b[field])) { notKept.push(b[field].displayName ?? field); continue; }
     const own = caps[field];
     caps[field] = own ? stricter(own, cap, a?.[field]?.boundType?.values) : cap;
   }
-  return caps;
+  return { caps, notKept };
 }
 
-const sameLimit = (a: CapFieldShape & { unit?: string }, b: (CapFieldShape & { unit?: string }) | undefined): boolean =>
-  !!b && a.unit === b.unit && JSON.stringify(a.boundType) === JSON.stringify(b.boundType);
+const sameLimit = (a: (CapFieldShape & { unit?: string }) | undefined, b: CapFieldShape & { unit?: string }): boolean =>
+  !!a && a.unit === b.unit && JSON.stringify(a.boundType) === JSON.stringify(b.boundType);
 
 /** The lower number, or the choice further down its list (a switch is ordered from what it allows most to least). Hard if either is. */
 function stricter(a: CapConfig, b: CapConfig, values: readonly string[] | undefined): CapConfig {

@@ -7,7 +7,7 @@ import { Hint } from '@/components/Hint';
 import { VersionFilter } from '@/components/VersionFilter';
 import { compareVersionsDesc, latestVersionPerProfile, versionOf } from '@/lib/profile-versions';
 import { carry, pickCopySource, planCopy, type CopyPlan, type CopyableCapConfig, type CopyableConfig } from '@/lib/profile-config-copy';
-import { additionText } from '@/lib/profile-additions';
+import { additionTexts } from '@/lib/profile-additions';
 
 type CapKind = 'hard' | 'approval';
 
@@ -60,6 +60,8 @@ interface EffectiveConfig {
   config: ProfileConfig | null;
   inheritedFrom: string | null;
   limitedBy: string | null;
+  /** Caps of the newer settings this older version cannot keep: then nothing is given under it, and `config` is null. */
+  capsNotKept: string[];
 }
 
 /** `{ value, kind }` for one cap field, or `undefined` if the field has no
@@ -111,7 +113,17 @@ async function jsonIfOk(res: Response): Promise<any> {
 }
 
 function effectiveOf(data: Partial<EffectiveConfig> | null): EffectiveConfig {
-  return { config: data?.config ?? null, inheritedFrom: data?.inheritedFrom ?? null, limitedBy: data?.limitedBy ?? null };
+  return { config: data?.config ?? null, inheritedFrom: data?.inheritedFrom ?? null, limitedBy: data?.limitedBy ?? null, capsNotKept: data?.capsNotKept ?? [] };
+}
+
+/** Every version's settings as the server works them out, by profile id. */
+async function readSettings(groupId: string, profiles: ProfileInfo[]): Promise<Record<string, EffectiveConfig>> {
+  const read = async (id: string): Promise<EffectiveConfig> => {
+    const res = await fetch(`/api/groups/${groupId}/profile-config/${encodeURIComponent(id)}`);
+    // A 404 can say why there are none (see the route), so its body counts too.
+    return effectiveOf(res.status === 404 ? await res.json() : await jsonIfOk(res));
+  };
+  return Object.fromEntries(await Promise.all(profiles.map(async (p) => [p.id, await read(p.id).catch(() => effectiveOf(null))] as const)));
 }
 
 function capFieldsOf(profile: ProfileInfo | undefined): Record<string, BoundsField> {
@@ -125,7 +137,7 @@ function capFieldsOf(profile: ProfileInfo | undefined): Record<string, BoundsFie
 /** What keeps the settings of `source` from standing for `target` without the admin, in words (the server asks the same: `carry`). */
 function additionsOf(config: CopyableConfig, source: ProfileInfo, target: ProfileInfo, members: MemberInfo[]): string[] {
   const carried = carry(config, source, target, members.map((m) => m.userId));
-  return 'waits' in carried ? (carried.waits.additions ?? []).map((a) => additionText(a, versionOf(source.id))) : [];
+  return 'waits' in carried ? additionTexts(carried.waits.additions ?? [], versionOf(source.id)) : [];
 }
 
 function shortName(id: string): string {
@@ -335,6 +347,7 @@ export function ProfileCard({
   config,
   inheritedFrom,
   limitedBy,
+  capsNotKept = [],
   isAdmin,
   members,
   groupId,
@@ -347,13 +360,16 @@ export function ProfileCard({
   /** The older profile id this config was carried over from (Build C), or
    *  null when the group has an explicit, saved config for THIS version. */
   inheritedFrom: string | null;
-  /** The newer saved version that limits this one, if any. */
+  /** The newer saved version that limits this one, if any. Then this card only shows what counts: its values are worked out from
+   *  both versions, and saving them here would replace what was decided for this one. */
   limitedBy: string | null;
+  capsNotKept?: string[];
   isAdmin: boolean;
   members: MemberInfo[];
   groupId: string;
   copySource: CopySource | null;
-  onSaved: (profileId: string, effective: EffectiveConfig) => void;
+  /** Reads every version's settings again: one version's settings count for the others too. */
+  onSaved: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
   const [editGrantorsAll, setEditGrantorsAll] = useState(true);
@@ -458,15 +474,6 @@ export function ProfileCard({
     setEditing(false);
   }
 
-  // After deleting an explicit row, the effective config may still be
-  // non-null — an older version's settings can carry over into the gap the
-  // deletion just opened. Re-fetch rather than assume null.
-  async function refetchEffectiveConfig(): Promise<EffectiveConfig> {
-    const res = await fetch(`/api/groups/${groupId}/profile-config/${encodeURIComponent(profile.id)}`);
-    const data = await jsonIfOk(res);
-    return effectiveOf(data);
-  }
-
   async function save() {
     setSaving(true);
     try {
@@ -524,7 +531,7 @@ export function ProfileCard({
 
       if (res.ok) {
         await res.text();
-        onSaved(profile.id, await refetchEffectiveConfig());
+        await onSaved();
         setCopied(null);
         setEditing(false);
       } else {
@@ -553,7 +560,7 @@ export function ProfileCard({
         { method: 'DELETE' },
       );
       if (res.ok) {
-        onSaved(profile.id, await refetchEffectiveConfig());
+        await onSaved();
         setCopied(null);
         setEditing(false);
       } else {
@@ -616,7 +623,7 @@ export function ProfileCard({
             </span>
           )}
         </h3>
-        {isAdmin && !editing && (
+        {isAdmin && !editing && !limitedBy && (
           <div className="flex gap-1">
             {copySource && (
               <button onClick={startCopy} className="btn btn-sm btn-secondary">
@@ -667,15 +674,22 @@ export function ProfileCard({
         <p className="text-sm" style={{ color: 'var(--danger)', marginBottom: '0.5rem' }}>{saveError}</p>
       )}
 
-      {!editing && limitedBy && (
+      {!editing && limitedBy && capsNotKept.length > 0 && (
+        <p className="text-secondary text-sm">
+          Nobody can give a mandate under this version: it cannot keep the limit for {capsNotKept.map((c) => `"${c}"`).join(', ')} from
+          the newer settings of {versionOf(limitedBy)}. Mandates are given under {versionOf(limitedBy)}.
+        </p>
+      )}
+
+      {!editing && limitedBy && capsNotKept.length === 0 && (
         <p className="text-secondary text-sm" style={{ marginBottom: '0.375rem' }}>
           The newer settings of <code className="mono">{versionOf(limitedBy)}</code> count here too: only people named there can give,
-          its approvers decide, and the lower cap applies.
+          its approvers decide, and the lower cap applies. To change something, edit {versionOf(limitedBy)}.
         </p>
       )}
 
       {/* Read view */}
-      {!editing && (config === null || isEmptyConfig) && (
+      {!editing && !limitedBy && (config === null || isEmptyConfig) && (
         <p className="text-secondary text-sm">
           {copySource && copySource.additions.length > 0
             ? `Not enabled for this team yet. ${versionOf(profile.id)} adds to ${copySource.version}: ${copySource.additions.join('; ')}. To enable it, press "Copy settings from ${copySource.version}", then Save.`
@@ -1008,18 +1022,11 @@ export function ProfileConfigTab({
             return map;
           }),
 
-          Promise.all(
-            profileList.map((p) =>
-              fetch(`/api/groups/${groupId}/profile-config/${encodeURIComponent(p.id)}`)
-                .then(jsonIfOk)
-                .then((data) => [p.id, effectiveOf(data)] as const)
-                .catch(() => [p.id, effectiveOf(null)] as const),
-            ),
-          ),
+          readSettings(groupId, profileList),
         ]);
 
         setFullProfiles(fullMap);
-        setEffective(Object.fromEntries(configResults));
+        setEffective(configResults);
       } finally {
         setLoading(false);
       }
@@ -1028,8 +1035,8 @@ export function ProfileConfigTab({
     load();
   }, [groupId]);
 
-  function handleSaved(profileId: string, saved: EffectiveConfig) {
-    setEffective((prev) => ({ ...prev, [profileId]: saved }));
+  async function handleSaved() {
+    setEffective(await readSettings(groupId, profiles));
     router.refresh();
   }
 
@@ -1095,6 +1102,7 @@ export function ProfileConfigTab({
             config={effective[profile.id]?.config ?? null}
             inheritedFrom={effective[profile.id]?.inheritedFrom ?? null}
             limitedBy={effective[profile.id]?.limitedBy ?? null}
+            capsNotKept={effective[profile.id]?.capsNotKept}
             isAdmin={isAdmin}
             members={members}
             groupId={groupId}

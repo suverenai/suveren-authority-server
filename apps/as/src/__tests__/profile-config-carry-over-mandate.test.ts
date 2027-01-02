@@ -20,7 +20,8 @@ import { resetStore } from '../lib/store';
 import * as authzModule from '../lib/authz-store';
 import { mintAuthorizationId, resetAuthzStore, getAuthzRevocation } from '../lib/authz-store';
 import { switchOffArea } from '../lib/member-side-effects';
-import { resetProfileConfigStore, setProfileConfig } from '../lib/profile-config-store';
+import { areaIsOn, resetProfileConfigStore, setProfileConfig } from '../lib/profile-config-store';
+import { settingsInUse } from '../lib/profile-config-inherit';
 
 import * as authModule from '../lib/auth';
 import * as groupsModule from '../lib/groups-store';
@@ -258,6 +259,48 @@ describe('POST /api/as/mandate — profile config carry-over (Build C+B)', () =>
     const err = (await (await attestAs('old', 'customers@0.5', P['customers@0.5'])).json()).errors[0];
     expect(err.code).toBe('OWNER_NOT_APPROVER');
     expect(err.message).toContain("The team's newest settings (0.7) decide who may give, for older versions too.");
+  });
+
+  it.each([
+    ['the older version does not have the limit', {}],
+    ['the older version counts it over another period', { week_max: { type: 'number', required: false, displayName: 'Per week', boundType: { kind: 'cumulative_count', window: 'monthly' }, appliesTo: ['write'] } }],
+  ])('a cap of the newest settings the older version cannot keep: refused, with the reason and the way (%s)', async (_w, olderFields) => {
+    const P: Record<string, AgentProfile> = {
+      'customers@0.10': profile('customers@0.10', olderFields),
+      'customers@0.11': profile('customers@0.11', { week_max: { type: 'number', required: false, displayName: 'Per week', boundType: { kind: 'cumulative_count', window: 'weekly' }, appliesTo: ['write'] } }),
+    };
+    for (const p of Object.values(P)) (p.boundsSchema as { actionTypes?: string[] }).actionTypes = ['write'];
+    await setProfileConfig(TEAM_ID, 'customers@0.10', { approvers: ['alice'] });
+    await setProfileConfig(TEAM_ID, 'customers@0.11', { approvers: ['alice'], caps: { week_max: { value: 3, kind: 'hard' } } });
+    mockInfra('alice', P, ['alice']);
+
+    const res = await attestAs('alice', 'customers@0.10', P['customers@0.10']);
+
+    expect(res.status).toBe(403);
+    const err = (await res.json()).errors[0];
+    expect(err.code).toBe('PROFILE_NOT_ENABLED_FOR_GROUP');
+    expect(err.message).toBe(
+      '"Sales Vienna" has a limit for "Per week" that Customer Management 0.10 cannot keep. Nothing was given. ' +
+      'Give the mandate under 0.11 instead. If your gateway does not offer 0.11, update the gateway.',
+    );
+  });
+
+  it('a renewal under a version that waits for the admin is refused, and the mandate itself goes on until it ends', async () => {
+    const same = profile('customers@0.10');
+    const more = { ...same, ttl: { default: 3600, max: 86400 * 365 } } as AgentProfile;
+    const id = mintAuthorizationId();
+    await setProfileConfig(TEAM_ID, 'customers@0.9', { approvers: ['alice'] });
+    mockInfra('alice', { 'customers@0.9': profile('customers@0.9'), 'customers@0.10': same }, ['alice']);
+    expect((await attestAs('alice', 'customers@0.10', same, { authorization_id: id })).status).toBe(201);
+    expect((await attestAs('alice', 'customers@0.10', same, { authorization_id: id, renew: true })).status).toBe(201);
+
+    mockInfra('alice', { 'customers@0.9': profile('customers@0.9'), 'customers@0.10': more }, ['alice']);
+    const res = await attestAs('alice', 'customers@0.10', more, { authorization_id: id, renew: true });
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).errors[0]).toMatchObject({ code: 'PROFILE_NOT_ENABLED_FOR_GROUP', carriedOverFrom: 'customers@0.9' });
+    expect(await getAuthzRevocation(id)).toBeNull();
+    expect(areaIsOn(await settingsInUse(TEAM_ID, 'customers@0.10'))).toBe(true);
   });
 
   describe('the area is looked at again after the grant is stored', () => {

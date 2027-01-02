@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { additionText, profileAdditions, type ComparableProfile } from '@/lib/profile-additions';
+import { additionText, additionTexts, profileAdditions, type ComparableProfile } from '@/lib/profile-additions';
 import { carry } from '@/lib/profile-config-copy';
 import { compareVersionsDesc, profileKeyOf } from '@/lib/profile-versions';
 
@@ -143,6 +143,25 @@ describe('everything else waits for the admin', () => {
     expect(profileAdditions(old, now)).toEqual([]);
     now.scopeSchema.fields.place.enum.push('roof');
     expect(profileAdditions(old, now)).toEqual([{ kind: 'choice', field: 'place', label: 'place', value: 'roof' }]);
+  });
+});
+
+describe('in words', () => {
+  it('one field says one thing, the most important one; the parts that have no field say one sentence together', () => {
+    const now = changed((d) => { bounds(d).daily_max.required = false; bounds(d).daily_max.unit = 'EUR'; bounds(d).daily_max.maximum = 20; d.retention_minimum = 1; d.content_binding.fields = []; d.ttl.max = 86400; });
+    expect(additionTexts(profileAdditions(BASE, now), '0.1').sort()).toEqual([
+      '"Per day" can be left empty',
+      'a mandate can last up to 1 day (10 minutes in 0.1)',
+      'another rule of this area changed',
+    ]);
+  });
+  it('several new choices of one field are one sentence', () => {
+    expect(additionTexts(profileAdditions(BASE, changed((d) => { d.scopeSchema.fields.place.enum.push('roof', 'wall'); })), '0.1')).toEqual(['new choices for "place": "roof", "wall"']);
+  });
+  it('a choice only in one of the two lists of a switch is seen', () => {
+    const older = changed((d) => { bounds(d).access.enum = ['all', 'some', 'none']; bounds(d).access.boundType.values = ['some', 'none']; });
+    const newer = changed((d) => { bounds(d).access.enum = ['some', 'none']; bounds(d).access.boundType.values = ['all', 'some', 'none']; });
+    expect(profileAdditions(older, newer)).toEqual([{ kind: 'choice', field: 'access', label: 'access', value: 'all' }]);
   });
 });
 

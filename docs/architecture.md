@@ -292,7 +292,10 @@ store.
 >    The answer for an older version is never more than the newest row allows
 >    (`limitedBy`): only people both name may give, the newest row's approvers and
 >    count apply, and the stricter cap. So taking a person out of the newest
->    settings takes them out of every version.
+>    settings takes them out of every version. When the older version cannot keep
+>    a cap of the newest row (it has no such limit, or counts it differently),
+>    nothing is given under it (`cap_not_kept`). The dashboard shows such older
+>    versions read-only: what it shows is worked out from two rows.
 > 2. **Is the area on for a mandate IN USE?** `settingsInUse` (ticket route,
 >    proposals, approvals). Its version's row, else the nearest older one; no
 >    comparison of versions. What waits for the admin waits for new mandates, and
