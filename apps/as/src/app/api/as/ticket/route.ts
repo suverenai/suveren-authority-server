@@ -54,7 +54,7 @@ import { computeToolArgsContentHash } from '@/lib/proposal-content';
 import { resolvePinnedProfile } from '@/lib/profile-pin';
 import { isUngovernedActionType, findInvalidAmount, findSwitchedOff } from '@/lib/ticket-governance';
 import { APPROVER_LEFT_MESSAGE } from '@/lib/member-side-effects';
-import { resolveProfileConfig, carryOverUnreadable } from '@/lib/profile-config-inherit';
+import { settingsInUse } from '@/lib/profile-config-inherit';
 import { areaIsOn } from '@/lib/profile-config-store';
 import { getGroup, getGroupMember, isTeamGroup, memberStatus } from '@/lib/groups-store';
 import { getUserByDid, getUserById } from '@/lib/users';
@@ -278,8 +278,8 @@ async function approvalsRequiredForTeam(
   groupId: string,
   profileId: string,
 ): Promise<{ approvals: number; governed: boolean }> {
-  const resolved = await resolveProfileConfig(groupId, profileId);
-  return { approvals: resolved.config?.approvals ?? 1, governed: resolved.config !== null };
+  const settings = await settingsInUse(groupId, profileId);
+  return { approvals: settings?.approvals ?? 1, governed: settings !== null };
 }
 
 /**
@@ -813,17 +813,8 @@ export async function POST(request: NextRequest) {
     if (record.groupId) {
       const ticketGroup = await getGroup(record.groupId);
       if (ticketGroup && !ticketGroup.isPersonal) {
-        const teamConfig = await resolveProfileConfig(record.groupId, record.profileId);
-        if (!areaIsOn(teamConfig.config)) {
-          // Settings exist for another version of this area but the profile source could not be read, so a carry-over
-          // could not be worked out: retryable (503), not "switched off". Nothing is refused for good, nothing dropped.
-          if (teamConfig.config === null && (await carryOverUnreadable(record.groupId, record.profileId))) {
-            return errorResponse(503, {
-              code: 'PROFILE_UNAVAILABLE',
-              message: 'The rules of this mandate could not be checked just now. Try again in a few minutes. Nothing ran.',
-              field: 'profileId',
-            });
-          }
+        // Only whether the area is on: a version that waits for the admin waits for new mandates, never for one in use.
+        if (!areaIsOn(await settingsInUse(record.groupId, record.profileId))) {
           return errorResponse(403, {
             code: 'PROFILE_NOT_ENABLED_FOR_GROUP',
             message:
@@ -1122,11 +1113,11 @@ export async function POST(request: NextRequest) {
 
     // P8.1: Load profile config for above-cap authorities so we can route
     // limit violations to 409 (approval_required) instead of 422/403 when
-    // approvers are configured. Build C: resolveProfileConfig() also covers
-    // a carried-over config, so an above-cap mandate still routes to the
+    // approvers are configured. settingsInUse() also covers
+    // carried-over settings, so an above-cap mandate still routes to the
     // right approvers if the group's settings moved to a newer version.
     const profileConfigForAboveCap = record.aboveCap
-      ? (await resolveProfileConfig(groupId, profileId)).config
+      ? await settingsInUse(groupId, profileId)
       : null;
 
     // SECURITY FIX (2026-10-15, regression since #86/b4be240): the mandate's

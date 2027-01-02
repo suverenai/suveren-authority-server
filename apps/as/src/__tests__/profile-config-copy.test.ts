@@ -13,10 +13,15 @@ describe('pickCopySource', () => {
       [`${D}@0.6`]: cfg(['u1']),
       [`${D}@0.7`]: cfg(['u2']),
       [`${D}@0.8`]: null,
-      [`${D}@0.9`]: cfg([]), // empty approvers = no settings
+      [`${D}@0.9`]: null,
       [`${D}@0.10`]: null,
     };
     expect(pickCopySource(`${D}@0.10`, configs)).toBe(`${D}@0.7`);
+  });
+
+  it('settings that name nobody are the word "off": nothing older is offered past them', () => {
+    const configs = { [`${D}@0.5`]: cfg(['u1']), [`${D}@0.6`]: { approvers: [], grantors: [] }, [`${D}@0.7`]: null };
+    expect(pickCopySource(`${D}@0.7`, configs)).toBeNull();
   });
 
   it('compares numerically: 0.9 is older than 0.10, never the other way round', () => {

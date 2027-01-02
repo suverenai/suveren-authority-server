@@ -523,14 +523,32 @@ describe('area switched off for the team', () => {
     expect(await errCode(res)).toBe('PROFILE_NOT_ENABLED_FOR_GROUP');
   });
 
-  it('settings only on another version and its profile cannot be read: retryable 503 PROFILE_UNAVAILABLE, not "switched off"', async () => {
+  it('a mandate in use under a version without own settings goes on under the older ones, and needs no comparison of the versions', async () => {
     mockTeam('alice');
     const id = await seed();
     await deleteProfileConfig(GROUP_ID, PROFILE_ID);
     await setProfileConfig(GROUP_ID, 'bk@0.0', { approvers: [], grantors: 'all', approvals: 1 });   // bk@0.0 is in no profile source
     const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(id)));
-    expect(res.status).toBe(503);
-    expect(await errCode(res)).toBe('PROFILE_UNAVAILABLE');
+    expect(res.status).toBe(201);
+  });
+
+  it('the nearest older settings name nobody: that is "off", no ticket, and the ones below them do not come back', async () => {
+    mockTeam('alice');
+    const id = await seed();
+    await deleteProfileConfig(GROUP_ID, PROFILE_ID);
+    await setProfileConfig(GROUP_ID, 'bk@0.0.1', { approvers: ['alice'] });
+    await setProfileConfig(GROUP_ID, 'bk@0.0.2', { approvers: [], grantors: [] });
+    const res = await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(id)));
+    expect(res.status).toBe(403);
+    expect(await errCode(res)).toBe('PROFILE_NOT_ENABLED_FOR_GROUP');
+  });
+
+  it('a later change of who may give does not stop a mandate in use, neither in its own version nor in a newer one', async () => {
+    mockTeam('alice');
+    const id = await seed();
+    await setProfileConfig(GROUP_ID, PROFILE_ID, { approvers: [], grantors: ['bob'] });
+    await setProfileConfig(GROUP_ID, 'bk@99.0', { approvers: [], grantors: ['bob'] });
+    expect((await ticketPOST(makeRequest('http://localhost/api/as/ticket', ticketBody(id)))).status).toBe(201);
   });
 
   it('settings that name no grantor are the same as no settings: no ticket', async () => {

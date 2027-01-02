@@ -1,171 +1,184 @@
 /**
- * Effective team profile config — carry-over across profile versions
- * ("Build C + B", 2026-10-10).
+ * A team's settings for a profile version: for GIVING a mandate (`resolveProfileConfig`), and for a mandate IN USE (`settingsInUse`).
  *
- * `profile-config-store.ts` stores approvers/caps per EXACT profile version
- * id, so a brand-new version (e.g. `customers@0.10` after `customers@0.9`)
- * starts with no config at all — every profile release used to re-lock every
- * team until an admin re-saved it (see that file's header + the mandate
- * route's team gate). This module computes, at READ time, what the config
- * WOULD be if the admin had copied it forward from the nearest older
- * configured version — reusing the exact same plan the dashboard's "Copy
- * settings from X" button already computes (`profile-config-copy.ts`), so
- * there is only one place that decides what carries over and what doesn't.
+ * `profile-config-store.ts` stores settings per EXACT profile version, so a brand-new version starts with none. For giving, the
+ * settings of a version are worked out on every read:
+ *   1. its own saved settings;
+ *   2. else those of the nearest older version with settings, carried over with the plan the dashboard's "Copy settings from X" uses
+ *      (`profile-config-copy.ts`), but only when the new version allows no more (`profile-additions.ts`), adds no limit, and drops
+ *      no cap the team set. Otherwise the admin confirms the version with a save;
+ *   3. and never more than the NEWEST saved settings of the area allow (`limitTo`): a person taken out there cannot give under an
+ *      older version whose own settings still name them, and its approvers and caps count there too.
+ * Settings that name nobody are the admin's word "off": nothing older comes back.
  *
- * Read-time, not persisted — the choice the task asked to make explicit:
- *   - no migration, no new column, no extra write on the ticket-issuance hot
- *     path (that path already does real work inside a locked transaction;
- *     adding a write here would extend how long the budget lock is held for
- *     no benefit — the ticket route doesn't even persist the config, it just
- *     reads it);
- *   - always reflects the CURRENT team roster — a member who leaves drops
- *     out of an inherited approver list on the very next read, with no
- *     cleanup job and no stale copy to invalidate;
- *   - "an explicit config always wins" falls out for free: the inherited
- *     value is only ever computed when `getProfileConfig(groupId, exactId)`
- *     is null, so there is never a race between an explicit row and an
- *     inherited one, and nothing to reconcile if the admin saves later;
- *   - auditable: nothing is written as a side effect of a GET or a ticket
- *     request, so a `group_profile_configs` row existing for (group,
- *     profile) is still exactly "an admin saved this" — never "the system
- *     guessed". The dashboard still offers Save, which is what turns an
- *     inherited config into an explicit one.
- * The cost is recomputing the plan on every read that misses the exact
- * version — one extra indexed query for the group's configs, two profile
- * lookups, and pure in-memory diffing — which is cheap next to the Ed25519
- * signing and DB transaction this already sits beside.
+ * A mandate in use is another question. A change of settings applies to mandates given from then on, so a ticket asks only whether
+ * the area is on for its version. What waits for the admin above, waits for new mandates; none in use stops for it.
+ *
+ * Nothing is persisted: a row still means "an admin saved this", a member who left drops out on the next read, and there is nothing
+ * to reconcile when the admin saves later.
  */
 
-import { getProfileConfig, getProfileConfigsForGroup, type ProfileConfig } from './profile-config-store';
-import { pickCopySource, planCopy, type FieldShape } from './profile-config-copy';
-import { profileAdditions, type ProfileAddition } from './profile-additions';
-import { resolveProfile } from './profiles-store';
+import {
+  areaIsOn, effectiveApprovals, effectiveGrantors, getProfileConfig, getProfileConfigsForGroup,
+  type CapConfig, type CapFieldShape, type ProfileConfig,
+} from './profile-config-store';
+import { capFieldsOf, carry, nearestOlder } from './profile-config-copy';
+import type { ProfileAddition } from './profile-additions';
+import { listAllProfiles, resolveProfile } from './profiles-store';
 import { getGroupMembers } from './groups-store';
-import { profileKeyOf } from './profile-versions';
+import { compareVersionsDesc, profileKeyOf, versionOf } from './profile-versions';
 
 export interface ProfileConfigGap {
   /**
-   * 'no_older_config' — no version of this profile has ever been configured
-   * for this group (or nobody the newest settings let give is still in the
-   * team) — the refusal is the same one the group has always gotten.
-   * 'new_fields_need_values' — an older version IS configured, but the new
-   * version adds number field(s) the admin has not put a value to; carrying
-   * those over automatically would be guessing a limit nobody set.
-   * 'allows_more' — an older version IS configured, but the new version
-   * allows more than it did (profile-additions.ts). The admin decided the
-   * settings without it, so the admin confirms them once for this version.
+   * 'no_older_config' — no older version has settings, or the nearest ones are off (they name nobody, or nobody they let give is
+   * still in the team).
+   * 'new_fields_need_values' — the new version adds limits the admin has not put a value to; carrying the settings over would be
+   * guessing a limit nobody set.
+   * 'allows_more' — the new version allows more than the one the admin decided on, or drops a cap the team set.
    */
   reason: 'no_older_config' | 'new_fields_need_values' | 'allows_more';
-  /** The nearest older configured version, when one exists but could not be
-   *  carried over automatically. Absent for 'no_older_config'. */
+  /** The older version the settings would come from (`gapFromNewestEnabled`: the one to copy from). Absent for 'no_older_config'. */
   sourceId?: string;
-  /** The new version's number fields the carried-over config has no cap
-   *  opinion on, when there are any. */
+  /** The new version's limits the source version does not have, when there are any. */
   newFields?: string[];
+  /** Their names in words, same order. */
+  newFieldLabels?: string[];
   /** What the new version allows beyond the source version. Present only for 'allows_more'. */
   additions?: ProfileAddition[];
 }
 
 export type ResolvedProfileConfig =
-  | { config: ProfileConfig; inheritedFrom: string | null }
+  /** `limitedBy`: the newest saved version, when it is newer than this one and limits it. */
+  | { config: ProfileConfig; inheritedFrom: string | null; limitedBy?: string }
   | { config: null; gap: ProfileConfigGap };
 
-function capFieldsOf(fields: Record<string, FieldShape> | undefined): Record<string, FieldShape> {
-  const out: Record<string, FieldShape> = {};
-  for (const [k, f] of Object.entries(fields ?? {})) {
-    if (k !== 'profile' && k !== 'path') out[k] = f;
-  }
-  return out;
+/** The settings a new mandate for this profile version is given under, or why there are none (see the header). */
+export async function resolveProfileConfig(groupId: string, profileId: string): Promise<ResolvedProfileConfig> {
+  const own = await resolveUnlimited(groupId, profileId);
+  if (own.config === null) return own;
+  const rows = await getProfileConfigsForGroup(groupId);
+  const newest = newestRow(profileId, rows);
+  if (newest === null || !isOlder(profileId, newest)) return own;
+  return { ...own, config: await limitTo(own.config, profileId, rows[newest], newest), limitedBy: newest };
 }
 
-/**
- * The effective profile config for a group:
- *   1. an explicit, saved config for this exact profile id, if there is one;
- *   2. else a carried-over config computed from the nearest older configured
- *      version of the same profile, when carrying it over is safe;
- *   3. else `gap` describing why the profile is not enabled for this group.
- */
-export async function resolveProfileConfig(
-  groupId: string,
-  profileId: string,
-): Promise<ResolvedProfileConfig> {
+async function resolveUnlimited(groupId: string, profileId: string): Promise<ResolvedProfileConfig> {
   const exact = await getProfileConfig(groupId, profileId);
   if (exact) return { config: exact, inheritedFrom: null };
 
-  const allConfigs = await getProfileConfigsForGroup(groupId);
-  const sourceId = pickCopySource(profileId, allConfigs);
-  if (!sourceId) return { config: null, gap: { reason: 'no_older_config' } };
+  const rows = await getProfileConfigsForGroup(groupId);
+  const sourceId = nearestOlder(profileId, rows);
+  if (!sourceId || !areaIsOn(rows[sourceId])) return { config: null, gap: { reason: 'no_older_config' } };
 
-  const sourceConfig = allConfigs[sourceId];
-  const [sourceProfile, targetProfile, members] = await Promise.all([
-    resolveProfile(sourceId),
-    resolveProfile(profileId),
-    getGroupMembers(groupId),
-  ]);
+  const [source, target, members] = await Promise.all([resolveProfile(sourceId), resolveProfile(profileId), getGroupMembers(groupId)]);
+  // Without both profiles nothing can be compared: refuse to guess. `carryOverUnreadable` tells this case apart.
+  if (!source || !target) return { config: null, gap: { reason: 'no_older_config' } };
 
-  // Can't compare field shapes without both profile definitions resolved —
-  // refuse to guess rather than carry over blind. Reported the same way as
-  // "nothing to carry over from" rather than invented as a new gap reason:
-  // a profile that can't be resolved is not a case the admin can act on by
-  // naming fields, only by the profile existing again.
-  if (!sourceProfile || !targetProfile) {
-    return { config: null, gap: { reason: 'no_older_config' } };
-  }
+  const memberIds = members.map((m) => m.userId);
+  const carried = carry(rows[sourceId], source, target, memberIds);
+  if ('config' in carried) return { config: carried.config, inheritedFrom: sourceId };
+  if (carried.waits.reason === 'no_older_config') return { config: null, gap: carried.waits };
 
-  const plan = planCopy(
-    sourceConfig,
-    capFieldsOf(sourceProfile.boundsSchema?.fields as Record<string, FieldShape> | undefined),
-    capFieldsOf(targetProfile.boundsSchema?.fields as Record<string, FieldShape> | undefined),
-    members.map((m) => m.userId),
-  );
-
-  // The new version allows more than the one the admin decided on: the admin confirms it with a save.
-  const additions = profileAdditions(sourceProfile, targetProfile);
-  if (additions.length > 0) {
-    return { config: null, gap: { reason: 'allows_more', sourceId, additions, ...(plan.newFields.length > 0 ? { newFields: plan.newFields } : {}) } };
-  }
-
-  // Safety condition: a NEW bound field the source version never had an
-  // opinion on blocks automatic carry-over. Stay not-enabled and name the
-  // field(s) so the refusal is actionable.
-  if (plan.newFields.length > 0) {
-    return { config: null, gap: { reason: 'new_fields_need_values', sourceId, newFields: plan.newFields } };
-  }
-
-  // Availability now turns on GRANTORS (TR5), not approvers — a team can
-  // have approvers with no grantors (nobody left to above-cap-approve is a
-  // different, unrelated gap; nobody left to GRANT is "not available", the
-  // same state a missing config produces). `'all'` is always available, by
-  // construction (every current+future member).
-  const grantorsEmpty = plan.grantors !== 'all' && plan.grantors.length === 0;
-  if (grantorsEmpty) {
-    // Every grantor on the source version has since left the team —
-    // carrying over would produce the exact "not available" state a
-    // missing config already produces, so report it as that, not as a
-    // config with an empty grantor list (which profile-config-store's own
-    // semantics treat as "not available" anyway, but this skips the
-    // round-trip through that equivalence for callers inspecting `gap`).
-    return { config: null, gap: { reason: 'no_older_config' } };
-  }
-
-  const config: ProfileConfig = {
-    approvers: plan.approvers,
-    grantors: plan.grantors,
-    approvals: plan.approvals,
-    ...(Object.keys(plan.caps).length > 0 ? { caps: plan.caps } : {}),
-  };
-  return { config, inheritedFrom: sourceId };
+  return { config: null, gap: { ...carried.waits, sourceId } };
 }
 
 /**
- * No settings resolved for this profile, but the group has settings for ANOTHER version of the same area, and a profile that
- * the carry-over needs could not be loaded (the profile source is unreachable). Then "no settings" is not a verdict: callers
- * answer a retryable 503 and refuse nothing for good. Only meaningful after `resolveProfileConfig` returned no config.
+ * The same gap, naming the newest older version the team can give under, as the dashboard and the gateway do: the settings may
+ * already carry over to a version between the saved one and this one. For the refusal a person reads.
+ */
+export async function gapFromNewestEnabled(groupId: string, profileId: string, gap: ProfileConfigGap): Promise<ProfileConfigGap> {
+  const savedId = gap.sourceId;
+  if (!savedId) return gap;
+  const [rows, members, all] = await Promise.all([getProfileConfigsForGroup(groupId), getGroupMembers(groupId), listAllProfiles()]);
+  const saved = all.find((p) => p.id === savedId);
+  const target = all.find((p) => p.id === profileId);
+  if (!saved || !target || !rows[savedId]) return gap;
+  const memberIds = members.map((m) => m.userId);
+  const between = all
+    .filter((p) => profileKeyOf(p.id) === profileKeyOf(profileId) && isOlder(p.id, profileId) && isOlder(savedId, p.id))
+    .sort((a, b) => compareVersionsDesc(versionOf(a.id), versionOf(b.id)));
+  for (const p of between) {
+    const step = carry(rows[savedId], saved, p, memberIds);
+    if (!('config' in step)) continue;
+    const last = carry(step.config, p, target, memberIds);
+    if ('waits' in last) return { ...last.waits, sourceId: p.id };
+  }
+  return gap;
+}
+
+/** Is `a` an older version than `b`? (0.9 is older than 0.10.) */
+const isOlder = (a: string, b: string): boolean => compareVersionsDesc(versionOf(a), versionOf(b)) > 0;
+
+/** The newest version of this area with saved settings, whatever they say. */
+function newestRow(profileId: string, rows: Readonly<Record<string, ProfileConfig>>): string | null {
+  const ids = Object.keys(rows).filter((id) => profileKeyOf(id) === profileKeyOf(profileId) && versionOf(id));
+  return ids.sort((a, b) => compareVersionsDesc(versionOf(a), versionOf(b)))[0] ?? null;
+}
+
+/**
+ * Settings of an older version, never more than the newest saved ones allow:
+ *   - who may give: only people both name;
+ *   - who approves, and how many: the newest settings, so nobody taken out there approves here;
+ *   - caps: the stricter of the two, for a limit both versions declare alike.
+ */
+async function limitTo(older: ProfileConfig, olderId: string, newest: ProfileConfig, newestId: string): Promise<ProfileConfig> {
+  const mine = effectiveGrantors(older);
+  const theirs = effectiveGrantors(newest);
+  const grantors = mine === 'all' ? theirs : theirs === 'all' ? mine : mine.filter((id) => theirs.includes(id));
+  const caps = Object.keys(newest.caps ?? {}).length === 0 ? older.caps : await stricterCaps(older, olderId, newest, newestId);
+  return { approvers: newest.approvers, grantors, approvals: effectiveApprovals(newest), ...(caps && Object.keys(caps).length > 0 ? { caps } : {}) };
+}
+
+async function stricterCaps(older: ProfileConfig, olderId: string, newest: ProfileConfig, newestId: string): Promise<Record<string, CapConfig>> {
+  const [a, b] = (await Promise.all([resolveProfile(olderId), resolveProfile(newestId)])).map(
+    (p) => p && (capFieldsOf(p) as Record<string, CapFieldShape>),
+  );
+  const caps: Record<string, CapConfig> = { ...older.caps };
+  for (const [field, cap] of Object.entries(newest.caps ?? {})) {
+    // A profile that cannot be read right now: the newest cap counts as it stands (the stricter answer).
+    if (a && !a[field]) continue;
+    if (a && b && !sameLimit(a[field], b[field])) continue;
+    const own = caps[field];
+    caps[field] = own ? stricter(own, cap, a?.[field]?.boundType?.values) : cap;
+  }
+  return caps;
+}
+
+const sameLimit = (a: CapFieldShape & { unit?: string }, b: (CapFieldShape & { unit?: string }) | undefined): boolean =>
+  !!b && a.unit === b.unit && JSON.stringify(a.boundType) === JSON.stringify(b.boundType);
+
+/** The lower number, or the choice further down its list (a switch is ordered from what it allows most to least). Hard if either is. */
+function stricter(a: CapConfig, b: CapConfig, values: readonly string[] | undefined): CapConfig {
+  const kind = a.kind === 'hard' || b.kind === 'hard' ? 'hard' : 'approval';
+  if (typeof a.value === 'number' && typeof b.value === 'number') return { value: Math.min(a.value, b.value), kind };
+  const rank = (v: number | string): number => values?.indexOf(String(v)) ?? -1;
+  return { value: rank(a.value) > rank(b.value) ? a.value : b.value, kind };
+}
+
+/**
+ * The team's settings behind a mandate in use: its version's own, else those of the nearest older version. Null: the team has none
+ * there. Whether they are on is the caller's question (`areaIsOn`). Never for giving: what waits for the admin there is not asked here (see the header).
+ */
+export async function settingsInUse(groupId: string, profileId: string): Promise<Pick<ProfileConfig, 'approvers' | 'grantors' | 'approvals'> | null> {
+  const exact = await getProfileConfig(groupId, profileId);
+  if (exact) return exact;
+  const rows = await getProfileConfigsForGroup(groupId);
+  const sourceId = nearestOlder(profileId, rows);
+  if (!sourceId) return null;
+  const members = new Set((await getGroupMembers(groupId)).map((m) => m.userId));
+  const { approvers, grantors, approvals } = rows[sourceId];
+  return { approvers: approvers.filter((id) => members.has(id)), ...(grantors !== undefined ? { grantors } : {}), approvals };
+}
+
+/**
+ * No settings resolved for this profile, but an older version of the area has settings that are on, and a profile the carry-over
+ * needs could not be loaded (the profile source is unreachable). Then "no settings" is not a verdict: callers answer a retryable
+ * 503 and refuse nothing for good. Only meaningful after `resolveProfileConfig` returned no config.
  */
 export async function carryOverUnreadable(groupId: string, profileId: string): Promise<boolean> {
-  const area = profileKeyOf(profileId);
-  const family = Object.keys(await getProfileConfigsForGroup(groupId)).filter((id) => id !== profileId && profileKeyOf(id) === area);
-  if (family.length === 0) return false;
-  const loaded = await Promise.all([profileId, ...family].map((id) => resolveProfile(id)));
+  const rows = await getProfileConfigsForGroup(groupId);
+  const sourceId = nearestOlder(profileId, rows);
+  if (!sourceId || !areaIsOn(rows[sourceId])) return false;
+  const loaded = await Promise.all([profileId, sourceId].map((id) => resolveProfile(id)));
   return loaded.some((p) => !p);
 }

@@ -58,6 +58,85 @@ describe('what a new version allows beyond the old one', () => {
       'a mandate can last up to 365 days (30 days in 0.1)',
       'a new kind of action: "sell"',
     ]);
-    expect(say(area({ fields: pick(['s']) }), area({ fields: pick(['l', 's']) }))).toEqual(['a new choice for Size: "l"']);
+    expect(say(area({ fields: pick(['s']) }), area({ fields: pick(['l', 's']) }))).toEqual(['a new choice for "Size": "l"']);
+  });
+});
+
+const BASE = {
+  id: 'x/garden@0.1', version: '0.1', name: 'Garden', description: 'd',
+  commitment_modes: ['review'], ownerSignature: { required: true },
+  boundsSchema: {
+    actionTypes: ['water', 'cut'], keyOrder: ['profile', 'daily_max', 'access'],
+    fields: {
+      profile: { type: 'string', required: true },
+      daily_max: { type: 'number', required: true, unit: 'count', displayName: 'Per day', description: 'x', maximum: 10, appliesTo: ['water', 'cut'], boundType: { kind: 'cumulative_count', window: 'monthly' } },
+      size_max: { type: 'number', required: false, boundType: { kind: 'per_transaction', of: 'size', requiredFor: ['water'] } },
+      access: { type: 'string', required: true, boundType: { kind: 'enum', values: ['all', 'some', 'none'] } },
+      hint: { type: 'string', required: false, enforced: false, boundType: { kind: 'enum', values: ['yes', 'no'] } },
+    },
+  },
+  scopeSchema: { keyOrder: ['place'], fields: { place: { type: 'string', enum: ['bed', 'lawn'], constraint: { type: 'string', requiredFor: ['water'] } } }, atLeastOne: [{ fields: ['place'] }] },
+  executionContextSchema: { fields: { place: { source: 'declared', required: true, constraint: { type: 'string' } } } },
+  content_binding: { version: '2', kind: 'jcs', fields: ['a'], required_fields: ['a'], appliesTo: ['water'] },
+  requiredGates: ['bounds', 'intent'], retention_minimum: 100, ttl: { default: 60, max: 600 },
+};
+type Draft = Record<string, any>;
+const changed = (f: (d: Draft) => void): Draft => { const d = structuredClone(BASE) as Draft; f(d); return d; };
+const bounds = (d: Draft) => d.boundsSchema.fields;
+
+describe('equal or narrower: carried over', () => {
+  it.each<[string, (d: Draft) => void]>([
+    ['only words, prefills and order', (d) => { Object.assign(d, { id: 'x/garden@0.2', version: '0.2', name: 'N', description: 'e', whatsNew: 'w' }); Object.assign(bounds(d).daily_max, { displayName: 'P', description: 'y', default: 3, toolsDescription: 't' }); d.ttl.default = 30; d.boundsSchema.keyOrder.reverse(); }],
+    ['a shorter maximum duration', (d) => { d.ttl.max = 599; }],
+    ['fewer action types, choices and modes', (d) => { d.boundsSchema.actionTypes = ['water']; bounds(d).access.boundType.values = ['some', 'none']; d.scopeSchema.fields.place.enum = ['bed']; }],
+    ['a lower maximum, and a first one', (d) => { bounds(d).daily_max.maximum = 9; bounds(d).size_max.maximum = 5; }],
+    ['a limit now required, for more actions', (d) => { bounds(d).size_max.required = true; bounds(d).size_max.boundType.requiredFor = ['water', 'cut']; }],
+    ['a limit that counts every action', (d) => { delete bounds(d).daily_max.appliesTo; }],
+    ['a new scope field, a further rule, a further gate, more content bound', (d) => { d.scopeSchema.fields.when = { type: 'string' }; d.scopeSchema.atLeastOne.push({ fields: ['when'] }); d.scopeSchema.fields.place.constraint.requiredFor.push('cut'); d.requiredGates.push('commitment'); d.content_binding.fields.push('b'); d.executionContextSchema.fields.when = { source: 'declared' }; }],
+    ['a limit gone that was declared not enforced', (d) => { delete bounds(d).hint; }],
+  ])('%s', (_w, f) => { expect(profileAdditions(BASE, changed(f))).toEqual([]); });
+});
+
+describe('everything else waits for the admin', () => {
+  it.each<[string, (d: Draft) => void, Draft]>([
+    ['no maximum duration any more', (d) => { delete d.ttl.max; }, { kind: 'duration', from: 600, to: null }],
+    ['a limit gone', (d) => { delete bounds(d).daily_max; }, { kind: 'limit_gone', field: 'daily_max', label: 'Per day' }],
+    ['a limit that can be left empty', (d) => { bounds(d).daily_max.required = false; }, { kind: 'limit_optional', field: 'daily_max' }],
+    ['a limit that skips an action another limit still allows', (d) => { bounds(d).daily_max.appliesTo = ['water']; bounds(d).size_max.boundType.requiredFor = ['water', 'cut']; }, { kind: 'limit_skips', value: 'cut' }],
+    ['a limit no longer required for an action', (d) => { bounds(d).size_max.boundType.requiredFor = []; }, { kind: 'limit_skips', field: 'size_max', value: 'water' }],
+    ['another window', (d) => { bounds(d).daily_max.boundType.window = 'daily'; }, { kind: 'rule', field: 'daily_max' }],
+    ['another unit', (d) => { bounds(d).daily_max.unit = 'EUR'; }, { kind: 'rule', field: 'daily_max' }],
+    ['a limit only the gateway enforces', (d) => { bounds(d).daily_max.enforcedBy = 'gatekeeper'; }, { kind: 'rule', field: 'daily_max' }],
+    ['a limit declared not enforced', (d) => { bounds(d).daily_max.enforced = false; }, { kind: 'rule', field: 'daily_max' }],
+    ['the choices in another order', (d) => { bounds(d).access.boundType.values.reverse(); }, { kind: 'rule', field: 'access' }],
+    ['the choices of a switch gone', (d) => { delete bounds(d).access.boundType.values; }, { kind: 'choice', field: 'access', value: null }],
+    ['the choices of a scope field gone', (d) => { delete d.scopeSchema.fields.place.enum; }, { kind: 'choice', field: 'place', value: null }],
+    ['a scope field gone', (d) => { d.scopeSchema.fields = {}; }, { kind: 'limit_gone', field: 'place' }],
+    ['a scope rule gone', (d) => { delete d.scopeSchema.atLeastOne; }, { kind: 'rule', field: 'scopeSchema.atLeastOne' }],
+    ['a further mode', (d) => { d.commitment_modes.push('automatic'); }, { kind: 'mode', value: 'automatic' }],
+    ['no list of modes any more', (d) => { delete d.commitment_modes; }, { kind: 'mode', value: 'automatic' }],
+    ['the own signature not needed', (d) => { d.ownerSignature.required = false; }, { kind: 'signature' }],
+    ['the own signature not mentioned', (d) => { delete d.ownerSignature; }, { kind: 'signature' }],
+    ['the list of action types gone', (d) => { delete d.boundsSchema.actionTypes; }, { kind: 'rule', field: 'boundsSchema.actionTypes' }],
+    ['a value of the call no longer checked', (d) => { d.executionContextSchema.fields = {}; }, { kind: 'rule', field: 'executionContextSchema.place' }],
+    ['less content bound', (d) => { d.content_binding.fields = []; }, { kind: 'rule', field: 'content_binding' }],
+    ['a gate gone', (d) => { d.requiredGates = ['bounds']; }, { kind: 'rule', field: 'requiredGates' }],
+    ['a shorter record', (d) => { d.retention_minimum = 99; }, { kind: 'rule', field: 'retention_minimum' }],
+    ['a key nobody knows, at the top', (d) => { d.free_pass = true; }, { kind: 'rule', field: 'free_pass' }],
+    ['a key nobody knows, in a limit', (d) => { bounds(d).daily_max.grace = 3; }, { kind: 'rule', field: 'daily_max' }],
+    ['a key nobody knows, in a kind of limit', (d) => { bounds(d).daily_max.boundType.grace = 3; }, { kind: 'rule', field: 'daily_max' }],
+    ['a key nobody knows, in the duration', (d) => { d.ttl.grace = 3; }, { kind: 'rule', field: 'ttl.grace' }],
+  ])('%s', (_w, f, want) => {
+    const got = profileAdditions(BASE, changed(f));
+    expect(got).toContainEqual(expect.objectContaining(want));
+    for (const a of got) expect(additionText(a, '0.1')).not.toMatch(/undefined|null|NaN/);
+  });
+
+  it('versions from before v0.7 name parts differently: renamed is not changed, and their scope choices are compared', () => {
+    const old = changed((d) => { d.contextSchema = d.scopeSchema; delete d.scopeSchema; d.requiredGates = ['bounds', 'decision_owner']; d.receipt_lookup = true; });
+    const now = changed((d) => { d.requiredGates = ['bounds', 'mandate_owner']; d.ticket_lookup = true; });
+    expect(profileAdditions(old, now)).toEqual([]);
+    now.scopeSchema.fields.place.enum.push('roof');
+    expect(profileAdditions(old, now)).toEqual([{ kind: 'choice', field: 'place', label: 'place', value: 'roof' }]);
   });
 });

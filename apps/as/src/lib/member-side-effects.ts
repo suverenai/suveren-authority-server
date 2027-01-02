@@ -35,7 +35,7 @@ import {
 import { getProposalsByDomain, updateProposal, refuseProposalAtomic, refusePendingProposalAtomic } from './proposal-store';
 import { getDb, withTransaction } from './db';
 import { getGroup, isTeamGroup } from './groups-store';
-import { resolveProfileConfig } from './profile-config-inherit';
+import { settingsInUse } from './profile-config-inherit';
 import { deciderLeftGroup, isV08, latestMandatePayloadFor } from './hap-version';
 import { profileKeyOf } from './profile-versions';
 import { deleteEndedContent } from './device-keys/proposal-retention';
@@ -259,11 +259,11 @@ async function settleApprovalsOfDeparted(groupId: string, userId: string): Promi
  * (or 1). The approve route commits on this count and the ticket route checks it (`approvalsRequiredForTeam` + the signed number).
  */
 async function approvalsNeeded(groupId: string, profileId: string, authorizationId: string): Promise<{ needed: number; governed: boolean }> {
-  const resolved = await resolveProfileConfig(groupId, profileId);
+  const settings = await settingsInUse(groupId, profileId);
   const mandate = await latestMandatePayloadFor(authorizationId);
   const signed = isV08(mandate?.version) ? mandate?.above_cap_approvals : undefined;
-  const needed = typeof signed === 'number' && signed >= 1 ? signed : (resolved.config?.approvals ?? 1);
-  return { needed: Math.max(1, needed), governed: resolved.config !== null };
+  const needed = typeof signed === 'number' && signed >= 1 ? signed : (settings?.approvals ?? 1);
+  return { needed: Math.max(1, needed), governed: settings !== null };
 }
 
 export const AREA_SWITCHED_OFF_REASON = 'Revoked because the team switched this area off.';

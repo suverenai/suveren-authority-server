@@ -91,6 +91,8 @@ export async function GET(
       profileId,
       config: toClientProfileConfig(resolved.config, fields),
       inheritedFrom: resolved.inheritedFrom,
+      // Additive, and only when newer settings of the team limit this version.
+      ...(resolved.limitedBy ? { limitedBy: resolved.limitedBy } : {}),
     };
     if (!deviceKeysEnabled()) return NextResponse.json(answer);
 

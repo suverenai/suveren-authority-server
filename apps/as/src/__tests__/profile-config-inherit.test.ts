@@ -10,15 +10,15 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { AgentProfile } from '@humanagencyp/hap-core';
-import { resolveProfileConfig, type ResolvedProfileConfig } from '../lib/profile-config-inherit';
-import { setProfileConfig, resetProfileConfigStore, type ProfileConfig } from '../lib/profile-config-store';
+import { resolveProfileConfig, settingsInUse, type ResolvedProfileConfig } from '../lib/profile-config-inherit';
+import { areaIsOn, setProfileConfig, resetProfileConfigStore, type ProfileConfig } from '../lib/profile-config-store';
 import * as profilesModule from '../lib/profiles-store';
 import * as groupsModule from '../lib/groups-store';
 
 /** Narrow the resolver's union to the "found a config" branch for assertions. */
 function expectResolved(
   result: ResolvedProfileConfig,
-): { config: ProfileConfig; inheritedFrom: string | null } {
+): Extract<ResolvedProfileConfig, { inheritedFrom: string | null }> {
   if (result.config === null) throw new Error(`expected a config, got gap: ${JSON.stringify(result.gap)}`);
   return result;
 }
@@ -199,25 +199,21 @@ describe('resolveProfileConfig', () => {
     expect(expectGap(result).reason).toBe('no_older_config');
   });
 
-  it("drops a removed field's cap during carry-over", async () => {
-    await setProfileConfig(GROUP_ID, 'customers@0.9', {
-      approvers: ['alice'],
-      caps: { discount_max: 10, legacy_field_max: 99 },
-    });
+  it('a cap the team set on a limit the new version dropped waits for the admin, also when that limit was declared not enforced; a mandate in use goes on', async () => {
     mockMembers(['alice']);
     mockProfiles({
-      'customers@0.9': profile('customers@0.9', {
-        discount_max: { type: 'number' },
-        legacy_field_max: { type: 'number' },
-      }),
-      // 0.10 drops legacy_field_max entirely.
+      'customers@0.9': profile('customers@0.9', { discount_max: { type: 'number' }, legacy_max: { type: 'number', displayName: 'Legacy', enforced: false } as never }),
       'customers@0.10': profile('customers@0.10', { discount_max: { type: 'number' } }),
     });
+    await setProfileConfig(GROUP_ID, 'customers@0.9', { approvers: ['alice'], caps: { discount_max: 10, legacy_max: 99 } });
+    expect(expectGap(await resolveProfileConfig(GROUP_ID, 'customers@0.10'))).toEqual({
+      reason: 'allows_more', sourceId: 'customers@0.9', additions: [{ kind: 'limit_gone', field: 'legacy_max', label: 'Legacy' }],
+    });
+    expect(await settingsInUse(GROUP_ID, 'customers@0.10')).toMatchObject({ approvers: ['alice'], approvals: 1 });
 
-    const result = expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.10'));
-
-    expect(result.config).toEqual({ approvers: ['alice'], grantors: ['alice'], approvals: 1, caps: { discount_max: { value: 10, kind: 'approval' } } });
-    expect(result.inheritedFrom).toBe('customers@0.9');
+    // Without a cap on it nothing the admin decided is lost.
+    await setProfileConfig(GROUP_ID, 'customers@0.9', { approvers: ['alice'], caps: { discount_max: 10 } });
+    expect(expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.10')).config.caps).toEqual({ discount_max: { value: 10, kind: 'approval' } });
   });
 
   it('refuses to carry over automatically when the new version adds a field needing a value', async () => {
@@ -234,6 +230,45 @@ describe('resolveProfileConfig', () => {
     expect(gap.reason).toBe('new_fields_need_values');
     expect(gap.sourceId).toBe('customers@0.9');
     expect(gap.newFields).toEqual(['discount_max']);
+  });
+
+  it('settings that name nobody are the word "off": nothing older comes back, for giving, for use, and in older versions', async () => {
+    mockMembers(['old']);
+    mockProfiles(Object.fromEntries(['0.5', '0.6', '0.7'].map((v) => [`customers@${v}`, profile(`customers@${v}`, {})])));
+    await setProfileConfig(GROUP_ID, 'customers@0.5', { approvers: ['old'] });
+    await setProfileConfig(GROUP_ID, 'customers@0.6', { approvers: [], grantors: [] });
+    expect(expectGap(await resolveProfileConfig(GROUP_ID, 'customers@0.7'))).toEqual({ reason: 'no_older_config' });
+    expect(areaIsOn(await settingsInUse(GROUP_ID, 'customers@0.7'))).toBe(false);
+    expect(areaIsOn(expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.5')).config)).toBe(false);
+    // A mandate given under 0.5 while it was on is in use: 0.5 itself was never switched off.
+    expect(areaIsOn(await settingsInUse(GROUP_ID, 'customers@0.5'))).toBe(true);
+  });
+
+  it('an older version is never more than the newest settings allow: people, approvers, count and caps; and never more than its own', async () => {
+    const count = { type: 'number', unit: 'count', boundType: { kind: 'cumulative_count', window: 'daily' } } as never;
+    const other = { type: 'number', unit: 'EUR', boundType: { kind: 'cumulative_sum', window: 'daily' } } as never;
+    const access = { type: 'string', boundType: { kind: 'enum', values: ['all', 'some', 'none'] } } as never;
+    mockMembers(['a', 'b', 'c', 'd']);
+    mockProfiles({
+      'customers@0.5': profile('customers@0.5', { x_max: count, y_max: count, z_max: count, access }),
+      'customers@0.7': profile('customers@0.7', { x_max: count, y_max: count, z_max: other, access }),
+    });
+    await setProfileConfig(GROUP_ID, 'customers@0.5', { approvers: ['a', 'd'], grantors: ['a', 'b'], caps: { x_max: { value: 100, kind: 'hard' }, access: { value: 'some', kind: 'hard' }, z_max: { value: 7, kind: 'hard' } } });
+    await setProfileConfig(GROUP_ID, 'customers@0.7', { approvers: ['c'], grantors: ['b', 'c'], approvals: 1, caps: { x_max: { value: 50, kind: 'hard' }, y_max: { value: 5, kind: 'hard' }, z_max: { value: 1, kind: 'hard' }, access: { value: 'all', kind: 'hard' } } });
+
+    const r = expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.5'));
+    expect(r).toEqual({
+      inheritedFrom: null, limitedBy: 'customers@0.7',
+      config: {
+        grantors: ['b'], approvers: ['c'], approvals: 1,
+        caps: { x_max: { value: 50, kind: 'hard' }, y_max: { value: 5, kind: 'hard' }, access: { value: 'some', kind: 'hard' }, z_max: { value: 7, kind: 'hard' } }, // z counts something else in 0.7
+      },
+    });
+    // The newest version itself and everything above it are not limited by anything.
+    expect(expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.7')).limitedBy).toBeUndefined();
+    // "Everyone" on one side leaves the list of the other.
+    await setProfileConfig(GROUP_ID, 'customers@0.7', { approvers: [], grantors: 'all' });
+    expect(expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.5')).config.grantors).toEqual(['a', 'b']);
   });
 
   it('does not block on a field that already has a cap carried over from the source', async () => {

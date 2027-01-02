@@ -205,7 +205,7 @@ describe('POST /api/as/mandate — profile config carry-over (Build C+B)', () =>
 
   it('a version that allows more is refused, naming what it adds and the button the admin presses', async () => {
     const PROFILE_9 = profile('customers@0.9');
-    const PROFILE_10 = { ...profile('customers@0.10', { discount_max: { type: 'number', required: false, boundType: { kind: 'per_transaction', of: 'discount_max' } } }), ttl: { default: 3600, max: 86400 * 365 } } as AgentProfile;
+    const PROFILE_10 = { ...profile('customers@0.10', { discount_max: { type: 'number', displayName: 'Highest discount', required: false, boundType: { kind: 'per_transaction', of: 'discount_max' } } }), ttl: { default: 3600, max: 86400 * 365 } } as AgentProfile;
     await setProfileConfig(TEAM_ID, 'customers@0.9', { approvers: [], grantors: 'all' });
     mockInfra('alice', { 'customers@0.9': PROFILE_9, 'customers@0.10': PROFILE_10 }, ['alice']);
 
@@ -215,11 +215,49 @@ describe('POST /api/as/mandate — profile config carry-over (Build C+B)', () =>
     const err = (await res.json()).errors[0];
     expect(err).toMatchObject({ code: 'PROFILE_NOT_ENABLED_FOR_GROUP', field: 'profile_id', carriedOverFrom: 'customers@0.9', newFields: ['discount_max'], additions: [{ kind: 'duration', from: 86400, to: 86400 * 365 }] });
     expect(err.message).toBe(
-      '"Sales Vienna" has not enabled Customer Management 0.10 yet. It adds to 0.9: a mandate can last up to 365 days (1 day in 0.9); a new limit: discount_max. ' +
+      '"Sales Vienna" has not enabled Customer Management 0.10 yet. It adds to 0.9: a mandate can last up to 365 days (1 day in 0.9); a new limit: "Highest discount". ' +
       'An admin of "Sales Vienna" opens the team\'s settings, presses "Copy settings from 0.9" and saves.',
     );
     // The version the team has settings for works as before.
     expect((await attestAs('alice', 'customers@0.9', PROFILE_9)).status).toBe(201);
+  });
+
+  it('the refusal names the newest version the team can give under, as the dashboard button does, not the one last saved', async () => {
+    const P: Record<string, AgentProfile> = { 'customers@0.5': profile('customers@0.5'), 'customers@0.6': profile('customers@0.6'), 'customers@0.7': { ...profile('customers@0.7'), ttl: { default: 3600, max: 86400 * 365 } } as AgentProfile };
+    await setProfileConfig(TEAM_ID, 'customers@0.5', { approvers: ['alice'] });
+    mockInfra('alice', P, ['alice']);
+    vi.spyOn(profilesModule, 'listAllProfiles').mockResolvedValue(Object.values(P));
+
+    const err = (await (await attestAs('alice', 'customers@0.7', P['customers@0.7'])).json()).errors[0];
+
+    expect(err.carriedOverFrom).toBe('customers@0.6');
+    expect(err.message).toContain('It adds to 0.6: a mandate can last up to 365 days (1 day in 0.6).');
+    expect(err.message).toContain('"Copy settings from 0.6"');
+    expect(err.message).not.toContain('0.5');
+  });
+
+  it('a person the newest settings took out gets no mandate under an older version whose own settings still name them; the others do', async () => {
+    const P = Object.fromEntries(['0.5', '0.6', '0.7'].map((v) => [`customers@${v}`, profile(`customers@${v}`)]));
+    await setProfileConfig(TEAM_ID, 'customers@0.5', { approvers: ['old', 'bob'] });
+    await setProfileConfig(TEAM_ID, 'customers@0.7', { approvers: ['admin'], grantors: ['admin', 'bob'] });
+    for (const v of ['0.5', '0.6', '0.7']) { // its own row, carried over, the newest row
+      mockInfra('old', P, ['admin', 'bob', 'old']);
+      const res = await attestAs('old', `customers@${v}`, P[`customers@${v}`]);
+      expect(res.status, v).toBe(403);
+      expect((await res.json()).errors[0].code, v).toBe('OWNER_NOT_APPROVER');
+      mockInfra('bob', P, ['admin', 'bob', 'old']);
+      expect((await attestAs('bob', `customers@${v}`, P[`customers@${v}`])).status, v).toBe(201);
+    }
+  });
+
+  it('the newest settings leave nobody for an older version: the person is refused, with the version that decides', async () => {
+    const P = Object.fromEntries(['0.5', '0.7'].map((v) => [`customers@${v}`, profile(`customers@${v}`)]));
+    await setProfileConfig(TEAM_ID, 'customers@0.5', { approvers: ['old'] });
+    await setProfileConfig(TEAM_ID, 'customers@0.7', { approvers: ['admin'] });
+    mockInfra('old', P, ['admin', 'old']);
+    const err = (await (await attestAs('old', 'customers@0.5', P['customers@0.5'])).json()).errors[0];
+    expect(err.code).toBe('OWNER_NOT_APPROVER');
+    expect(err.message).toContain("The team's newest settings (0.7) decide who may give, for older versions too.");
   });
 
   describe('the area is looked at again after the grant is stored', () => {
