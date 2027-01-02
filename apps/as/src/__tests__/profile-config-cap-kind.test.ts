@@ -115,6 +115,9 @@ describe('PUT profile-config — cap kind on cumulative bounds', () => {
       vi.spyOn(groupsModule, 'getGroupMember').mockResolvedValue({
         groupId: GROUP_ID, userId: 'alice', domains: ['alice'], joinedAt: 0, status: 'active',
       });
+      vi.spyOn(groupsModule, 'getActiveGroupMember').mockResolvedValue({
+        groupId: GROUP_ID, userId: 'alice', domains: ['alice'], joinedAt: 0, status: 'active',
+      }); // the routes ask for an ACTIVE membership (item 72)
       await setProfileConfig(GROUP_ID, PROFILE_ID, {
         approvers: ['bob'],
         caps: { send_daily_max: { value: 50, kind: 'approval' }, amount_max: { value: 100, kind: 'approval' } },
@@ -133,6 +136,9 @@ describe('PUT profile-config — cap kind on cumulative bounds', () => {
       vi.spyOn(groupsModule, 'getGroupMember').mockResolvedValue({
         groupId: GROUP_ID, userId: 'alice', domains: ['alice'], joinedAt: 0, status: 'active',
       });
+      vi.spyOn(groupsModule, 'getActiveGroupMember').mockResolvedValue({
+        groupId: GROUP_ID, userId: 'alice', domains: ['alice'], joinedAt: 0, status: 'active',
+      }); // the routes ask for an ACTIVE membership (item 72)
       await setProfileConfig(GROUP_ID, PROFILE_ID, {
         approvers: ['bob'],
         caps: { send_daily_max: { value: 50, kind: 'approval' } },

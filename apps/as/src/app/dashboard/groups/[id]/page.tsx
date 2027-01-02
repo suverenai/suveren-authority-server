@@ -12,6 +12,7 @@ import { DeleteGroupForm } from './DeleteGroupForm';
 import { JoinRequests } from './JoinRequests';
 import { LeaveGroupForm } from './LeaveGroupForm';
 import { isOneCompany } from '@/lib/config';
+import { LEFT_TEAM_TEXT } from '@/lib/left-team-text';
 import { deviceKeysEnabled } from '@/lib/device-keys/flag';
 import { memberIsListed, teamHasList } from '@/lib/device-keys/team-trust';
 
@@ -38,6 +39,16 @@ export default async function GroupDetailPage({
 
   const membership = await getGroupMember(params.id, user.id);
   if (!membership) notFound();
+  // Text round 2026-12-31, item 72 (decided A): after leaving (or being disabled) the team's page and its data are refused:
+  // no name, no members, no email addresses, no invite code.
+  if (memberStatus(membership) === 'disabled' && group.createdBy !== user.id) {
+    return (
+      <div className="card" data-testid="team-page-refused">
+        <p>{LEFT_TEAM_TEXT.pageRefused}</p>
+        <Link href="/dashboard/groups">My Teams</Link>
+      </div>
+    );
+  }
 
   const isAdmin = group.createdBy === user.id;
   const activeTab = searchParams.tab || 'members';
