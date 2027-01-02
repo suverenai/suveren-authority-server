@@ -29,7 +29,7 @@ export const CHALLENGE_LIMIT_PER_CALLER = 30;
 export const CHALLENGE_LIMIT_PER_KEY = 10;
 export const CHALLENGE_WINDOW_SECONDS = 60;
 export const GATEWAY_DEVICE_SESSION_TTL = 60 * 60; // 1 hour; the gateway signs in again by itself
-/** A phone's session: 12 hours after the check that opened it, an hour without a write. */
+/** A phone's session: 12 hours after the check that opened it, an hour without a write (that hour ends reads too, B3). */
 export const PHONE_SESSION_TTL = 12 * 60 * 60;
 export const PHONE_IDLE_LIMIT = 60 * 60;
 
@@ -158,8 +158,9 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
  * The device session of a request, or null. Only the device-key routes call this.
- * A phone's session past a limit refuses a WRITE with `SESSION_EXPIRED` (401) and is deleted; the same session's
- * reads after the idle hour still answer until the 12 hours end.
+ * A phone's session past a limit is deleted. After the idle hour (an hour without a write) every call, a read included,
+ * is refused with `SESSION_EXPIRED` (401) (owner decision B3, 2026-12-30: request content is the sensitive part); a read
+ * still never refreshes the idle clock. After the 12 hours a write is `SESSION_EXPIRED` and a read is a plain 401.
  */
 export async function resolveDeviceAuth(request: NextRequest): Promise<DeviceAuth | null> {
   const token = bearerToken(request);
@@ -175,11 +176,27 @@ export async function resolveDeviceAuth(request: NextRequest): Promise<DeviceAut
   const write = !SAFE_METHODS.has(request.method.toUpperCase());
   const phone = row.kind === 'approve-app';
   const removed = row.removed_seq !== null;
-  const idle = phone && write && row.last_use_at !== null && row.last_use_at + PHONE_IDLE_LIMIT <= now;
-  if (row.expires_at <= now || removed || idle) {
+  const over = row.expires_at <= now || removed;
+  const idle = !over && phone && row.last_use_at !== null && row.last_use_at + PHONE_IDLE_LIMIT <= now;
+  if (over) {
     await sql`delete from sessions where token = ${token}`.execute(getDb());
     if (phone && write && !removed) throw new DeviceRouteError(401, 'SESSION_EXPIRED', 'the phone session ended; check again to continue');
     return null;
+  }
+  if (idle) {
+    // Only a session still idle at the delete ends: a write that refreshed the clock after the select above keeps it (B3 review).
+    const { rows: ended } = await sql<{ token: string }>`
+      delete from sessions where token = ${token} and last_use_at + ${PHONE_IDLE_LIMIT} <= ${now} returning token
+    `.execute(getDb());
+    if (ended[0]) throw new DeviceRouteError(401, 'SESSION_EXPIRED', 'the phone session ended; check again to continue');
+    // No row deleted: either a write refreshed the clock, or a parallel call ended the session first. Only the first goes on.
+    const { rows: still } = await sql<{ last_use_at: number | null }>`
+      select last_use_at from sessions where token = ${token}
+    `.execute(getDb());
+    const lastUse = still[0]?.last_use_at;
+    if (lastUse === undefined || lastUse === null || lastUse + PHONE_IDLE_LIMIT <= now) {
+      throw new DeviceRouteError(401, 'SESSION_EXPIRED', 'the phone session ended; check again to continue');
+    }
   }
   const user = await getUserById(row.user_id);
   if (!user || user.status === 'suspended') return null;
