@@ -16,6 +16,8 @@ phone approval app is served by the same container, on its own address.
 - The Authority Server image, as a registry address or as a file for `docker load`.
 - Access to Docker Hub, or to a mirror of it (see "Offline mirror" below): install.sh pulls the
   Caddy and Postgres images, also when the Authority Server image comes from a file.
+- Gateways: Suveren Gateway 0.58.0 and 0.59.0 work with this server. A team approval above the
+  team's limit needs gateway 0.59.0 on the computer of the person who gave the mandate.
 - Phones: they must be able to reach both names. If the server is only inside the company
   network, people connect to the company VPN first. Push notifications do not need the VPN
   (the server sends them outward), opening the app does.
@@ -221,7 +223,9 @@ from what Caddy adds, to count login and approval attempts per caller.
   `create-admin` in `secrets/.admin-create.out` until the key file is saved).
 - **Lost administrator passkey.** Another administrator removes your passkeys on the Users page. Then they send you a login link from the same page, and you register a new passkey. If no administrator can sign in, run `docker compose exec as suveren-as create-admin --email <new address>` and sign in as that new administrator. Your own API key no longer works once you approved a dashboard passkey on a device. To avoid this, register a second administrator (`create-admin`) before you rely on the first.
 - **Update:** make a backup, set the new `AS_IMAGE` in `.env`, run `docker compose up -d`.
-  Go back only by restoring the backup taken before and starting the previous image.
+  Go back: if the release notes of the new version say the database did not change, set the old
+  `AS_IMAGE` and run `docker compose up -d`. Otherwise restore the backup taken before and start
+  the previous image.
 - **Postgres major version.** The bundled database is `postgres:16.x`, pinned by digest in
   `compose.yaml`. Minor and patch updates (16.x) are a change of that line and `docker compose up -d`.
   A new major version (17 and up) cannot open the old data folder: make a backup, `docker compose down`,
@@ -242,6 +246,13 @@ from what Caddy adds, to count login and approval attempts per caller.
   that host and port at your firewall.
 - **Offline mirror:** pin by digest (`image@sha256:...`) in `AS_IMAGE` and `PROXY_IMAGE`; the
   Postgres image is named in `compose.yaml`.
+
+## Known limits
+
+- **Without email (`EMAIL_TRANSPORT=none`) a person cannot finish a recovery with the master code.**
+  The recovery sends a link by email, and no email is sent. Set up SMTP before people need it.
+- **A Setup mandate lasts at most 30 days on this server.** The server ships the Setup profile
+  `delegation@0.6`, whose longest duration is 30 days.
 
 ## Not tested yet
 
