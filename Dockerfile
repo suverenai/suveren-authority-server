@@ -18,9 +18,13 @@ ARG NODE_IMAGE=node:22-alpine@sha256:9b3daf9d7e9859e656fbee474011092d9235b866b0f
 # (a tag or a commit sha); GATEWAY_SHA is the commit it MUST resolve to: the build fails if they differ, so a
 # moved tag or a rewritten branch can never change what ships. To move to a new gateway release change both
 # together. This is the only place they are written (scripts/selfhost-image-check.sh reads GATEWAY_SHA here).
-# Gateway release 0.58.0 (tag v0.58.0): the phone app with team approval. Needs the runtime AS-address tag (`suveren-as-url`, since 0.54.0).
-ARG GATEWAY_REF=8377fbf179b5ff910f67735ddc6fbd0a587a6b35
-ARG GATEWAY_SHA=8377fbf179b5ff910f67735ddc6fbd0a587a6b35
+# RELEASE-STEP (0.6.5), not done yet: the gateway's tag v0.59.0 does not exist. Until then this is the commit on the gateway's
+# main that 0.59.0 is made from. When the tag exists, put its commit (git rev-parse v0.59.0^{commit}) into both lines and
+# replace these three lines with: Gateway release 0.59.0 (tag v0.59.0).
+# The phone app must be 0.59.0 or newer: this server ends a phone's session after an idle hour for reads too, which older phone
+# apps show as an error. It needs the runtime AS-address tag (`suveren-as-url`, since 0.54.0).
+ARG GATEWAY_REF=1af45584d3cf255b64d7d56cf45ebd4857ec2335
+ARG GATEWAY_SHA=1af45584d3cf255b64d7d56cf45ebd4857ec2335
 
 # ---- deps: install once, cached while source changes ----------------------
 FROM ${NODE_IMAGE} AS deps
@@ -54,7 +58,9 @@ RUN npm run build:runtime --workspace=apps/as
 # apps/approve is built.
 # Needs a gateway release that contains the runtime AS-address tag (`suveren-as-url`, since 0.54.0): without it
 # the app is built with its default address and the image is not usable self-hosted (start.js says so at start).
-FROM ${NODE_IMAGE} AS approve
+# Built on the building machine's own platform: the result is static files, the same for every platform. Emulated, this stage's
+# `pnpm install` hung in the releases 0.6.0 and 0.6.4 (arm64 on an amd64 runner) until the job was cancelled, so no image came out.
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS approve
 ARG GATEWAY_REPO=https://github.com/suverenai/suveren-gateway.git
 ARG GATEWAY_REF
 ARG GATEWAY_SHA
@@ -71,8 +77,8 @@ RUN pnpm install --frozen-lockfile --filter @suveren/approve...
 RUN pnpm --filter @hap/core build \
  && pnpm --filter @suveren/approve build \
  && test -f apps/approve/dist/index.html
-# The gateway source is MIT-licensed: its licence notice travels with the built app.
-RUN test -f LICENSE && cp LICENSE apps/approve/dist/LICENSE
+# The gateway source is Apache-2.0 (since 0.55.0): its licence and NOTICE travel with the built app.
+RUN test -f LICENSE && test -f NOTICE && cp LICENSE NOTICE apps/approve/dist/
 
 # ---- runner: the actual production image -----------------------------------
 FROM ${NODE_IMAGE} AS runner
