@@ -82,6 +82,7 @@ The image has a command for the operator. Run it inside the container:
 | `create-user --email <email> [--name <name>]` | Adds a person to the team and prints a one-time sign-in code for them (24 hours, one use). They type it on the Connect page instead of an emailed code. No API key. |
 | `create-user --admin --email <email> [--name <name>]` | Creates an administrator and prints its API key once. The `ADMIN_USER_IDS` line it prints is optional emergency access: an id in that setting stays an administrator whatever the dashboard says. |
 | `create-admin --email <email> [--name <name>]` | The same as `create-user --admin`. |
+| `rotate-admin-key --email <email>` | Makes a new API key for an administrator and prints it once. The old key stops working at once. |
 | `key-fingerprint` | Prints the fingerprint of the signing key. A gateway shows the same fingerprint when it connects. |
 | `generate-signing-key <path>` | Writes a new signing key file. Never overwrites a file. |
 | `generate-vapid-key <path>` | Writes a new key file for push notifications. Never overwrites a file. |
@@ -91,7 +92,7 @@ There is no backup command. Use Postgres's own tools, as the install kit's READM
 
 ## Which version is running
 
-`GET /api/health` answers with the version, for example `"version": "0.3.0"`. It is the version
+`GET /api/health` answers with the version, for example `"version": "0.6.5"`. It is the version
 in `apps/as/package.json`; each release is tagged `vX.Y.Z` in this repository. The answer also says
 whether the database and the signing key work. A server started from the image adds how many
 migrations are applied. No login is needed.
@@ -150,7 +151,7 @@ and deletes it afterwards.
 
 Let your AI agents act — within bounds you control.
 
-The Authority Server manages authorization and accountability. It tracks who can authorize what, signs each mandate a person grants, and signs a ticket for each consequential action **before** it runs. Works for personal use or across teams.
+The Authority Server manages authorization and accountability. It tracks who can authorize what, signs each mandate a person grants, and signs a ticket for each consequential action **before** it runs. By default it serves one company: one team, and administrators add the people.
 
 ---
 
@@ -158,7 +159,7 @@ The Authority Server manages authorization and accountability. It tracks who can
 
 **Authorization** — Define what your agents are allowed to do. Set bounds, time limits, and choose between automatic execution or per-action review.
 
-**Personal or Team** — Use it solo or create a team. Assign roles to control who can approve what. For critical actions, require approval from multiple members.
+**One company, one team** — Administrators add people. Roles set who can approve what. Above a team limit, several members must approve. (Personal workspaces and teams people make themselves exist only with `SUVEREN_MULTI_COMPANY=on`.)
 
 **Automatic or Review** — Routine actions execute automatically within your bounds. High-stakes actions pause for your review before the agent acts.
 

@@ -32,11 +32,10 @@ and round-trip through the `pg` driver's automatic (de)serialization.
 | `device-keys/mandate-grants.ts`, `mandate-bodies.ts`, `mandate-receipts.ts` (new) | — | `mandate_grants` (PK `(mandate_id, mandate_version, op)`; unique `(user_id, nonce)`; the grant, its signature and check, `grant_hash`), `mandate_receipts` (PK `(mandate_id, mandate_version, key_id)`), `mandate_bodies` (PK `(mandate_id, mandate_version)`; ciphertext and device wraps only; `expires_at`); `mandate_issuances` (PK `(mandate_id, mandate_version)`; which version was issued under which authorization); migrations `025_mandate_grants.sql`, `026_mandate_issuances.sql` |
 | `rate-limit.ts` | `ratelimit:{key}:{bucket}` | `rate_limit_buckets` (`INSERT … ON CONFLICT DO UPDATE SET count = count + 1 RETURNING count`; `key` holds the caller's IP address, so expired rows are deleted by `housekeeping.ts`; index on `expires_at`, migration `040_privacy_retention.sql`, which also adds `waitlist_entries.rejected_at`) |
 | `store.ts` (v0.3 legacy) | `att:*`, `frame:*`, `log:*`, `user-attestations:*` | **None** — this module is dead in production (no route imports it; see its file header) and was left as in-memory-only rather than ported, to avoid giving dead code a false appearance of being load-bearing. |
-| `demo-limits.ts` | `demo:count:{type}:{date}` | **None** — stripped to a process-local in-memory counter. This file is being removed entirely by the parallel `as-selfhost-basics` branch; porting its Redis usage would be wasted work. |
 
 ## Retired, not carried forward
 
-Per `store-contract/README.md` → "Not testable here": the legacy
+Per `apps/as/src/__tests__/store-contract/README.md` → "Not testable here": the legacy
 (pre-user-scoped) idempotency-key fallback, plain-key API-key lookups, and
 `backfillContentIndex` (meaningless on Postgres — `content_hash` is a plain
 indexed column from day one, no separate structure to backfill). The two
@@ -44,7 +43,7 @@ Redis-only unit-test files exercising these (`legacy-api-key.test.ts`, and
 the Redis half of `authority-hardening.test.ts`) were deleted/trimmed
 accordingly.
 
-## Concurrency fixes (docs/conformance-detail.md C1–C4)
+## Concurrency fixes (C1–C4 in the internal conformance notes)
 
 - **C1 (cumulative bounds)**: `receipts-store.ts`'s `lockBudget(trx, groupId,
   profileId)` takes `pg_advisory_xact_lock(hashtextextended(key, 0))` — an

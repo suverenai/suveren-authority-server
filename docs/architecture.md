@@ -22,9 +22,9 @@ Follow the reference before you answer.
 
 | Repo | Owns | Does **not** own |
 |---|---|---|
-| `hap-core/` | The protocol contract — verification, hashing, attestation decode, canonicalisation. ~2k lines, the whole conformance surface. | Storage, transport, UI, accounts |
+| `hap-core/` | The protocol contract — verification, hashing, mandate decode, canonicalisation. ~2k lines, the whole conformance surface. | Storage, transport, UI, accounts |
 | `hap-profiles/` | Authority as data: what bounds exist per profile, how each is enforced (`boundType`), what scopes it | Any enforcement logic |
-| `content/` | The normative spec (v0.5: `protocol.md`, `governance.md`, `review.md`) | Implementation |
+| `content/` | The normative spec (one folder per version, newest v0.8: `protocol.md`, `governance.md`, `review.md`) | Implementation |
 | `suveren-gateway/` | Gatekeeper + Executor. Local enforcement, credential vault, MCP proxy, the human UI | Signing, cumulative limits |
 | `suveren-authority-server/` | Authority Server (`apps/as`): signing, cumulative limits, approval, revocation — **plus** the whole product surface (accounts, teams, admin, onboarding). `apps/as` is self-contained (its own copy of formerly shared code is in `apps/as/src/shared/`, enforced by `scripts/check-boundaries.mjs`) — see `apps/as`'s own module map below. | Credentials, tool execution |
 | `suveren-e2e/` | Real-stack tests: spawns a real AS, a real gateway, real MCP connectors | — |

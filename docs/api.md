@@ -412,6 +412,8 @@ A proposal whose content was deleted after its decision exports with `content: n
 ## Proposals
 
 A proposal is an action that waits for a person's decision (review mode, or a passed cap in `review_above_cap`).
+In a team, a `review` action above the team's cap waits for both: the Mandate Owner (`resolve`) and the listed
+above-cap approvers (`approve`). Below the cap the Mandate Owner decides alone.
 The shape is `Proposal` in `apps/as/src/lib/proposal-store.ts`.
 
 ### `POST /api/proposals` — file a proposal
