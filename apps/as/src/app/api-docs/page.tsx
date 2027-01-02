@@ -119,12 +119,9 @@ const API_GROUPS: EndpointGroup[] = [
         method: 'POST',
         path: '/api/auth/register',
         auth: 'Public',
-        description: 'Register a new user and get an API key',
+        description: 'Ask for an account. Only on a server with SUVEREN_MULTI_COMPANY=on; a one-company server answers 404. Sends a verification email; no account and no API key is returned.',
         body: '{ "name": "Alice", "email": "alice@example.com" }',
-        response: `{
-  "user": { "id": "...", "name": "Alice", "email": "...", "did": "did:key:..." },
-  "apiKey": "uuid"    // shown once, never retrievable again
-}`,
+        response: `{ "message": "Verification email sent. Please check your inbox.", "requiresApproval": true }`,
       },
       {
         method: 'POST',

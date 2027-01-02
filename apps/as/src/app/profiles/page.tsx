@@ -46,7 +46,7 @@ export default async function ProfilesPage({
       <main className="container">
         <div className="page-header">
           <h1>Profiles</h1>
-          <p>A profile is a reusable authorization template. It defines what an agent is allowed to do — which actions, through which execution paths, under which domain authority — before any attestation is issued. Profiles turn authorization policy into structured, machine-verifiable configuration.</p>
+          <p>A profile is a reusable authorization template. It defines what an agent is allowed to do — which actions, through which execution paths, under which domain authority — before any mandate is given. Profiles turn authorization policy into structured, machine-verifiable configuration.</p>
         </div>
 
         <VersionFilter
