@@ -36,7 +36,8 @@ it('A to E', async () => {
   await mandate('m4', 'cts-me', 'x/garden@0.11', 'old');
 
   const { database, counts: r } = await countTeamSettings();
-  expect(database).toMatchObject({ teams: 3, settings: 5, profiles: 2 });
+  const { rows: [own] } = await sql<{ n: number }>`select count(*)::int as n from groups where not is_personal`.execute(getDb()); // other test files leave teams behind
+  expect(database).toMatchObject({ teams: own.n, settings: 5, profiles: 2 });
   expect(database.name).toMatch(/^suveren_as_test_/);
   expect(JSON.stringify(database)).not.toMatch(/suveren_test|postgres:/); // no user, no password
   expect(r.A).toEqual([{ group_id: 'cts-a', newest_settings: 'x/garden@0.10', mandates_in_use_above: 2 }]);
