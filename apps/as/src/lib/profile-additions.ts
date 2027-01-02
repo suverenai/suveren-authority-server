@@ -7,7 +7,9 @@
  * type or field is named here.
  *   - Only words or a prefill: names, descriptions, what's new, tools, icons, defaults, key order.
  *   - Narrower: a shorter maximum duration, fewer action types, choices or modes, a lower or first `maximum`, a limit or scope
- *     field now required, a limit that counts or is required for more, a new scope field or rule, a further gate, more content bound.
+ *     field now required, a limit that counts or is required for more, a new scope field that must be filled in, a new scope rule,
+ *     a further gate, more content bound. (A new scope field that can be left empty may open something the older version did not
+ *     have, e.g. a list of what may be attached; it waits.)
  *   - A limit the older version declared as not enforced (`enforced: false`) was none, so its removal takes nothing away.
  * A bound field that is new is not listed here: `planCopy` reports it (`newFields`), and it waits too.
  *
@@ -33,6 +35,7 @@ export type ProfileAddition =
   | { kind: 'limit_optional'; field: string; label: string }
   /** The limit no longer counts, or is no longer required for, an action it governed. */
   | { kind: 'limit_skips'; field: string; label: string; value: string }
+  | { kind: 'scope_new'; field: string; label: string }
   | { kind: 'mode'; value: string }
   | { kind: 'signature' }
   /** Any other difference: a field whose rule changed, or a part of the profile (`field` is its path). */
@@ -149,6 +152,9 @@ function compareScope(was: Json, now: Json, out: ProfileAddition[]): void {
     if (!(field in fields)) out.push({ kind: 'limit_gone', field, label: labelOf(field, f) });
     else compareField(field, f, obj(fields[field]), null, out);
   }
+  for (const [field, raw] of Object.entries(fields)) {
+    if (!(field in obj(was.fields)) && obj(raw).required !== true) out.push({ kind: 'scope_new', field, label: labelOf(field, obj(raw)) });
+  }
 }
 
 /** One field both versions have. `actions`: the newer version's action types, for a bound. */
@@ -262,6 +268,8 @@ export function additionText(a: ProfileAddition, olderVersion: string): string {
       return `"${a.label}" can be left empty`;
     case 'limit_skips':
       return `"${a.label}" no longer covers the action "${a.value}"`;
+    case 'scope_new':
+      return `a new setting: "${a.label}"`;
     case 'mode':
       return a.value === 'automatic' ? 'the AI may be allowed to act without asking each time' : `a new way to decide: "${a.value}"`;
     case 'signature':

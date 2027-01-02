@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { additionText, profileAdditions, type ComparableProfile } from '@/lib/profile-additions';
+import { carry } from '@/lib/profile-config-copy';
+import { compareVersionsDesc, profileKeyOf } from '@/lib/profile-versions';
 
 /** A made-up area: the rule reads the profile's own declarations, never a profile's or a field's name. */
 function area(over: { ttlMax?: number; actionTypes?: string[] | null; fields?: Record<string, unknown>; scope?: Record<string, unknown> } = {}): ComparableProfile {
@@ -92,7 +96,7 @@ describe('equal or narrower: carried over', () => {
     ['a lower maximum, and a first one', (d) => { bounds(d).daily_max.maximum = 9; bounds(d).size_max.maximum = 5; }],
     ['a limit now required, for more actions', (d) => { bounds(d).size_max.required = true; bounds(d).size_max.boundType.requiredFor = ['water', 'cut']; }],
     ['a limit that counts every action', (d) => { delete bounds(d).daily_max.appliesTo; }],
-    ['a new scope field, a further rule, a further gate, more content bound', (d) => { d.scopeSchema.fields.when = { type: 'string' }; d.scopeSchema.atLeastOne.push({ fields: ['when'] }); d.scopeSchema.fields.place.constraint.requiredFor.push('cut'); d.requiredGates.push('commitment'); d.content_binding.fields.push('b'); d.executionContextSchema.fields.when = { source: 'declared' }; }],
+    ['a new scope field that must be filled in, a further rule, a further gate, more content bound', (d) => { d.scopeSchema.fields.when = { type: 'string', required: true }; d.scopeSchema.atLeastOne.push({ fields: ['when'] }); d.scopeSchema.fields.place.constraint.requiredFor.push('cut'); d.requiredGates.push('commitment'); d.content_binding.fields.push('b'); d.executionContextSchema.fields.when = { source: 'declared' }; }],
     ['a limit gone that was declared not enforced', (d) => { delete bounds(d).hint; }],
   ])('%s', (_w, f) => { expect(profileAdditions(BASE, changed(f))).toEqual([]); });
 });
@@ -112,6 +116,7 @@ describe('everything else waits for the admin', () => {
     ['the choices of a switch gone', (d) => { delete bounds(d).access.boundType.values; }, { kind: 'choice', field: 'access', value: null }],
     ['the choices of a scope field gone', (d) => { delete d.scopeSchema.fields.place.enum; }, { kind: 'choice', field: 'place', value: null }],
     ['a scope field gone', (d) => { d.scopeSchema.fields = {}; }, { kind: 'limit_gone', field: 'place' }],
+    ['a new scope field that can be left empty: it may open something the older version did not have', (d) => { d.scopeSchema.fields.source = { type: 'string', required: false, displayName: 'Sources' }; }, { kind: 'scope_new', field: 'source', label: 'Sources' }],
     ['a scope rule gone', (d) => { delete d.scopeSchema.atLeastOne; }, { kind: 'rule', field: 'scopeSchema.atLeastOne' }],
     ['a further mode', (d) => { d.commitment_modes.push('automatic'); }, { kind: 'mode', value: 'automatic' }],
     ['no list of modes any more', (d) => { delete d.commitment_modes; }, { kind: 'mode', value: 'automatic' }],
@@ -138,5 +143,71 @@ describe('everything else waits for the admin', () => {
     expect(profileAdditions(old, now)).toEqual([]);
     now.scopeSchema.fields.place.enum.push('roof');
     expect(profileAdditions(old, now)).toEqual([{ kind: 'choice', field: 'place', label: 'place', value: 'roof' }]);
+  });
+});
+
+/**
+ * Every step between two published versions that used to be carried over silently and now waits for the admin, read from the
+ * catalog this server ships (bundled-profiles). A new version that changes this list changes what teams have to confirm.
+ */
+describe('the published catalog', () => {
+  const dir = join(import.meta.dirname, '..', '..', 'bundled-profiles');
+  const byArea = new Map<string, Array<{ version: string } & Record<string, unknown>>>();
+  for (const [id, file] of Object.entries((JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8')) as { profiles: Record<string, string> }).profiles)) {
+    const profile = JSON.parse(readFileSync(join(dir, file), 'utf8'));
+    if (!profile.boundsSchema) continue;
+    const area = profileKeyOf(id).split('/').pop()!;
+    byArea.set(area, [...(byArea.get(area) ?? []), profile].sort((a, b) => compareVersionsDesc(b.version, a.version)));
+  }
+  const say = (area: string, from: string, to: string) => {
+    const at = (v: string) => byArea.get(area)!.find((p) => p.version === v)!;
+    return profileAdditions(at(from), at(to)).map((a) => additionText(a, from));
+  };
+
+  it('delegation 0.5 to 0.6: the fixed list of areas became any area', () => {
+    expect(say('delegation', '0.5', '0.6')).toEqual(['any value is possible for "Profiles the agent may propose mandates for"']);
+  });
+  it('email 0.8 to 0.9: documents can be attached', () => {
+    expect(say('email', '0.8', '0.9')).toEqual(['a new setting: "Allowed attachment sources"']);
+  });
+  it('the whole list', () => {
+    const waits: string[] = [];
+    for (const [area, versions] of byArea) {
+      versions.forEach((older, i) => versions.slice(i + 1).forEach((newer) => {
+        const plan = carry({ approvers: ['u'] }, older, newer, ['u']);
+        if ('waits' in plan && !plan.waits.newFields) waits.push(`${area} ${older.version} > ${newer.version}`);
+      }));
+    }
+    expect(waits.sort()).toMatchInlineSnapshot(`
+      [
+        "delegation 0.4 > 0.6",
+        "delegation 0.5 > 0.6",
+        "deploy 0.7 > 0.10",
+        "deploy 0.7 > 0.11",
+        "deploy 0.7 > 0.12",
+        "deploy 0.7 > 0.13",
+        "deploy 0.8 > 0.10",
+        "deploy 0.8 > 0.11",
+        "deploy 0.8 > 0.12",
+        "deploy 0.8 > 0.13",
+        "deploy 0.9 > 0.10",
+        "deploy 0.9 > 0.11",
+        "deploy 0.9 > 0.12",
+        "deploy 0.9 > 0.13",
+        "email 0.4 > 0.5",
+        "email 0.4 > 0.6",
+        "email 0.5 > 0.6",
+        "email 0.7 > 0.10",
+        "email 0.7 > 0.9",
+        "email 0.8 > 0.10",
+        "email 0.8 > 0.9",
+        "publish 0.4 > 0.8",
+        "publish 0.5 > 0.8",
+        "publish 0.6 > 0.8",
+        "publish 0.7 > 0.8",
+        "records 0.4 > 0.5",
+        "records 0.4 > 0.6",
+      ]
+    `);
   });
 });
