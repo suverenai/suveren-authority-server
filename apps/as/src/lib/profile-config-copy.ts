@@ -25,12 +25,12 @@ export interface CopyableConfig {
   caps?: Record<string, CopyableCapConfig>;
 }
 
-/** A config counts as "settings" only when it names at least one approver —
- *  the mandate route's team gate treats an empty grantor list as "not
- *  available to the team" (grantors defaults to approvers when a config has
- *  none of its own, so an empty `approvers` is still the right signal). */
+/** A config counts as "settings" when it names anyone: an approver, or someone who may give (`grantors`, `'all'` included;
+ *  absent grantors fall back to the approvers). Not `areaIsOn`: settings that name an approver but nobody who may give are
+ *  still the team's latest word, and skipping them would bring older ones back. */
 export function hasTeamSettings(config: CopyableConfig | null | undefined): boolean {
-  return !!config && Array.isArray(config.approvers) && config.approvers.length > 0;
+  if (!config) return false;
+  return config.approvers.length > 0 || config.grantors === 'all' || (config.grantors?.length ?? 0) > 0;
 }
 
 /**
@@ -38,7 +38,8 @@ export function hasTeamSettings(config: CopyableConfig | null | undefined): bool
  *
  * Null when the target already has settings, or when no OLDER version of the
  * same profile (same id up to the last `@`) has settings. Otherwise the
- * nearest older configured version — 0.10 is newer than 0.9.
+ * nearest older configured version — 0.10 is newer than 0.9. These are the
+ * team's settings: nothing older ever replaces them.
  */
 export function pickCopySource(
   targetId: string,

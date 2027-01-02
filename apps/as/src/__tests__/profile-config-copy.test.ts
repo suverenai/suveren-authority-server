@@ -35,6 +35,16 @@ describe('pickCopySource', () => {
     expect(pickCopySource(`${D}@0.10`, { [`${D}@0.9`]: cfg(['u1']), [`${D}@0.10`]: cfg(['u2']) })).toBeNull();
   });
 
+  it('the newest settings are the source, also when they name only who may give and no approver', () => {
+    const older = cfg(['u1']);
+    for (const newest of [{ approvers: [], grantors: ['u2'] }, { approvers: [], grantors: 'all' as const }]) {
+      expect(pickCopySource(`${D}@0.7`, { [`${D}@0.5`]: older, [`${D}@0.6`]: newest })).toBe(`${D}@0.6`);
+      expect(pickCopySource(`${D}@0.7`, { [`${D}@0.6`]: older, [`${D}@0.7`]: newest })).toBeNull(); // the target has settings of its own
+    }
+    // Names an approver but an empty list of people who may give: still the newest settings, nothing older replaces them.
+    expect(pickCopySource(`${D}@0.7`, { [`${D}@0.5`]: older, [`${D}@0.6`]: { approvers: ['u2'], grantors: [] } })).toBe(`${D}@0.6`);
+  });
+
   it('button when the target has caps but no approvers', () => {
     const configs = { [`${D}@0.9`]: cfg(['u1']), [`${D}@0.10`]: cfg([], { x: 1 }) };
     expect(pickCopySource(`${D}@0.10`, configs)).toBe(`${D}@0.9`);

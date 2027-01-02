@@ -119,6 +119,36 @@ describe('resolveProfileConfig', () => {
     expect(result.config).toEqual({ approvers: ['alice', 'bob'], grantors: ['alice', 'bob'], approvals: 1 });
   });
 
+  it('settings older than the newest saved ones never come back, whoever the newest ones name', async () => {
+    mockMembers(['admin', 'old']);
+    mockProfiles(Object.fromEntries(['0.5', '0.6', '0.7'].map((v) => [`customers@${v}`, profile(`customers@${v}`, {})])));
+    for (const newest of [
+      { approvers: [], grantors: ['admin'] },
+      { approvers: [], grantors: 'all' as const },
+      { approvers: ['admin'], grantors: [] },
+      { approvers: ['admin'], grantors: ['admin'] },
+    ]) {
+      await resetProfileConfigStore();
+      await setProfileConfig(GROUP_ID, 'customers@0.5', { approvers: ['old'] });
+      await setProfileConfig(GROUP_ID, 'customers@0.6', newest);
+
+      const result = await resolveProfileConfig(GROUP_ID, 'customers@0.7');
+
+      // 0.5 made 'old' the one who may give and approve. 0.6 replaced that.
+      expect(result.config?.approvers ?? [], JSON.stringify(newest)).not.toContain('old');
+      expect(result.config?.grantors ?? [], JSON.stringify(newest)).not.toContain('old');
+      if (result.config) expect(result.inheritedFrom).toBe('customers@0.6');
+    }
+  });
+
+  it('settings without an approver are not carried over: an admin enables the new version', async () => {
+    mockMembers(['admin', 'bob']);
+    mockProfiles(Object.fromEntries(['0.6', '0.7'].map((v) => [`customers@${v}`, profile(`customers@${v}`, {})])));
+    await setProfileConfig(GROUP_ID, 'customers@0.6', { approvers: [], grantors: 'all' });
+
+    expect(expectGap(await resolveProfileConfig(GROUP_ID, 'customers@0.7')).reason).toBe('no_older_config');
+  });
+
   it('drops an approver who has since left the team', async () => {
     await setProfileConfig(GROUP_ID, 'customers@0.9', { approvers: ['alice', 'bob'] });
     // bob is no longer a member.

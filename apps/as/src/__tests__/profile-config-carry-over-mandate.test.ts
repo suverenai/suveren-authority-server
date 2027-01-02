@@ -191,6 +191,18 @@ describe('POST /api/as/mandate — profile config carry-over (Build C+B)', () =>
     expect((await res.json()).errors[0].code).toBe('OWNER_NOT_APPROVER');
   });
 
+  it('a person only the settings of 0.5 named cannot give under 0.7 once 0.6 named somebody else', async () => {
+    const P = Object.fromEntries(['0.5', '0.6', '0.7'].map((v) => [`customers@${v}`, profile(`customers@${v}`)]));
+    await setProfileConfig(TEAM_ID, 'customers@0.5', { approvers: ['old'] });
+    await setProfileConfig(TEAM_ID, 'customers@0.6', { approvers: [], grantors: ['admin'] });
+    mockInfra('old', P, ['admin', 'old']);
+
+    const res = await attestAs('old', 'customers@0.7', P['customers@0.7']);
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).errors[0].code).toBe('PROFILE_NOT_ENABLED_FOR_GROUP');
+  });
+
   describe('the area is looked at again after the grant is stored', () => {
     it('a switch-off that lands between the first check and the store ends the new authorization (403, revoked)', async () => {
       const PROFILE_9 = profile('customers@0.9');

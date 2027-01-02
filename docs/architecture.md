@@ -285,7 +285,9 @@ store.
 > configured version forward — reusing `profile-config-copy.ts`'s own
 > `pickCopySource`/`planCopy` — else a structured `gap` (`no_older_config` or
 > `new_fields_need_values`, the latter naming the blocking field(s)) that the
-> refusal below is built from. Nothing is persisted: an explicit row always
+> refusal below is built from. The newest saved settings that name an approver or
+> someone who may give are the team's settings; nothing older ever replaces them.
+> Settings without an approver are not carried over. Nothing is persisted: an explicit row always
 > wins because the carry-over is only computed when the exact lookup misses,
 > and a departed approver or a removed field's cap drops out on every read
 > because membership and the profile schema are read fresh each time — see

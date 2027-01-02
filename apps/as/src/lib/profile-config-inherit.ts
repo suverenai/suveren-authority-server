@@ -45,8 +45,9 @@ import { profileKeyOf } from './profile-versions';
 export interface ProfileConfigGap {
   /**
    * 'no_older_config' — no version of this profile has ever been configured
-   * for this group (or the only candidate's approvers have all left the
-   * team) — the refusal is the same one the group has always gotten.
+   * for this group (or the newest settings name no approver, or nobody
+   * they let give is still in the team) — the refusal is the same one the
+   * group has always gotten.
    * 'new_fields_need_values' — an older version IS configured, but the new
    * version adds number field(s) the admin has not put a value to; carrying
    * those over automatically would be guessing a limit nobody set.
@@ -91,6 +92,8 @@ export async function resolveProfileConfig(
   if (!sourceId) return { config: null, gap: { reason: 'no_older_config' } };
 
   const sourceConfig = allConfigs[sourceId];
+  // The newest settings name no approver: not carried over, an admin enables the new version. Nothing older stands in for them.
+  if (sourceConfig.approvers.length === 0) return { config: null, gap: { reason: 'no_older_config' } };
   const [sourceProfile, targetProfile, members] = await Promise.all([
     resolveProfile(sourceId),
     resolveProfile(profileId),
