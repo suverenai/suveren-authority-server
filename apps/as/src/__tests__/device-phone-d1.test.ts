@@ -39,6 +39,13 @@ const resolveRoute = await import('../app/api/proposals/[id]/resolve/route');
 const mandatesRoute = await import('../app/api/mandates/route');
 const profileRoute = await import('../app/api/profiles/[id]/route');
 const proposalsRoute = await import('../app/api/proposals/route');
+const proposalRoute = await import('../app/api/proposals/[id]/route');
+const mandatesMineRoute = await import('../app/api/mandates/mine/route');
+const ticketsMineRoute = await import('../app/api/tickets/mine/route');
+const authorizationRoute = await import('../app/api/authorizations/[id]/route');
+const confirmationsRoute = await import('../app/api/devices/confirmations/route');
+const confirmationRoute = await import('../app/api/devices/confirmations/[id]/route');
+const resetRoute = await import('../app/api/identity/reset/route');
 const { createSession } = await import('../lib/session');
 const { getDb } = await import('../lib/db');
 const { approveAppMayCall } = await import('../lib/auth');
@@ -270,13 +277,87 @@ describe('a phone session\'s limits (plan 6.2, DEC-47)', () => {
     expect(await alive(p.token)).toBe(false);
   });
 
-  it('a read does not refresh the idle clock and still answers after the idle hour', async () => {
+  it('a read inside the idle hour answers and does not refresh the idle clock', async () => {
     const p = await phonePerson();
-    const before = now() - 3601;
+    const before = now() - 3000;
     await setSession(p.token, { last_use_at: before });
     expect((await read(p)).status).toBe(200);
     const r = await sql<{ last_use_at: number }>`select last_use_at from sessions where token = ${p.token}`.execute(getDb());
     expect(r.rows[0].last_use_at).toBe(before);
+  });
+
+  // Owner decision B3 (2026-12-30): the idle hour ends reads too. Before, a read after the idle hour still answered
+  // until the 12 hours ended, so an unlocked phone left open showed what was waiting. Every read route a phone may call.
+  it('after the idle hour every read a phone makes is 401 SESSION_EXPIRED and the session is gone (B3)', async () => {
+    const reads: Array<[string, (p: PhonePerson) => Promise<Response>]> = [
+      ['chain', read],
+      ['proposals list', (p) => proposalsRoute.GET(req(`/api/proposals?domain=${p.userId}`, { method: 'GET', headers: p.bearer }))],
+      ['proposal (sealed content)', (p) => proposalRoute.GET(req('/api/proposals/p1', { method: 'GET', headers: p.bearer }), { params: Promise.resolve({ id: 'p1' }) })],
+      ['mandates', (p) => mandatesRoute.GET(req('/api/mandates', { method: 'GET', headers: p.bearer }))],
+      ['mandates mine', (p) => mandatesMineRoute.GET(req('/api/mandates/mine', { method: 'GET', headers: p.bearer }))],
+      ['tickets mine', (p) => ticketsMineRoute.GET(req('/api/tickets/mine', { method: 'GET', headers: p.bearer }))],
+      ['authorization', (p) => authorizationRoute.GET(req('/api/authorizations/a1', { method: 'GET', headers: p.bearer }), { params: { id: 'a1' } })],
+      ['confirmations', (p) => confirmationsRoute.GET(req('/api/devices/confirmations', { method: 'GET', headers: p.bearer }))],
+      ['confirmation', (p) => confirmationRoute.GET(req('/api/devices/confirmations/c1', { method: 'GET', headers: p.bearer }), ids('c1'))],
+      ['identity reset', (p) => resetRoute.GET(req('/api/identity/reset', { method: 'GET', headers: p.bearer }))],
+    ];
+    for (const [name, call] of reads) {
+      const p = await phonePerson();
+      await setSession(p.token, { last_use_at: now() - 3601 });
+      const res = await call(p);
+      expect(res.status, name).toBe(401);
+      expect(await errCode(res), name).toBe('SESSION_EXPIRED');
+      expect(await alive(p.token), name).toBe(false);
+    }
+  });
+
+  it('the idle hour ends at exactly 3600 s without a write: a read then is SESSION_EXPIRED', async () => {
+    const p = await phonePerson();
+    await setSession(p.token, { last_use_at: now() - 3600 });
+    const res = await read(p);
+    expect(res.status).toBe(401);
+    expect(await errCode(res)).toBe('SESSION_EXPIRED');
+    expect(await alive(p.token)).toBe(false);
+  });
+
+  it('parallel reads after the idle hour are all refused (the app reads its lists three at a time)', async () => {
+    for (let round = 0; round < 5; round++) {
+      const p = await phonePerson();
+      await setSession(p.token, { last_use_at: now() - 3601 });
+      const answers = await Promise.all([read(p), read(p), read(p)]);
+      // None answers. A call that arrives after another one deleted the session finds no session at all: its token is then
+      // unknown like any other (plain 401), which the app reads as an ended session too.
+      const codes = await Promise.all(answers.map(async (res) => `${res.status} ${(await errCode(res)) ?? ''}`.trim()));
+      for (const c of codes) expect(c, `round ${round}: ${codes.join(', ')}`).toMatch(/^401\b/);
+      expect(codes.some((c) => c === '401 SESSION_EXPIRED'), codes.join(', ')).toBe(true);
+      expect(await alive(p.token)).toBe(false);
+    }
+  });
+
+  it('a read that finds the session idle keeps it when a write refreshed the clock meanwhile (no lost refresh)', async () => {
+    const p = await phonePerson();
+    await setSession(p.token, { last_use_at: now() - 3601 });
+    // The write's refresh lands between the read's select and its delete: played by refreshing the clock in the first
+    // query the read makes after its select (the delete itself runs after it).
+    const { resolveDeviceAuth } = await import('../lib/device-keys/device-session');
+    const exec = getDb().getExecutor();
+    const real = exec.executeQuery.bind(exec);
+    let refreshed = false;
+    (exec as unknown as { executeQuery: typeof real }).executeQuery = (async (q: Parameters<typeof real>[0], id: Parameters<typeof real>[1]) => {
+      if (!refreshed && /^delete from sessions where token = \$1 and last_use_at/.test(q.sql.trim())) {
+        refreshed = true;
+        await real({ ...q, sql: 'update sessions set last_use_at = $1 where token = $2', parameters: [now(), p.token] } as never, id);
+      }
+      return real(q, id);
+    }) as typeof real;
+    try {
+      const auth = await resolveDeviceAuth(req(`/api/devices/chain?did=x`, { method: 'GET', headers: p.bearer }));
+      expect(refreshed).toBe(true);
+      expect(auth?.token).toBe(p.token);
+    } finally {
+      (exec as unknown as { executeQuery: typeof real }).executeQuery = real;
+    }
+    expect(await alive(p.token)).toBe(true);
   });
 
   it('after the 12 hours a write is SESSION_EXPIRED and a read is plain 401', async () => {
