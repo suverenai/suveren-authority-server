@@ -214,7 +214,7 @@ accounts only. `attested_domains` is a wire name: the domains that signed.
 | 400 | `PROFILE_NOT_FOUND` | unknown `profile_id` |
 | 403 | `DID_MISMATCH` | `did` is not the caller's DID (also after the account moved to a new DID) |
 | 403 | `NOT_AUTHORIZED_FOR_MANDATE` | caller is not an active member of `group_id` |
-| 403 | `PROFILE_NOT_ENABLED_FOR_GROUP` | the team has no settings for this profile (may carry `newFields`, `carriedOverFrom`) |
+| 403 | `PROFILE_NOT_ENABLED_FOR_GROUP` | the team has no settings for this profile, or only for an older version that allows less (may carry `newFields`, `additions`, `carriedOverFrom`) |
 | 403 | `OWNER_NOT_APPROVER` | the caller is not a grantor of this profile in the team |
 | 403 | `MANDATE_GRANT_REQUIRED`, `MANDATE_REVOKED` | device-chain accounts: no grant; revoked while issuing |
 | 404 | `GROUP_NOT_FOUND` | |
