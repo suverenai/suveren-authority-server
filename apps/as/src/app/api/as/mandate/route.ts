@@ -54,6 +54,7 @@ import {
   type ProfileConfig,
   type CapFieldShape,
 } from '@/lib/profile-config-store';
+import { additionText } from '@/lib/profile-additions';
 import { resolveProfileConfig, carryOverUnreadable, type ProfileConfigGap } from '@/lib/profile-config-inherit';
 import { withAreaLock, AREA_SWITCHED_OFF_REASON } from '@/lib/member-side-effects';
 import { versionOf } from '@/lib/profile-versions';
@@ -100,8 +101,8 @@ function isCosignedRequest(requested: unknown): boolean {
 
 /**
  * Build C+B: the "profile not enabled for group" refusal, made actionable —
- * who to ask, and (when a carry-over was blocked by new fields) what the
- * admin needs to decide. Shared by every caller of resolveProfileConfig so
+ * who to ask, and (when a carry-over was blocked) what the new version adds
+ * and the admin needs to decide. Shared by every caller of resolveProfileConfig so
  * a gateway sees one message shape regardless of which branch produced it.
  */
 function profileNotEnabledError(
@@ -113,6 +114,25 @@ function profileNotEnabledError(
   const displayName = profileName ?? profileId.replace(/@.*$/, '').split('/').pop() ?? profileId;
   const version = versionOf(profileId);
   const askAdmin = `Ask an admin of "${group.name}" to enable ${displayName}${version ? ` ${version}` : ''}.`;
+
+  if (gap?.reason === 'allows_more' && gap.sourceId && gap.additions) {
+    // DRAFT wording.
+    const older = versionOf(gap.sourceId);
+    const adds = [
+      ...gap.additions.map((a) => additionText(a, older)),
+      ...(gap.newFields ?? []).map((f) => `a new limit: ${f}`),
+    ].join('; ');
+    return {
+      code: 'PROFILE_NOT_ENABLED_FOR_GROUP',
+      message:
+        `"${group.name}" has not enabled ${displayName} ${version} yet. It adds to ${older}: ${adds}. ` +
+        `An admin of "${group.name}" opens the team's settings, presses "Copy settings from ${older}" and saves.`,
+      field: 'profile_id',
+      additions: gap.additions,
+      ...(gap.newFields ? { newFields: gap.newFields } : {}),
+      carriedOverFrom: gap.sourceId,
+    };
+  }
 
   if (gap?.reason === 'new_fields_need_values' && gap.newFields && gap.newFields.length > 0) {
     const fieldWord = gap.newFields.length === 1 ? 'a new field' : 'new fields';

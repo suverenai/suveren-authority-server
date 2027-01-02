@@ -7,6 +7,7 @@ import { Hint } from '@/components/Hint';
 import { VersionFilter } from '@/components/VersionFilter';
 import { compareVersionsDesc, latestVersionPerProfile, versionOf } from '@/lib/profile-versions';
 import { pickCopySource, planCopy, type CopyPlan, type CopyableCapConfig, type CopyableConfig } from '@/lib/profile-config-copy';
+import { additionText, profileAdditions, type ComparableProfile } from '@/lib/profile-additions';
 
 type CapKind = 'hard' | 'approval';
 
@@ -85,6 +86,8 @@ interface CopySource {
   version: string;
   config: ProfileConfig;
   fields: Record<string, BoundsField>;
+  /** What this card's version allows beyond the source version, in words. */
+  additions: string[];
 }
 
 /**
@@ -286,7 +289,7 @@ function ProfileCard({
   const [removing, setRemoving] = useState(false);
   // Set while the form holds values copied from an older version. Purely
   // client-side: nothing is stored until the admin clicks Save.
-  const [copied, setCopied] = useState<{ version: string; plan: CopyPlan } | null>(null);
+  const [copied, setCopied] = useState<{ version: string; plan: CopyPlan; additions: string[] } | null>(null);
 
   function capsFromConfig(c: ProfileConfig | null): { values: Record<string, string>; kinds: Record<string, CapKind> } {
     const values: Record<string, string> = {};
@@ -365,7 +368,7 @@ function ProfileCard({
     }
     setEditCapValues(values);
     setEditCapKinds(kinds);
-    setCopied({ version: copySource.version, plan });
+    setCopied({ version: copySource.version, plan, additions: copySource.additions });
     setSaveError(null);
     setEditing(true);
   }
@@ -593,11 +596,15 @@ function ProfileCard({
           }}
         >
           <strong>Copied from {copied.version} — not saved yet.</strong> Check the values, then click Save.
-          {(copied.plan.droppedCaps.length > 0 ||
+          {(copied.additions.length > 0 ||
+            copied.plan.droppedCaps.length > 0 ||
             copied.plan.newFields.length > 0 ||
             copied.plan.droppedApprovers.length > 0 ||
             copied.plan.droppedGrantors.length > 0) && (
             <ul style={{ margin: '0.375rem 0 0 1rem', padding: 0 }}>
+              {copied.additions.map((a) => (
+                <li key={a}>New in {versionOf(profile.id)}: {a}.</li>
+              ))}
               {copied.plan.droppedCaps.map((d) => (
                 <li key={`cap-${d.field}`}>
                   <code className="mono">{d.field}</code>{' '}
@@ -634,7 +641,9 @@ function ProfileCard({
       {/* Read view */}
       {!editing && (config === null || isEmptyConfig) && (
         <p className="text-secondary text-sm">
-          Not enabled for this team — nobody can grant under it until an admin names at least one grantor.
+          {copySource && copySource.additions.length > 0
+            ? `Not enabled for this team yet. ${versionOf(profile.id)} adds to ${copySource.version}: ${copySource.additions.join('; ')}. To enable it, press "Copy settings from ${copySource.version}", then Save.`
+            : 'Not enabled for this team — nobody can grant under it until an admin names at least one grantor.'}
         </p>
       )}
 
@@ -1053,6 +1062,10 @@ export function ProfileConfigTab({
                 version: versionOf(sourceId),
                 config: configs[sourceId]!,
                 fields: capFieldsOf(fullProfiles[sourceId]),
+                additions: profileAdditions(
+                  fullProfiles[sourceId] as unknown as ComparableProfile,
+                  fullProfiles[profile.id] as unknown as ComparableProfile,
+                ).map((a) => additionText(a, versionOf(sourceId))),
               }
             : null;
 

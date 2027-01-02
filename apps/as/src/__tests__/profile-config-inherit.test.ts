@@ -141,12 +141,34 @@ describe('resolveProfileConfig', () => {
     }
   });
 
-  it('settings without an approver are not carried over: an admin enables the new version', async () => {
+  it('settings that name only who may give are carried over like any others', async () => {
     mockMembers(['admin', 'bob']);
     mockProfiles(Object.fromEntries(['0.6', '0.7'].map((v) => [`customers@${v}`, profile(`customers@${v}`, {})])));
     await setProfileConfig(GROUP_ID, 'customers@0.6', { approvers: [], grantors: 'all' });
 
-    expect(expectGap(await resolveProfileConfig(GROUP_ID, 'customers@0.7')).reason).toBe('no_older_config');
+    const result = expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.7'));
+
+    expect(result).toEqual({ config: { approvers: [], grantors: 'all', approvals: 1 }, inheritedFrom: 'customers@0.6' });
+  });
+
+  it('a version that allows more is not carried over, with or without approvers, also past a version in between', async () => {
+    mockMembers(['alice']);
+    const longer = (id: string) => ({ ...profile(id, {}), ttl: { default: 3600, max: 86400 * 365 } }) as AgentProfile;
+    mockProfiles({ 'customers@0.6': profile('customers@0.6', {}), 'customers@0.7': longer('customers@0.7'), 'customers@0.8': longer('customers@0.8') });
+    for (const config of [{ approvers: ['alice'] }, { approvers: [], grantors: 'all' as const }]) {
+      await resetProfileConfigStore();
+      await setProfileConfig(GROUP_ID, 'customers@0.6', config);
+      for (const target of ['customers@0.7', 'customers@0.8']) {
+        expect(expectGap(await resolveProfileConfig(GROUP_ID, target))).toEqual({
+          reason: 'allows_more', sourceId: 'customers@0.6', additions: [{ kind: 'duration', from: 86400, to: 86400 * 365 }],
+        });
+      }
+      // The admin confirms 0.7 with one save: 0.7 and everything that allows no more than 0.7 is enabled; 0.6 stays as it was.
+      await setProfileConfig(GROUP_ID, 'customers@0.7', config);
+      expect(expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.7')).inheritedFrom).toBeNull();
+      expect(expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.8')).inheritedFrom).toBe('customers@0.7');
+      expect(expectResolved(await resolveProfileConfig(GROUP_ID, 'customers@0.6')).inheritedFrom).toBeNull();
+    }
   });
 
   it('drops an approver who has since left the team', async () => {

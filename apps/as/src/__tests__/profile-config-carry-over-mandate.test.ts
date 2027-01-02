@@ -200,7 +200,26 @@ describe('POST /api/as/mandate — profile config carry-over (Build C+B)', () =>
     const res = await attestAs('old', 'customers@0.7', P['customers@0.7']);
 
     expect(res.status).toBe(403);
-    expect((await res.json()).errors[0].code).toBe('PROFILE_NOT_ENABLED_FOR_GROUP');
+    expect((await res.json()).errors[0].code).toBe('OWNER_NOT_APPROVER');
+  });
+
+  it('a version that allows more is refused, naming what it adds and the button the admin presses', async () => {
+    const PROFILE_9 = profile('customers@0.9');
+    const PROFILE_10 = { ...profile('customers@0.10', { discount_max: { type: 'number', required: false, boundType: { kind: 'per_transaction', of: 'discount_max' } } }), ttl: { default: 3600, max: 86400 * 365 } } as AgentProfile;
+    await setProfileConfig(TEAM_ID, 'customers@0.9', { approvers: [], grantors: 'all' });
+    mockInfra('alice', { 'customers@0.9': PROFILE_9, 'customers@0.10': PROFILE_10 }, ['alice']);
+
+    const res = await attestAs('alice', 'customers@0.10', PROFILE_10);
+
+    expect(res.status).toBe(403);
+    const err = (await res.json()).errors[0];
+    expect(err).toMatchObject({ code: 'PROFILE_NOT_ENABLED_FOR_GROUP', field: 'profile_id', carriedOverFrom: 'customers@0.9', newFields: ['discount_max'], additions: [{ kind: 'duration', from: 86400, to: 86400 * 365 }] });
+    expect(err.message).toBe(
+      '"Sales Vienna" has not enabled Customer Management 0.10 yet. It adds to 0.9: a mandate can last up to 365 days (1 day in 0.9); a new limit: discount_max. ' +
+      'An admin of "Sales Vienna" opens the team\'s settings, presses "Copy settings from 0.9" and saves.',
+    );
+    // The version the team has settings for works as before.
+    expect((await attestAs('alice', 'customers@0.9', PROFILE_9)).status).toBe(201);
   });
 
   describe('the area is looked at again after the grant is stored', () => {

@@ -287,7 +287,10 @@ store.
 > `new_fields_need_values`, the latter naming the blocking field(s)) that the
 > refusal below is built from. The newest saved settings that name an approver or
 > someone who may give are the team's settings; nothing older ever replaces them.
-> Settings without an approver are not carried over. Nothing is persisted: an explicit row always
+> A version that allows more than the configured one (`profileAdditions` in
+> `apps/as/src/lib/profile-additions.ts`: a longer maximum duration, a new action
+> type, choice or maximum) is not carried over either (`allows_more`): the admin
+> confirms it with one save. Nothing is persisted: an explicit row always
 > wins because the carry-over is only computed when the exact lookup misses,
 > and a departed approver or a removed field's cap drops out on every read
 > because membership and the profile schema are read fresh each time — see
@@ -295,7 +298,7 @@ store.
 > Profiles tab shows "Settings carried over from X" for this case (still via
 > Edit + Save, which is what turns it into an explicit row) and "Copy settings
 > from version X" only when carry-over is NOT already covering it (blocked by
-> a new field). The `PROFILE_NOT_ENABLED_FOR_GROUP` refusal
+> a new field, or by a version that allows more). The `PROFILE_NOT_ENABLED_FOR_GROUP` refusal
 > (`profileNotEnabledError` in the mandate route) names the team to ask and,
 > when relevant, the new fields an admin must set.
 

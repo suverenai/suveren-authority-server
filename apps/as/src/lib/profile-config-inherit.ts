@@ -38,6 +38,7 @@
 
 import { getProfileConfig, getProfileConfigsForGroup, type ProfileConfig } from './profile-config-store';
 import { pickCopySource, planCopy, type FieldShape } from './profile-config-copy';
+import { profileAdditions, type ProfileAddition } from './profile-additions';
 import { resolveProfile } from './profiles-store';
 import { getGroupMembers } from './groups-store';
 import { profileKeyOf } from './profile-versions';
@@ -45,20 +46,24 @@ import { profileKeyOf } from './profile-versions';
 export interface ProfileConfigGap {
   /**
    * 'no_older_config' — no version of this profile has ever been configured
-   * for this group (or the newest settings name no approver, or nobody
-   * they let give is still in the team) — the refusal is the same one the
-   * group has always gotten.
+   * for this group (or nobody the newest settings let give is still in the
+   * team) — the refusal is the same one the group has always gotten.
    * 'new_fields_need_values' — an older version IS configured, but the new
    * version adds number field(s) the admin has not put a value to; carrying
    * those over automatically would be guessing a limit nobody set.
+   * 'allows_more' — an older version IS configured, but the new version
+   * allows more than it did (profile-additions.ts). The admin decided the
+   * settings without it, so the admin confirms them once for this version.
    */
-  reason: 'no_older_config' | 'new_fields_need_values';
+  reason: 'no_older_config' | 'new_fields_need_values' | 'allows_more';
   /** The nearest older configured version, when one exists but could not be
-   *  carried over automatically. Present only for 'new_fields_need_values'. */
+   *  carried over automatically. Absent for 'no_older_config'. */
   sourceId?: string;
   /** The new version's number fields the carried-over config has no cap
-   *  opinion on. Present only for 'new_fields_need_values'. */
+   *  opinion on, when there are any. */
   newFields?: string[];
+  /** What the new version allows beyond the source version. Present only for 'allows_more'. */
+  additions?: ProfileAddition[];
 }
 
 export type ResolvedProfileConfig =
@@ -92,8 +97,6 @@ export async function resolveProfileConfig(
   if (!sourceId) return { config: null, gap: { reason: 'no_older_config' } };
 
   const sourceConfig = allConfigs[sourceId];
-  // The newest settings name no approver: not carried over, an admin enables the new version. Nothing older stands in for them.
-  if (sourceConfig.approvers.length === 0) return { config: null, gap: { reason: 'no_older_config' } };
   const [sourceProfile, targetProfile, members] = await Promise.all([
     resolveProfile(sourceId),
     resolveProfile(profileId),
@@ -115,6 +118,12 @@ export async function resolveProfileConfig(
     capFieldsOf(targetProfile.boundsSchema?.fields as Record<string, FieldShape> | undefined),
     members.map((m) => m.userId),
   );
+
+  // The new version allows more than the one the admin decided on: the admin confirms it with a save.
+  const additions = profileAdditions(sourceProfile, targetProfile);
+  if (additions.length > 0) {
+    return { config: null, gap: { reason: 'allows_more', sourceId, additions, ...(plan.newFields.length > 0 ? { newFields: plan.newFields } : {}) } };
+  }
 
   // Safety condition: a NEW bound field the source version never had an
   // opinion on blocks automatic carry-over. Stay not-enabled and name the
