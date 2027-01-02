@@ -275,27 +275,37 @@ store.
 > from the CURRENT profile schema rather than stored, are what actually
 > make a read-limit/enum cap hard — not this migration).
 >
-> **Team settings are per exact profile version — but carry over at read time
-> (Build C+B, 2026-10-10).** `group_profile_configs` is still keyed by the full
-> versioned id, so a new version has no row of its own. The gate (and every
-> other reader of a group's profile config) now calls
-> `resolveProfileConfig(group_id, profile_id)`
-> (`apps/as/src/lib/profile-config-inherit.ts`), which returns the exact row if
-> one exists, else computes what it WOULD be by carrying the nearest older
-> configured version forward — reusing `profile-config-copy.ts`'s own
-> `pickCopySource`/`planCopy` — else a structured `gap` (`no_older_config` or
-> `new_fields_need_values`, the latter naming the blocking field(s)) that the
-> refusal below is built from. Nothing is persisted: an explicit row always
-> wins because the carry-over is only computed when the exact lookup misses,
-> and a departed approver or a removed field's cap drops out on every read
-> because membership and the profile schema are read fresh each time — see
-> that file's header for why read-time beat persisting a copy. The dashboard's
-> Profiles tab shows "Settings carried over from X" for this case (still via
-> Edit + Save, which is what turns it into an explicit row) and "Copy settings
-> from version X" only when carry-over is NOT already covering it (blocked by
-> a new field). The `PROFILE_NOT_ENABLED_FOR_GROUP` refusal
-> (`profileNotEnabledError` in the mandate route) names the team to ask and,
-> when relevant, the new fields an admin must set.
+> **Team settings are per exact profile version, and worked out on every read.**
+> `group_profile_configs` is keyed by the full versioned id, so a new version has no
+> row of its own. `apps/as/src/lib/profile-config-inherit.ts` answers two questions.
+> Nothing it works out is persisted: a row still means "an admin saved this".
+>
+> 1. **May a mandate be GIVEN under this version, by whom, up to what?**
+>    `resolveProfileConfig` (mandate route, the profile-config GET, the approver
+>    keys). The version's own row, else the nearest older row carried over
+>    (`carry` in `profile-config-copy.ts`), else a `gap`. Carried over only when
+>    `profileAdditions` (`apps/as/src/lib/profile-additions.ts`) finds the new
+>    version equal or narrower, it adds no limit, and no cap the team set is lost;
+>    every other difference, known or not, waits until the admin saves. The
+>    nearest older row is the team's word whatever it says: one that names nobody
+>    means "off", and nothing older comes back.
+>    The answer for an older version is never more than the newest row allows
+>    (`limitedBy`): only people both name may give, the newest row's approvers and
+>    count apply, and the stricter cap. So taking a person out of the newest
+>    settings takes them out of every version. When the older version cannot keep
+>    a cap of the newest row (it has no such limit, or counts it differently),
+>    nothing is given under it (`cap_not_kept`). The dashboard shows such older
+>    versions read-only: what it shows is worked out from two rows.
+> 2. **Is the area on for a mandate IN USE?** `settingsInUse` (ticket route,
+>    proposals, approvals). Its version's row, else the nearest older one; no
+>    comparison of versions. What waits for the admin waits for new mandates, and
+>    a later change of who may give or approve does not change a mandate already
+>    given. To end one, the admin ends the mandate or switches the area off.
+>
+> The refusal (`PROFILE_NOT_ENABLED_FOR_GROUP`, `profileNotEnabledError` in the
+> mandate route) names what the version adds and the newest older version the
+> team can give under (`gapFromNewestEnabled`), the same one the dashboard's
+> "Copy settings from X" button names.
 
 ### 3.4 Review mode
 

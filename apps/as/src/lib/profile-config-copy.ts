@@ -2,13 +2,13 @@
  * "Copy settings from version X" — pure helpers for the team Profiles tab.
  *
  * A new profile version is a new profile id, and team settings
- * (`profile-config-store`) are enforced per EXACT id. Nothing here changes
- * that: these helpers only compute a PRE-FILL for the edit form. The admin
- * reviews it and saves through the normal PUT; until then nothing is stored.
- *
- * No imports beyond profile-versions — safe in client components.
+ * (`profile-config-store`) are stored per EXACT id. These helpers compute the
+ * PRE-FILL for the edit form, and (`carry`) whether the same settings may
+ * stand for the new version without the admin (profile-config-inherit.ts).
+ * Nothing here stores anything. Pure, safe in client components.
  */
 
+import { profileAdditions, type ComparableProfile, type ProfileAddition } from './profile-additions';
 import { compareVersionsDesc, profileKeyOf, versionOf } from './profile-versions';
 
 export type CapKind = 'hard' | 'approval';
@@ -25,40 +25,41 @@ export interface CopyableConfig {
   caps?: Record<string, CopyableCapConfig>;
 }
 
-/** A config counts as "settings" only when it names at least one approver —
- *  the mandate route's team gate treats an empty grantor list as "not
- *  available to the team" (grantors defaults to approvers when a config has
- *  none of its own, so an empty `approvers` is still the right signal). */
-export function hasTeamSettings(config: CopyableConfig | null | undefined): boolean {
-  return !!config && Array.isArray(config.approvers) && config.approvers.length > 0;
+/** Do these settings name anyone: an approver, or someone who may give (`grantors`, `'all'` included; absent grantors fall back
+ *  to the approvers)? Settings that name nobody are the admin's word "off". */
+export function namesSomeone(config: CopyableConfig | null | undefined): boolean {
+  if (!config) return false;
+  return config.approvers.length > 0 || config.grantors === 'all' || (config.grantors?.length ?? 0) > 0;
+}
+
+/** The nearest version older than `targetId` that has settings, whatever they say (0.10 is newer than 0.9); null when there is none. */
+export function nearestOlder(targetId: string, configs: Readonly<Record<string, unknown>>): string | null {
+  const key = profileKeyOf(targetId);
+  const targetVersion = versionOf(targetId);
+  if (!targetVersion) return null;
+  let best: string | null = null;
+  for (const [id, cfg] of Object.entries(configs)) {
+    if (!cfg || id === targetId || profileKeyOf(id) !== key || !versionOf(id)) continue;
+    // compareVersionsDesc(a, b) > 0 ⇔ a is older than b.
+    if (compareVersionsDesc(versionOf(id), targetVersion) <= 0) continue;
+    if (best === null || compareVersionsDesc(versionOf(id), versionOf(best)) < 0) best = id;
+  }
+  return best;
 }
 
 /**
  * The profile id to offer "Copy settings from" for `targetId`, or null.
  *
- * Null when the target already has settings, or when no OLDER version of the
- * same profile (same id up to the last `@`) has settings. Otherwise the
- * nearest older configured version — 0.10 is newer than 0.9.
+ * Null when the target already has settings, when no OLDER version of the same profile (same id up to the last `@`) has any, or
+ * when the nearest older ones name nobody: these are the team's settings, and nothing older ever replaces them.
  */
 export function pickCopySource(
   targetId: string,
   configs: Readonly<Record<string, CopyableConfig | null | undefined>>,
 ): string | null {
-  if (hasTeamSettings(configs[targetId])) return null;
-  const key = profileKeyOf(targetId);
-  const targetVersion = versionOf(targetId);
-  if (!targetVersion) return null;
-
-  let best: string | null = null;
-  for (const [id, cfg] of Object.entries(configs)) {
-    if (id === targetId || profileKeyOf(id) !== key) continue;
-    const v = versionOf(id);
-    if (!v || !hasTeamSettings(cfg)) continue;
-    // compareVersionsDesc(a, b) > 0 ⇔ a is older than b.
-    if (compareVersionsDesc(v, targetVersion) <= 0) continue;
-    if (best === null || compareVersionsDesc(v, versionOf(best)) < 0) best = id;
-  }
-  return best;
+  if (namesSomeone(configs[targetId])) return null;
+  const nearest = nearestOlder(targetId, configs);
+  return nearest !== null && namesSomeone(configs[nearest]) ? nearest : null;
 }
 
 export interface CopyPlan {
@@ -163,4 +164,49 @@ function isCappableField(shape: FieldShape): boolean {
 
 function valueMatchesFieldType(value: number | string, shape: FieldShape): boolean {
   return typeof value === 'number' ? isNumberField(shape) : shape.type === 'string';
+}
+
+/** A profile's limits by field name, without the two bookkeeping fields. */
+export function capFieldsOf(profile: ComparableProfile): Record<string, FieldShape> {
+  const fields = (profile as { boundsSchema?: { fields?: Record<string, FieldShape> } }).boundsSchema?.fields ?? {};
+  return Object.fromEntries(Object.entries(fields).filter(([k]) => k !== 'profile' && k !== 'path'));
+}
+
+/** Why settings are not carried over: see ProfileConfigGap (profile-config-inherit.ts). */
+export interface CarryWaits {
+  reason: 'no_older_config' | 'new_fields_need_values' | 'allows_more';
+  newFields?: string[];
+  newFieldLabels?: string[];
+  additions?: ProfileAddition[];
+}
+
+/** The settings `source` gives for `target`, or why they wait for the admin. */
+export function carry(
+  config: CopyableConfig, source: ComparableProfile, target: ComparableProfile, memberIds: readonly string[],
+): { config: CopyableConfig } | { waits: CarryWaits } {
+  const sourceFields = capFieldsOf(source);
+  const targetFields = capFieldsOf(target);
+  const plan = planCopy(config, sourceFields, targetFields, memberIds);
+
+  // Nobody they let give is still in the team: the same state as no settings at all.
+  if (plan.grantors !== 'all' && plan.grantors.length === 0) return { waits: { reason: 'no_older_config' } };
+
+  const label = (field: string): string => ((targetFields[field] ?? sourceFields[field]) as { displayName?: string } | undefined)?.displayName ?? field;
+  const newFields = plan.newFields.length > 0 ? { newFields: plan.newFields, newFieldLabels: plan.newFields.map(label) } : {};
+  const additions = profileAdditions(source, target);
+  // A cap the team set on a limit the new version no longer has is a decision the carry-over would drop.
+  for (const { field } of plan.droppedCaps) {
+    if (!additions.some((a) => 'field' in a && a.field === field)) additions.push({ kind: 'limit_gone', field, label: label(field) });
+  }
+  if (additions.length > 0) return { waits: { reason: 'allows_more', additions, ...newFields } };
+  if (plan.newFields.length > 0) return { waits: { reason: 'new_fields_need_values', ...newFields } };
+
+  return {
+    config: {
+      approvers: plan.approvers,
+      grantors: plan.grantors,
+      approvals: plan.approvals,
+      ...(Object.keys(plan.caps).length > 0 ? { caps: plan.caps } : {}),
+    },
+  };
 }

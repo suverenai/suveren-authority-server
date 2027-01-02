@@ -26,7 +26,7 @@ import { getGroup, isTeamGroup } from '@/lib/groups-store';
 import { getAuthorization } from '@/lib/authz-store';
 import { awaitingReconfirmation, reconfirmationMessage } from '@/lib/device-keys/approver-confirmation';
 import { deadMandateError, mandateEndedFor } from '@/lib/proposal-mandate-state';
-import { resolveProfileConfig } from '@/lib/profile-config-inherit';
+import { settingsInUse } from '@/lib/profile-config-inherit';
 import { signPayload } from '@/lib/keys';
 import { errorResponse } from '@/lib/error-envelope';
 import { contentHashMismatch, validateShownHash } from '@/lib/proposal-content';
@@ -131,10 +131,10 @@ export async function POST(
     // field). No team config (personal mode, or an owner-chosen
     // review_above_cap outside any team) → the decided default of 1, AND —
     // critically — `governed: false`.
-    const resolvedConfig = meta.groupId ? await resolveProfileConfig(meta.groupId, meta.profileId) : null;
+    const settings = meta.groupId ? await settingsInUse(meta.groupId, meta.profileId) : null;
     const signedApprovals = v08 ? (await latestMandatePayloadFor(proposal.authorizationId))?.above_cap_approvals : undefined;
-    const teamGoverned = resolvedConfig !== null && resolvedConfig.config !== null;
-    const requiredApprovals = resolvedConfig?.config?.approvals ?? 1;
+    const teamGoverned = settings !== null;
+    const requiredApprovals = settings?.approvals ?? 1;
 
     // TR5 (content/0.7/review.md "Group roles…", rule 4): the proposer of
     // an above-cap action never counts as one of its own approvers — even

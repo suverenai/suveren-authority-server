@@ -7,7 +7,7 @@ import { isValidAuthorizationId, getAuthorization, getDeferredCommitmentDomains,
 import { findNoRoomRefusal } from '@/lib/proposal-room';
 import { withMandateEnded } from '@/lib/proposal-mandate-state';
 import { resolveProfile } from '@/lib/profiles-store';
-import { resolveProfileConfig } from '@/lib/profile-config-inherit';
+import { settingsInUse } from '@/lib/profile-config-inherit';
 import { resolvePinnedProfile } from '@/lib/profile-pin';
 import { reviewNeedsAboveCapApprovers } from '@/lib/review-above-cap';
 import { isUngovernedActionType, findSwitchedOff } from '@/lib/ticket-governance';
@@ -314,7 +314,7 @@ export async function POST(request: NextRequest) {
         // Only the above-cap path (a released gateway files it with an empty `pending_domains`). An ordinary review
         // proposal of the same mandate keeps no approvers, or the owner loses it from their queue and approvers
         // could commit without them.
-        const configured = (await resolveProfileConfig(record.groupId, record.profileId)).config?.approvers ?? [];
+        const configured = (await settingsInUse(record.groupId, record.profileId))?.approvers ?? [];
         pendingApproversToStore = configured.length > 0 ? [...configured] : undefined;
       }
     }
@@ -386,7 +386,7 @@ export async function POST(request: NextRequest) {
       // given again. (Nobody at all left is the refusal above.)
       if (mandate && proposalGroup && !proposalGroup.isPersonal) {
         // the count the mandate signs (v0.8), or the team's setting for a 0.7 mandate (which signs none)
-        const teamApprovals = (await resolveProfileConfig(record.groupId, record.profileId)).config?.approvals;
+        const teamApprovals = (await settingsInUse(record.groupId, record.profileId))?.approvals;
         const needed = v08
           ? (typeof mandate.above_cap_approvals === 'number' && mandate.above_cap_approvals >= 1 ? mandate.above_cap_approvals : 1)
           : (teamApprovals ?? 1);

@@ -54,7 +54,9 @@ import {
   type ProfileConfig,
   type CapFieldShape,
 } from '@/lib/profile-config-store';
-import { resolveProfileConfig, carryOverUnreadable, type ProfileConfigGap } from '@/lib/profile-config-inherit';
+import { additionTexts } from '@/lib/profile-additions';
+import { teamConfigSignedEnabled } from '@/lib/device-keys/flag';
+import { resolveProfileConfig, carryOverUnreadable, gapFromNewestEnabled, type ProfileConfigGap } from '@/lib/profile-config-inherit';
 import { withAreaLock, AREA_SWITCHED_OFF_REASON } from '@/lib/member-side-effects';
 import { versionOf } from '@/lib/profile-versions';
 import { findBoundAboveMaximum } from '@/lib/bound-maximum';
@@ -100,8 +102,8 @@ function isCosignedRequest(requested: unknown): boolean {
 
 /**
  * Build C+B: the "profile not enabled for group" refusal, made actionable —
- * who to ask, and (when a carry-over was blocked by new fields) what the
- * admin needs to decide. Shared by every caller of resolveProfileConfig so
+ * who to ask, and (when a carry-over was blocked) what the new version adds
+ * and the admin needs to decide. Shared by every caller of resolveProfileConfig so
  * a gateway sees one message shape regardless of which branch produced it.
  */
 function profileNotEnabledError(
@@ -113,6 +115,38 @@ function profileNotEnabledError(
   const displayName = profileName ?? profileId.replace(/@.*$/, '').split('/').pop() ?? profileId;
   const version = versionOf(profileId);
   const askAdmin = `Ask an admin of "${group.name}" to enable ${displayName}${version ? ` ${version}` : ''}.`;
+
+  if (gap?.reason === 'cap_not_kept' && gap.newestId) {
+    // DRAFT wording.
+    const newest = versionOf(gap.newestId);
+    return {
+      code: 'PROFILE_NOT_ENABLED_FOR_GROUP',
+      message:
+        `"${group.name}" has a limit for ${(gap.capLabels ?? []).map((l) => `"${l}"`).join(', ')} that ${displayName} ${version} cannot keep. Nothing was given. ` +
+        `Give the mandate under ${newest} instead. If your gateway does not offer ${newest}, update the gateway.`,
+      field: 'profile_id',
+    };
+  }
+
+  if (gap?.reason === 'allows_more' && gap.sourceId && gap.additions) {
+    // DRAFT wording.
+    const older = versionOf(gap.sourceId);
+    const adds = [
+      ...additionTexts(gap.additions, older),
+      ...(gap.newFieldLabels ?? gap.newFields ?? []).map((f) => `a new limit: "${f}"`),
+    ].join('; ');
+    return {
+      code: 'PROFILE_NOT_ENABLED_FOR_GROUP',
+      message:
+        `"${group.name}" has not enabled ${displayName} ${version} yet. It adds to ${older}: ${adds}. ` +
+        `An admin of "${group.name}" opens the team's settings, presses "Copy settings from ${older}" and ` +
+        (teamConfigSignedEnabled() ? 'saves, then confirms it on their own device.' : 'saves.'),
+      field: 'profile_id',
+      additions: gap.additions,
+      ...(gap.newFields ? { newFields: gap.newFields } : {}),
+      carriedOverFrom: gap.sourceId,
+    };
+  }
 
   if (gap?.reason === 'new_fields_need_values' && gap.newFields && gap.newFields.length > 0) {
     const fieldWord = gap.newFields.length === 1 ? 'a new field' : 'new fields';
@@ -544,8 +578,9 @@ export async function POST(request: NextRequest) {
       // grantors with NO above-cap approvers at all (every cap is then
       // hard — review.md rule 5 — which is a valid, if simple, team
       // configuration, not an unconfigured one).
-      if (!resolved.config || !areaIsOn(resolved.config)) {
-        const gap = resolved.config === null ? resolved.gap : undefined;
+      // Limited by newer settings, the list of people may be empty: then it is this person who may not give (below), not the area.
+      if (!resolved.config || (!areaIsOn(resolved.config) && !resolved.limitedBy)) {
+        const gap = resolved.config === null ? await gapFromNewestEnabled(group_id, profile_id, resolved.gap) : undefined;
         return errorResponse(403, profileNotEnabledError(group, profile_id, profile.name, gap));
       }
       resolvedTeamConfig = resolved.config;
@@ -565,7 +600,8 @@ export async function POST(request: NextRequest) {
           message:
             `You may not grant profile "${profile_id}" in group "${group_id}" — ` +
             `only a configured grantor can sign a mandate under it. ` +
-            `(Approving an above-cap action is a separate role; being an approver does not make you a grantor.)`,
+            `(Approving an above-cap action is a separate role; being an approver does not make you a grantor.)` +
+            (resolved.limitedBy ? ` The team's newest settings (${versionOf(resolved.limitedBy)}) decide who may give, for older versions too.` : ''),
           field: 'profile_id',
         });
       }

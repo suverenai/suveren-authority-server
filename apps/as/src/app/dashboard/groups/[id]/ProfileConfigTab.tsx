@@ -6,7 +6,8 @@ import { BoundedNumberInput, FieldLabel } from '@/components/BoundedNumberInput'
 import { Hint } from '@/components/Hint';
 import { VersionFilter } from '@/components/VersionFilter';
 import { compareVersionsDesc, latestVersionPerProfile, versionOf } from '@/lib/profile-versions';
-import { pickCopySource, planCopy, type CopyPlan, type CopyableCapConfig, type CopyableConfig } from '@/lib/profile-config-copy';
+import { carry, pickCopySource, planCopy, type CopyPlan, type CopyableCapConfig, type CopyableConfig } from '@/lib/profile-config-copy';
+import { additionTexts } from '@/lib/profile-additions';
 
 type CapKind = 'hard' | 'approval';
 
@@ -54,6 +55,15 @@ interface ProfileConfig {
   capKinds?: Record<string, CapKind>;
 }
 
+/** What GET /api/groups/:id/profile-config/:profileId answers: the settings a new mandate is given under. */
+interface EffectiveConfig {
+  config: ProfileConfig | null;
+  inheritedFrom: string | null;
+  limitedBy: string | null;
+  /** Caps of the newer settings this older version cannot keep: then nothing is given under it, and `config` is null. */
+  capsNotKept: string[];
+}
+
 /** `{ value, kind }` for one cap field, or `undefined` if the field has no
  *  cap — the one place this component reassembles the pre-wire-split shape
  *  it was written against, so the rest of the component (and the copy-plan
@@ -85,6 +95,8 @@ interface CopySource {
   version: string;
   config: ProfileConfig;
   fields: Record<string, BoundsField>;
+  /** What this card's version allows beyond the source version, in words. */
+  additions: string[];
 }
 
 /**
@@ -100,12 +112,32 @@ async function jsonIfOk(res: Response): Promise<any> {
   return null;
 }
 
+function effectiveOf(data: Partial<EffectiveConfig> | null): EffectiveConfig {
+  return { config: data?.config ?? null, inheritedFrom: data?.inheritedFrom ?? null, limitedBy: data?.limitedBy ?? null, capsNotKept: data?.capsNotKept ?? [] };
+}
+
+/** Every version's settings as the server works them out, by profile id. */
+async function readSettings(groupId: string, profiles: ProfileInfo[]): Promise<Record<string, EffectiveConfig>> {
+  const read = async (id: string): Promise<EffectiveConfig> => {
+    const res = await fetch(`/api/groups/${groupId}/profile-config/${encodeURIComponent(id)}`);
+    // A 404 can say why there are none (see the route), so its body counts too.
+    return effectiveOf(res.status === 404 ? await res.json() : await jsonIfOk(res));
+  };
+  return Object.fromEntries(await Promise.all(profiles.map(async (p) => [p.id, await read(p.id).catch(() => effectiveOf(null))] as const)));
+}
+
 function capFieldsOf(profile: ProfileInfo | undefined): Record<string, BoundsField> {
   const out: Record<string, BoundsField> = {};
   for (const [k, f] of Object.entries(profile?.boundsSchema?.fields ?? {})) {
     if (k !== 'profile' && k !== 'path') out[k] = f;
   }
   return out;
+}
+
+/** What keeps the settings of `source` from standing for `target` without the admin, in words (the server asks the same: `carry`). */
+function additionsOf(config: CopyableConfig, source: ProfileInfo, target: ProfileInfo, members: MemberInfo[]): string[] {
+  const carried = carry(config, source, target, members.map((m) => m.userId));
+  return 'waits' in carried ? additionTexts(carried.waits.additions ?? [], versionOf(source.id)) : [];
 }
 
 function shortName(id: string): string {
@@ -248,13 +280,74 @@ function MemberPicker({
   );
 }
 
+interface Copied {
+  version: string;
+  plan: CopyPlan;
+  additions: string[];
+}
+
+/** What was copied into the form, what is new in this version, and what was left out. */
+export function CopiedNotice({ copied, version }: { copied: Copied; version: string }) {
+  return (
+    <div
+      className="text-sm"
+      role="status"
+      style={{
+        marginBottom: '0.5rem',
+        padding: '0.5rem 0.625rem',
+        border: '1px solid var(--danger)',
+        borderRadius: '0.375rem',
+      }}
+    >
+      <strong>Copied from {copied.version} — not saved yet.</strong> Check the values, then click Save.
+      {(copied.additions.length > 0 ||
+        copied.plan.droppedCaps.length > 0 ||
+        copied.plan.newFields.length > 0 ||
+        copied.plan.droppedApprovers.length > 0 ||
+        copied.plan.droppedGrantors.length > 0) && (
+        <ul style={{ margin: '0.375rem 0 0 1rem', padding: 0 }}>
+          {copied.additions.map((a) => (
+            <li key={a}>New in {version}: {a}.</li>
+          ))}
+          {copied.plan.droppedCaps.map((d) => (
+            <li key={`cap-${d.field}`}>
+              <code className="mono">{d.field}</code>{' '}
+              {d.reason === 'missing'
+                ? `no longer exists in ${version}`
+                : `is a different kind of value in ${version}`}{' '}
+              — not copied (was {d.value}).
+            </li>
+          ))}
+          {copied.plan.newFields.map((f) => (
+            <li key={`new-${f}`}>
+              <code className="mono">{f}</code> is new in {version} — no cap yet.
+            </li>
+          ))}
+          {copied.plan.droppedApprovers.map((a) => (
+            <li key={`appr-${a}`}>
+              Approver <code className="mono">{a}</code> is no longer in the team — not copied.
+            </li>
+          ))}
+          {copied.plan.droppedGrantors.map((a) => (
+            <li key={`grant-${a}`}>
+              Grantor <code className="mono">{a}</code> is no longer in the team — not copied.
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 // ─── ProfileCard ──────────────────────────────────────────────────────────────
 
-function ProfileCard({
+export function ProfileCard({
   profile,
   boundsFields,
   config,
   inheritedFrom,
+  limitedBy,
+  capsNotKept = [],
   isAdmin,
   members,
   groupId,
@@ -267,11 +360,16 @@ function ProfileCard({
   /** The older profile id this config was carried over from (Build C), or
    *  null when the group has an explicit, saved config for THIS version. */
   inheritedFrom: string | null;
+  /** The newer saved version that limits this one, if any. Then this card only shows what counts: its values are worked out from
+   *  both versions, and saving them here would replace what was decided for this one. */
+  limitedBy: string | null;
+  capsNotKept?: string[];
   isAdmin: boolean;
   members: MemberInfo[];
   groupId: string;
   copySource: CopySource | null;
-  onSaved: (profileId: string, config: ProfileConfig | null, inheritedFrom: string | null) => void;
+  /** Reads every version's settings again: one version's settings count for the others too. */
+  onSaved: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
   const [editGrantorsAll, setEditGrantorsAll] = useState(true);
@@ -286,7 +384,7 @@ function ProfileCard({
   const [removing, setRemoving] = useState(false);
   // Set while the form holds values copied from an older version. Purely
   // client-side: nothing is stored until the admin clicks Save.
-  const [copied, setCopied] = useState<{ version: string; plan: CopyPlan } | null>(null);
+  const [copied, setCopied] = useState<Copied | null>(null);
 
   function capsFromConfig(c: ProfileConfig | null): { values: Record<string, string>; kinds: Record<string, CapKind> } {
     const values: Record<string, string> = {};
@@ -365,7 +463,7 @@ function ProfileCard({
     }
     setEditCapValues(values);
     setEditCapKinds(kinds);
-    setCopied({ version: copySource.version, plan });
+    setCopied({ version: copySource.version, plan, additions: copySource.additions });
     setSaveError(null);
     setEditing(true);
   }
@@ -374,16 +472,6 @@ function ProfileCard({
     setSaveError(null);
     setCopied(null);
     setEditing(false);
-  }
-
-  // After deleting an explicit row, the effective config may still be
-  // non-null — an older version's settings can carry over into the gap the
-  // deletion just opened. Re-fetch rather than assume null.
-  async function refetchEffectiveConfig(): Promise<{ config: ProfileConfig | null; inheritedFrom: string | null }> {
-    const res = await fetch(`/api/groups/${groupId}/profile-config/${encodeURIComponent(profile.id)}`);
-    const data = await jsonIfOk(res);
-    if (!data) return { config: null, inheritedFrom: null };
-    return { config: data.config ?? null, inheritedFrom: data.inheritedFrom ?? null };
   }
 
   async function save() {
@@ -442,8 +530,8 @@ function ProfileCard({
       );
 
       if (res.ok) {
-        const data = await res.json();
-        onSaved(profile.id, data.config, null);
+        await res.text();
+        await onSaved();
         setCopied(null);
         setEditing(false);
       } else {
@@ -472,8 +560,7 @@ function ProfileCard({
         { method: 'DELETE' },
       );
       if (res.ok) {
-        const effective = await refetchEffectiveConfig();
-        onSaved(profile.id, effective.config, effective.inheritedFrom);
+        await onSaved();
         setCopied(null);
         setEditing(false);
       } else {
@@ -536,7 +623,7 @@ function ProfileCard({
             </span>
           )}
         </h3>
-        {isAdmin && !editing && (
+        {isAdmin && !editing && !limitedBy && (
           <div className="flex gap-1">
             {copySource && (
               <button onClick={startCopy} className="btn btn-sm btn-secondary">
@@ -581,60 +668,32 @@ function ProfileCard({
         )}
       </div>
 
-      {editing && copied && (
-        <div
-          className="text-sm"
-          role="status"
-          style={{
-            marginBottom: '0.5rem',
-            padding: '0.5rem 0.625rem',
-            border: '1px solid var(--danger)',
-            borderRadius: '0.375rem',
-          }}
-        >
-          <strong>Copied from {copied.version} — not saved yet.</strong> Check the values, then click Save.
-          {(copied.plan.droppedCaps.length > 0 ||
-            copied.plan.newFields.length > 0 ||
-            copied.plan.droppedApprovers.length > 0 ||
-            copied.plan.droppedGrantors.length > 0) && (
-            <ul style={{ margin: '0.375rem 0 0 1rem', padding: 0 }}>
-              {copied.plan.droppedCaps.map((d) => (
-                <li key={`cap-${d.field}`}>
-                  <code className="mono">{d.field}</code>{' '}
-                  {d.reason === 'missing'
-                    ? `no longer exists in ${versionOf(profile.id)}`
-                    : `is a different kind of value in ${versionOf(profile.id)}`}{' '}
-                  — not copied (was {d.value}).
-                </li>
-              ))}
-              {copied.plan.newFields.map((f) => (
-                <li key={`new-${f}`}>
-                  <code className="mono">{f}</code> is new in {versionOf(profile.id)} — no cap yet.
-                </li>
-              ))}
-              {copied.plan.droppedApprovers.map((a) => (
-                <li key={`appr-${a}`}>
-                  Approver <code className="mono">{a}</code> is no longer in the team — not copied.
-                </li>
-              ))}
-              {copied.plan.droppedGrantors.map((a) => (
-                <li key={`grant-${a}`}>
-                  Grantor <code className="mono">{a}</code> is no longer in the team — not copied.
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+      {editing && copied && <CopiedNotice copied={copied} version={versionOf(profile.id)} />}
 
       {editing && saveError && (
         <p className="text-sm" style={{ color: 'var(--danger)', marginBottom: '0.5rem' }}>{saveError}</p>
       )}
 
-      {/* Read view */}
-      {!editing && (config === null || isEmptyConfig) && (
+      {!editing && limitedBy && capsNotKept.length > 0 && (
         <p className="text-secondary text-sm">
-          Not enabled for this team — nobody can grant under it until an admin names at least one grantor.
+          Nobody can give a mandate under this version: it cannot keep the limit for {capsNotKept.map((c) => `"${c}"`).join(', ')} from
+          the newer settings of {versionOf(limitedBy)}. Mandates are given under {versionOf(limitedBy)}.
+        </p>
+      )}
+
+      {!editing && limitedBy && capsNotKept.length === 0 && (
+        <p className="text-secondary text-sm" style={{ marginBottom: '0.375rem' }}>
+          The newer settings of <code className="mono">{versionOf(limitedBy)}</code> count here too: only people named there can give,
+          its approvers decide, and the lower cap applies. To change something, edit {versionOf(limitedBy)}.
+        </p>
+      )}
+
+      {/* Read view */}
+      {!editing && !limitedBy && (config === null || isEmptyConfig) && (
+        <p className="text-secondary text-sm">
+          {copySource && copySource.additions.length > 0
+            ? `Not enabled for this team yet. ${versionOf(profile.id)} adds to ${copySource.version}: ${copySource.additions.join('; ')}. To enable it, press "Copy settings from ${copySource.version}", then Save.`
+            : 'Not enabled for this team. Nobody can give a mandate here until an admin names who may give.'}
         </p>
       )}
 
@@ -933,10 +992,7 @@ export function ProfileConfigTab({
   const [profiles, setProfiles] = useState<ProfileInfo[]>([]);
   const [fullProfiles, setFullProfiles] = useState<Record<string, ProfileInfo>>({});
   const [showAllVersions, setShowAllVersions] = useState(false);
-  const [configs, setConfigs] = useState<Record<string, ProfileConfig | null>>({});
-  // Build C: the older profile id each effective config was carried over
-  // from, keyed by profile id. Absent/null = explicit (or unconfigured).
-  const [inheritedFrom, setInheritedFrom] = useState<Record<string, string | null>>({});
+  const [effective, setEffective] = useState<Record<string, EffectiveConfig>>({});
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
@@ -966,29 +1022,11 @@ export function ProfileConfigTab({
             return map;
           }),
 
-          Promise.all(
-            profileList.map((p) =>
-              fetch(`/api/groups/${groupId}/profile-config/${encodeURIComponent(p.id)}`)
-                .then(jsonIfOk)
-                .then(
-                  (data) =>
-                    [p.id, data ? data.config : null, data?.inheritedFrom ?? null] as const,
-                )
-                .catch(() => [p.id, null, null] as const),
-            ),
-          ),
+          readSettings(groupId, profileList),
         ]);
 
-        const configMap: Record<string, ProfileConfig | null> = {};
-        const inheritedMap: Record<string, string | null> = {};
-        for (const [id, cfg, inherited] of configResults) {
-          configMap[id] = cfg;
-          inheritedMap[id] = inherited;
-        }
-
         setFullProfiles(fullMap);
-        setConfigs(configMap);
-        setInheritedFrom(inheritedMap);
+        setEffective(configResults);
       } finally {
         setLoading(false);
       }
@@ -997,9 +1035,8 @@ export function ProfileConfigTab({
     load();
   }, [groupId]);
 
-  function handleSaved(profileId: string, config: ProfileConfig | null, inherited: string | null) {
-    setConfigs((prev) => ({ ...prev, [profileId]: config }));
-    setInheritedFrom((prev) => ({ ...prev, [profileId]: inherited }));
+  async function handleSaved() {
+    setEffective(await readSettings(groupId, profiles));
     router.refresh();
   }
 
@@ -1007,8 +1044,8 @@ export function ProfileConfigTab({
   // still want every config in the `{ value, kind }`-per-cap shape. Hooks
   // must run before the early returns below (React #310 otherwise).
   const copyableConfigs: Record<string, CopyableConfig | null> = useMemo(
-    () => Object.fromEntries(Object.entries(configs).map(([id, c]) => [id, c ? toCopyableConfig(c) : c])),
-    [configs],
+    () => Object.fromEntries(Object.entries(effective).map(([id, { config }]) => [id, config ? toCopyableConfig(config) : config])),
+    [effective],
   );
 
   if (loading) return <p className="text-secondary">Loading…</p>;
@@ -1048,11 +1085,12 @@ export function ProfileConfigTab({
 
         const sourceId = isAdmin ? pickCopySource(profile.id, copyableConfigs) : null;
         const copySource: CopySource | null =
-          sourceId && configs[sourceId] && fullProfiles[sourceId] && fullProfiles[profile.id]
+          sourceId && effective[sourceId]?.config && fullProfiles[sourceId] && fullProfiles[profile.id]
             ? {
                 version: versionOf(sourceId),
-                config: configs[sourceId]!,
+                config: effective[sourceId].config!,
                 fields: capFieldsOf(fullProfiles[sourceId]),
+                additions: additionsOf(copyableConfigs[sourceId]!, fullProfiles[sourceId], fullProfiles[profile.id], members),
               }
             : null;
 
@@ -1061,8 +1099,10 @@ export function ProfileConfigTab({
             key={profile.id}
             profile={full}
             boundsFields={boundsFields}
-            config={configs[profile.id] ?? null}
-            inheritedFrom={inheritedFrom[profile.id] ?? null}
+            config={effective[profile.id]?.config ?? null}
+            inheritedFrom={effective[profile.id]?.inheritedFrom ?? null}
+            limitedBy={effective[profile.id]?.limitedBy ?? null}
+            capsNotKept={effective[profile.id]?.capsNotKept}
             isAdmin={isAdmin}
             members={members}
             groupId={groupId}

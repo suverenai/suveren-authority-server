@@ -13,10 +13,15 @@ describe('pickCopySource', () => {
       [`${D}@0.6`]: cfg(['u1']),
       [`${D}@0.7`]: cfg(['u2']),
       [`${D}@0.8`]: null,
-      [`${D}@0.9`]: cfg([]), // empty approvers = no settings
+      [`${D}@0.9`]: null,
       [`${D}@0.10`]: null,
     };
     expect(pickCopySource(`${D}@0.10`, configs)).toBe(`${D}@0.7`);
+  });
+
+  it('settings that name nobody are the word "off": nothing older is offered past them', () => {
+    const configs = { [`${D}@0.5`]: cfg(['u1']), [`${D}@0.6`]: { approvers: [], grantors: [] }, [`${D}@0.7`]: null };
+    expect(pickCopySource(`${D}@0.7`, configs)).toBeNull();
   });
 
   it('compares numerically: 0.9 is older than 0.10, never the other way round', () => {
@@ -33,6 +38,16 @@ describe('pickCopySource', () => {
 
   it('no button when the target already has approvers', () => {
     expect(pickCopySource(`${D}@0.10`, { [`${D}@0.9`]: cfg(['u1']), [`${D}@0.10`]: cfg(['u2']) })).toBeNull();
+  });
+
+  it('the newest settings are the source, also when they name only who may give and no approver', () => {
+    const older = cfg(['u1']);
+    for (const newest of [{ approvers: [], grantors: ['u2'] }, { approvers: [], grantors: 'all' as const }]) {
+      expect(pickCopySource(`${D}@0.7`, { [`${D}@0.5`]: older, [`${D}@0.6`]: newest })).toBe(`${D}@0.6`);
+      expect(pickCopySource(`${D}@0.7`, { [`${D}@0.6`]: older, [`${D}@0.7`]: newest })).toBeNull(); // the target has settings of its own
+    }
+    // Names an approver but an empty list of people who may give: still the newest settings, nothing older replaces them.
+    expect(pickCopySource(`${D}@0.7`, { [`${D}@0.5`]: older, [`${D}@0.6`]: { approvers: ['u2'], grantors: [] } })).toBe(`${D}@0.6`);
   });
 
   it('button when the target has caps but no approvers', () => {

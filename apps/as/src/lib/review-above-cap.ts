@@ -14,7 +14,7 @@
  * rule 7), so a per-transaction reading covers every cap a v0.8 mandate can carry.
  */
 import { capsExceeded } from '@humanagencyp/hap-core';
-import { resolveProfileConfig } from '@/lib/profile-config-inherit';
+import { settingsInUse } from '@/lib/profile-config-inherit';
 import { latestMandatePayloadFor } from '@/lib/hap-version';
 
 type Profile = { boundsSchema?: { fields?: Record<string, { boundType?: { kind?: string; of?: string } }> } };
@@ -43,8 +43,8 @@ export function reviewNeedsAboveCapApprovers(
  * `casCommitDomain` (resolve route, for a proposal that names approvers) both count against.
  */
 export async function aboveCapApprovalsNeeded(authorizationId: string, meta: { groupId: string | null | undefined; profileId: string }, v08: boolean): Promise<number> {
-  const resolvedConfig = meta.groupId ? await resolveProfileConfig(meta.groupId, meta.profileId) : null;
-  const teamApprovals = Math.max(1, resolvedConfig?.config?.approvals ?? 1);
+  const settings = meta.groupId ? await settingsInUse(meta.groupId, meta.profileId) : null;
+  const teamApprovals = Math.max(1, settings?.approvals ?? 1);
   if (!v08) return teamApprovals;
   const signed = (await latestMandatePayloadFor(authorizationId))?.above_cap_approvals;
   return Math.max(1, signed ?? teamApprovals);

@@ -214,7 +214,7 @@ accounts only. `attested_domains` is a wire name: the domains that signed.
 | 400 | `PROFILE_NOT_FOUND` | unknown `profile_id` |
 | 403 | `DID_MISMATCH` | `did` is not the caller's DID (also after the account moved to a new DID) |
 | 403 | `NOT_AUTHORIZED_FOR_MANDATE` | caller is not an active member of `group_id` |
-| 403 | `PROFILE_NOT_ENABLED_FOR_GROUP` | the team has no settings for this profile (may carry `newFields`, `carriedOverFrom`) |
+| 403 | `PROFILE_NOT_ENABLED_FOR_GROUP` | the team has no settings for this profile, the admin has to confirm this version first, or this older version cannot keep a cap of the newest settings (may carry `newFields`, `additions`, `carriedOverFrom`) |
 | 403 | `OWNER_NOT_APPROVER` | the caller is not a grantor of this profile in the team |
 | 403 | `MANDATE_GRANT_REQUIRED`, `MANDATE_REVOKED` | device-chain accounts: no grant; revoked while issuing |
 | 404 | `GROUP_NOT_FOUND` | |
@@ -526,7 +526,7 @@ group's creator (`isAdmin`). Lists are limited to the caller's active workspace.
 | `POST /api/groups/:id/members/:userId/confirm-identity` | admin, browser session | `{ identity_code }` → `{ confirmed: true }` — confirms a member again after the member took a new identity |
 | `GET /api/groups/:id/mandates` | admin | the group's authorizations, shaped like `/api/mandates/mine` plus `owner` |
 | `GET /api/groups/:id/tickets` | member | as `/api/tickets/mine`; the admin sees the group's, a member their own in the group |
-| `GET /api/groups/:id/profile-config/:profileId` | member | `{ profileId, config, inheritedFrom }`, plus `eligible_approvers: [{ user_id, did }]` with device keys on. No settings: `404` |
+| `GET /api/groups/:id/profile-config/:profileId` | member | `{ profileId, config, inheritedFrom }`, plus `limitedBy` when newer settings of the team limit this version, plus `eligible_approvers: [{ user_id, did }]` with device keys on. No settings: `404`, with `limitedBy` and `capsNotKept` when this older version cannot keep a cap of the newer settings |
 | `PUT /api/groups/:id/profile-config/:profileId` | admin | `{ approvers, grantors?, approvals?, caps? }` → `{ profileId, config }` |
 | `DELETE /api/groups/:id/profile-config/:profileId` | admin | `{ ok: true }` |
 | `GET /api/groups/:id/profile-config/:profileId/approvers/pubkeys` | member | `{ pubkeys: { <userId>: <pubkey> } }` |
